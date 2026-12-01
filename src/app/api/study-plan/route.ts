@@ -47,6 +47,7 @@ export async function POST(request: NextRequest) {
 
   let body: {
     minutes?: number; method?: string; ordered?: boolean;
+    breaks?: string; fit?: boolean; requestedTotal?: number;
     assignments?: { title?: string; estimatedMinutes?: number | null; homeworkId?: string }[];
     profile?: { sessions?: number; avgBreaks?: number; avgSwitches?: number; finishRate?: number; prefMethod?: string };
   };
@@ -66,6 +67,20 @@ export async function POST(request: NextRequest) {
       homeworkId: typeof a.homeworkId === "string" && UUID_RE.test(a.homeworkId) ? a.homeworkId : undefined,
     }));
   if (assignments.length === 0) assignments.push({ title: "Study", estimatedMinutes: null });
+
+  const noBreaks = body.breaks === "none";
+  // "Cut it down" — the student asked for more than the block holds, so every
+  // estimate shrinks by the same factor after reserving breaks. The old path
+  // fed the first assignment and starved the rest.
+  const fit = body.fit === true;
+  const need = assignments.reduce((s, a) => s + (a.estimatedMinutes ?? 25), 0);
+  if (fit && need > minutes) {
+    const breakReserve = noBreaks ? 0 : 5 * Math.max(0, assignments.length - 1);
+    const scale = Math.max(0.1, (minutes - breakReserve) / need);
+    for (const a of assignments) {
+      a.estimatedMinutes = Math.max(5, Math.round((a.estimatedMinutes ?? 25) * scale));
+    }
+  }
 
   // ── Per-assignment history: kind, grade outcome, and how many minutes of
   // real study this item has already absorbed (worked blocks). This is what
@@ -142,8 +157,8 @@ export async function POST(request: NextRequest) {
   if (method === "auto" && profile?.prefMethod) method = profile.prefMethod as Method;
 
   const segments =
-    await planWithVox(minutes, assignments, method, body.ordered === true, profile) ??
-    fallbackPlan(minutes, assignments, method, profile);
+    await planWithVox(minutes, assignments, method, body.ordered === true, profile, noBreaks) ??
+    fallbackPlan(minutes, assignments, method, profile, noBreaks);
   return NextResponse.json({ segments });
 }
 
@@ -167,6 +182,7 @@ async function planWithVox(
   method: Method,
   ordered: boolean,
   profile?: StudyProfile,
+  noBreaks = false,
 ): Promise<Segment[] | null> {
   if (!env.openrouterApiKey) return null;
 
@@ -208,6 +224,7 @@ async function planWithVox(
                 : "Start with the most demanding subject while focus is fresh. ") +
               habitLine +
               "An item marked 'failed' or graded C needs review-style spacing — shorter segments, revisit it once more near the end. " +
+              (noBreaks ? "The student opted out of breaks — output study segments only. " : "") +
               "The sum of all segment minutes must exactly equal the total minutes given. " +
               "If an assignment has an estimate, prefer a segment near that size — the estimate is what the student believes the work takes. " +
               "Labels must be short imperative phrases naming the subject (e.g. 'Chem lab — outline the procedure'). " +
@@ -254,6 +271,7 @@ function fallbackPlan(
   assignments: Assignment[],
   method: Method = "auto",
   profile?: StudyProfile,
+  noBreaks = false,
 ): Segment[] {
   // Method shapes the default chunk + break lengths; a smaller estimate
   // always wins when it fits inside what's left.
@@ -294,7 +312,7 @@ function fallbackPlan(
     segments.push({ kind: "study", minutes: chunk, label: a.title });
     remaining -= chunk;
     studyCount++;
-    if (remaining >= 10) {
+    if (!noBreaks && remaining >= 10) {
       // Pomodoro rhythm earns a longer break every third study segment.
       const brkLen = method === "pomodoro" && studyCount % 3 === 0 ? 15 : breakLen;
       const brk = Math.min(brkLen, remaining);
@@ -321,10 +339,19 @@ function normalizeTotal(segments: Segment[], minutes: number): Segment[] {
     }
     return [...segments, { kind: "study", minutes: diff, label: "Study" }];
   }
-  // Overshoot — shrink study segments back-to-front (1-min floor each) until
-  // balanced. Dumping the whole deficit on one segment could clamp it to 1
-  // and still leave the plan minutes over the block.
+  // Overshoot — shrink study segments proportionally (1-min floor each) so
+  // the deficit is shared instead of starving whichever segment landed last.
   let excess = -diff;
+  const studyIdx = segments.map((s, i) => s.kind === "study" ? i : -1).filter((i) => i >= 0);
+  const studyTotal = studyIdx.reduce((s, i) => s + segments[i].minutes, 0);
+  for (const i of studyIdx) {
+    if (excess <= 0) break;
+    const share = Math.floor(segments[i].minutes * (excess / studyTotal));
+    const cut = Math.min(excess, Math.max(1, share), segments[i].minutes - 1);
+    segments[i] = { ...segments[i], minutes: segments[i].minutes - cut };
+    excess -= cut;
+  }
+  // Rounding leaves a remainder — drain it back-to-front.
   for (let i = segments.length - 1; i >= 0 && excess > 0; i--) {
     if (segments[i].kind !== "study") continue;
     const cut = Math.min(excess, segments[i].minutes - 1);

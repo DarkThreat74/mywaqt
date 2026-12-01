@@ -29,7 +29,7 @@ import {
   beginIntake, bumpPage,
   runningBlockId, pauseSession, resumeSession, startSprint, sessionElapsed, finishAssignment,
   endBreakEarly, prayerBreakNow, insertPrayerBreakAfterCurrent,
-  type StudyMethod, type SessionState,
+  type StudyMethod, type SessionState, type SessionPlanInput,
 } from "@/lib/study/session";
 
 let audioCtx: AudioContext | null = null;
@@ -1762,6 +1762,9 @@ function IntakeSheet() {
   // Manual order — touched when the user moves a row; sent as `ordered` so
   // Vox respects their arrangement instead of sorting hardest-first.
   const [order, setOrder] = useState<number[] | null>(null);
+  const [noBreaks, setNoBreaks] = useState(false);
+  // Over-budget prompt — set when the requested total exceeds the block.
+  const [overAsk, setOverAsk] = useState(false);
   if (assignments !== prev) {
     setPrev(assignments);
     setEsts(assignments?.map((a) => a.estimatedMinutes) ?? []);
@@ -1770,6 +1773,8 @@ function IntakeSheet() {
     setMethod("auto");
     setPacing({});
     setOrder(null);
+    setNoBreaks(false);
+    setOverAsk(false);
   }
 
   if (state.status !== "intake") return null;
@@ -1790,6 +1795,37 @@ function IntakeSheet() {
     if (j < 0 || j >= arr.length) return;
     [arr[pos], arr[j]] = [arr[j], arr[pos]];
     setOrder(arr);
+  };
+
+  // The plan payload — shared by the normal path and the over-budget prompt.
+  const buildInput = (fit: boolean): SessionPlanInput => ({
+    minutes: state.minutes,
+    originalMinutes: state.originalMinutes,
+    method,
+    ordered: order !== null,
+    breaks: noBreaks ? "none" : "auto",
+    fit,
+    // No time set and no pages → the user didn't commit to it —
+    // skip it in the plan rather than inventing a chunk for it.
+    // homeworkId rides along so the server can enrich with
+    // per-assignment history and the recap can attach minutes to
+    // the real homework row.
+    assignments: idx
+      .map((i) => ({ title: state.assignments[i].title, estimatedMinutes: pacing[i] ? pacing[i].pages * pacing[i].minPerPage : ests[i], homeworkId: state.assignments[i].homeworkId, pagePace: pacing[i] }))
+      .filter((a) => a.estimatedMinutes !== null || a.pagePace),
+  });
+  // What the estimates add up to — drives the "beyond your limit" prompt.
+  // Scheduled breaks cost ~5 min between assignments, so 30+30 in a 60-min
+  // block IS over budget once a break lands between them.
+  const chosen = buildInput(false).assignments;
+  const requestedTotal = chosen.reduce((s, a) => s + (a.estimatedMinutes ?? 25), 0);
+  const overBudget = requestedTotal + (noBreaks ? 0 : 5 * Math.max(0, chosen.length - 1)) > state.minutes;
+  const submit = (fit: boolean) => {
+    if (!fit && overBudget) {
+      setOverAsk(true); // ask first — keep as is, or cut down proportionally
+      return;
+    }
+    void planSession(buildInput(fit), state.blockId);
   };
 
   // Evidence-based, genuinely different rhythms — not four flavors of the
@@ -1984,32 +2020,62 @@ function IntakeSheet() {
             ))}
           </div>
 
+          <div className="mt-3 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--color-ink-muted)" }}>Breaks</span>
+            <div className="flex gap-1.5" role="group" aria-label="Break preference">
+              {([["auto", "Scheduled"], ["none", "None"]] as const).map(([v, label]) => (
+                <button
+                  key={v}
+                  onClick={() => setNoBreaks(v === "none")}
+                  aria-pressed={(noBreaks ? "none" : "auto") === v}
+                  className="rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+                  style={{
+                    borderColor: (noBreaks ? "none" : "auto") === v ? "var(--color-accent)" : "var(--color-paper-3)",
+                    backgroundColor: (noBreaks ? "none" : "auto") === v ? "color-mix(in oklab, var(--color-accent) 10%, transparent)" : "transparent",
+                    color: (noBreaks ? "none" : "auto") === v ? "var(--color-accent)" : "var(--color-ink-muted)",
+                    minHeight: 36,
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
         </div>
 
         <div className="border-t px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]" style={{ borderColor: "var(--color-paper-3)" }}>
-          <button
-            onClick={() => void planSession(
-              {
-                minutes: state.minutes,
-                originalMinutes: state.originalMinutes,
-                method,
-                ordered: order !== null,
-                // No time set and no pages → the user didn't commit to it —
-                // skip it in the plan rather than inventing a chunk for it.
-                // homeworkId rides along so the server can enrich with
-                // per-assignment history and the recap can attach minutes to
-                // the real homework row.
-                assignments: idx
-                  .map((i) => ({ title: state.assignments[i].title, estimatedMinutes: pacing[i] ? pacing[i].pages * pacing[i].minPerPage : ests[i], homeworkId: state.assignments[i].homeworkId, pagePace: pacing[i] }))
-                  .filter((a) => a.estimatedMinutes !== null || a.pagePace),
-              },
-              state.blockId,
-            )}
-            className="flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
-            style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)", minHeight: 44 }}
-          >
-            <VoxIcon size={16} /> Plan my session
-          </button>
+          {overAsk && overBudget ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs leading-snug" style={{ color: "var(--color-ink)" }}>
+                That&apos;s <span className="font-semibold" style={{ color: "var(--color-warmth)" }}>{fmtDur(requestedTotal + (noBreaks ? 0 : 5 * Math.max(0, chosen.length - 1)) - state.minutes)} over</span> your {fmtDur(state.minutes)} block — keep the times as is (the session may run past the block), or cut everything down proportionally to fit?
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => void planSession(buildInput(true), state.blockId)}
+                  className="flex flex-1 items-center justify-center rounded-full py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)", minHeight: 44 }}
+                >
+                  Fit it proportionally
+                </button>
+                <button
+                  onClick={() => void planSession(buildInput(false), state.blockId)}
+                  className="flex flex-1 items-center justify-center rounded-full border py-2.5 text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)]"
+                  style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)", minHeight: 44 }}
+                >
+                  Keep as is
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => submit(false)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
+              style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)", minHeight: 44 }}
+            >
+              <VoxIcon size={16} /> Plan my session
+            </button>
+          )}
         </div>
       </div>
     </div>

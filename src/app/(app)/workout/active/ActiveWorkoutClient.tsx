@@ -58,6 +58,9 @@ function ActiveInner() {
       .catch(() => {});
     return () => { on = false; };
   }, []);
+  // Re-adding an exercise creates a second instance with slug "base~n";
+  // every catalog lookup must resolve through the base slug.
+  const baseSlug = (s: string) => s.split("~")[0];
   const exBySlug = useMemo(() => new Map((catalog ?? []).map((e) => [e.slug, e])), [catalog]);
   // Ref mirror so the once-only bootstrap effect reads the latest catalog
   // without re-running (and without an exhaustive-deps violation).
@@ -66,14 +69,14 @@ function ActiveInner() {
   // Inherently one-side-at-a-time: catalog `uni` flag wins; slug regex covers
   // custom exercises and the pre-catalog window.
   const isUni = (slug: string) => {
-    const ex = exBySlug.get(slug);
+    const ex = exBySlug.get(baseSlug(slug));
     if (ex) return ex.uni === true;
     const name = slug.toLowerCase();
     return /single-arm|one-arm|single-leg|unilateral/.test(name) || /^(single-arm|one-arm|single-leg)/.test(slug);
   };
   const handedCapable = (slug: string) => HANDED.has(slug) || isUni(slug);
-  const requiresLoad = (slug: string) => (catalog ? exBySlug.get(slug)?.equip !== "bodyweight" : true);
-  const isDumbbell = (slug: string) => exBySlug.get(slug)?.equip === "dumbbell";
+  const requiresLoad = (slug: string) => (catalog ? exBySlug.get(baseSlug(slug))?.equip !== "bodyweight" : true);
+  const isDumbbell = (slug: string) => exBySlug.get(baseSlug(slug))?.equip === "dumbbell";
   const [sessionDate, setSessionDate] = useState(""); // yyyy-mm-dd the workout belongs to
   // Live-pill flag — keyed on the session existing, not mount ordering, so it
   // always fires for both fresh and resumed sessions.
@@ -300,12 +303,12 @@ function ActiveInner() {
       setHandModes(modes);
       const rowExercise = (slug: string): DayExercise => {
         const fromDay = (d.exercises || []).find((e: DayExercise) => e.slug === slug);
-        const lib = exBySlugRef.current.get(slug);
+        const lib = exBySlugRef.current.get(baseSlug(slug));
         const rowCount = rows[slug]?.length || 0;
         const logicalSets = Math.max(modes[slug] === "one" ? Math.ceil(rowCount / 2) : rowCount, 1);
         return {
           slug,
-          name: fromDay?.name || lib?.name || slug.replace(/-/g, " "),
+          name: fromDay?.name || lib?.name || baseSlug(slug).replace(/-/g, " "),
           sets: Math.max(logicalSets, fromDay?.sets || 1),
           reps: fromDay?.reps || "",
           supersetGroup: fromDay?.supersetGroup ?? null,
@@ -364,7 +367,7 @@ function ActiveInner() {
       // Soreness defaults from how unrecovered today's muscles actually are.
       if (!cancelled && !sdata.resumed) {
         const unrec = (d.exercises || [])
-          .map((e: DayExercise) => exBySlugRef.current.get(e.slug)?.muscle)
+          .map((e: DayExercise) => exBySlugRef.current.get(baseSlug(e.slug))?.muscle)
           .filter((m: string | undefined): m is string => !!m)
           .map((m: string) => 100 - (freshMap.get(m) ?? 100));
         const avg = unrec.length ? unrec.reduce((a, b) => a + b, 0) / unrec.length : 0;
@@ -712,10 +715,18 @@ function ActiveInner() {
   };
 
   const addExercise = (exercise: DayExercise) => {
-    if (exercises.some((item) => item.slug === exercise.slug)) return;
-    const next = [...exercises, exercise];
+    let ex = exercise;
+    if (exercises.some((item) => item.slug === exercise.slug)) {
+      // Same exercise again — a second instance needs a unique slug for the
+      // slug-keyed state (set rows, counts, timers). Catalog lookups resolve
+      // through baseSlug().
+      let n = 2;
+      while (exercises.some((item) => item.slug === `${exercise.slug}~${n}`)) n++;
+      ex = { ...exercise, slug: `${exercise.slug}~${n}` };
+    }
+    const next = [...exercises, ex];
     setExercises(next);
-    setSetCounts((counts) => ({ ...counts, [exercise.slug]: 1 }));
+    setSetCounts((counts) => ({ ...counts, [ex.slug]: 1 }));
     void persistOrder(next);
     setExercisePickerOpen(false);
   };
@@ -961,7 +972,7 @@ function ActiveInner() {
 
       <div className="mt-5 space-y-4">
         {exercises.map((x, xi) => {
-          const ex: Exercise | undefined = exBySlug.get(x.slug);
+          const ex: Exercise | undefined = exBySlug.get(baseSlug(x.slug));
           const displayName = ex?.name || x.name;
           const rows = setRows[x.slug] || [];
           return (
@@ -1079,7 +1090,7 @@ function ActiveInner() {
                   {!prevSets[x.slug]?.filter(Boolean).length && (() => {
                     const est = estimateE1(x.slug, bestE1, lastAt, familyKeyFn ?? undefined);
                     if (!est) return null;
-                    const from = exBySlug.get(est.from)?.name || est.from;
+                    const from = exBySlug.get(baseSlug(est.from))?.name || est.from;
                     return (
                       <p className="mt-0.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }} title={`${est.why} — ~75% of estimated 1RM as a working weight`}>
                         est. {dispW(est.e1 * 0.75 * recMult)}{units}×8-10 <span style={{ opacity: 0.7 }}>(from {from}{est.personal ? ", calibrated" : ""})</span>
@@ -1352,7 +1363,7 @@ function ActiveInner() {
                     )}
                     <div className="grid grid-cols-1 gap-1.5">
                       {visible.map((exercise) => {
-                        const full = exBySlug.get(exercise.slug);
+                        const full = exBySlug.get(baseSlug(exercise.slug));
                         return (
                           <div key={exercise.slug}
                             className="flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left"

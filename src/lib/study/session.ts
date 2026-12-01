@@ -27,6 +27,12 @@ export interface SessionPlanInput {
   minutes: number; // usable minutes (remaining in the block, capped)
   /** Full scheduled length — when minutes < this, the session started late. */
   originalMinutes?: number;
+  /** Break segments between study chunks. "none" = work straight through. */
+  breaks?: "auto" | "none";
+  /** When the requested estimate total exceeds the block, scale every
+   *  assignment proportionally instead of feeding the first and starving
+   *  the rest. Set by the over-budget prompt at intake. */
+  fit?: boolean;
   assignments: { title: string; estimatedMinutes?: number | null; homeworkId?: string;
     /** Paged reading — this assignment is a textbook/reading task: N pages at
      *  M minutes each. Pacing is per-assignment: a reading and an exam can
@@ -130,10 +136,37 @@ function backToIntake(input: Omit<SessionPlanInput, "method">, blockId?: string)
   beginIntake(input, blockId);
 }
 
+/** Total study minutes the assignments ask for — paced rows count
+ *  pages × minPerPage. */
+function requestedMinutes(assignments: SessionPlanInput["assignments"]): number {
+  return assignments.reduce(
+    (s, a) => s + (a.pagePace ? a.pagePace.pages * a.pagePace.minPerPage : a.estimatedMinutes ?? 25),
+    0,
+  );
+}
+
+/** "Cut it down" path — every assignment shrinks by the same factor so the
+ *  plan fits the block, instead of the first one eating the budget and the
+ *  rest starving. Breaks reserve ~5 min between chunks before scaling. */
+function fitToBudget(input: SessionPlanInput): SessionPlanInput {
+  const need = requestedMinutes(input.assignments);
+  if (!input.fit || need <= input.minutes) return input;
+  const breakReserve = input.breaks === "none" ? 0 : 5 * Math.max(0, input.assignments.length - 1);
+  const scale = Math.max(0.1, (input.minutes - breakReserve) / need);
+  return {
+    ...input,
+    assignments: input.assignments.map((a) =>
+      a.pagePace
+        ? { ...a, pagePace: { ...a.pagePace, pages: Math.max(1, Math.floor(a.pagePace.pages * scale)) } }
+        : { ...a, estimatedMinutes: Math.max(5, Math.round((a.estimatedMinutes ?? 25) * scale)) },
+    ),
+  };
+}
+
 /** Paged reading chunks — ≤5 pages per timeslot carrying page metadata for
  *  the in-session tracker, with a short eyes-off break between chunks.
  *  Bounded by `budget` minutes; returns the segments it could fit. */
-function pagedChunks(budget: number, per: number, pages: number, title: string): StudySegment[] {
+function pagedChunks(budget: number, per: number, pages: number, title: string, allowBreak = true): StudySegment[] {
   const segs: StudySegment[] = [];
   let remaining = budget;
   let page = 0;
@@ -149,7 +182,7 @@ function pagedChunks(budget: number, per: number, pages: number, title: string):
     });
     page += take;
     remaining -= take * per;
-    if (page < pages && remaining >= per + 3) {
+    if (allowBreak && page < pages && remaining >= per + 3) {
       segs.push({ kind: "break", minutes: 3, label: "Rest your eyes" });
       remaining -= 3;
     }
@@ -161,21 +194,21 @@ function pagedChunks(budget: number, per: number, pages: number, title: string):
  *  Paced assignments become page-tracked chunks; the rest become estimate-
  *  sized study chunks (≤35m) with short breaks between. Deterministic and
  *  on-device — an LLM can't hold a per-page clock anyway. */
-function mixedPlan(minutes: number, assignments: SessionPlanInput["assignments"]): StudySegment[] {
+function mixedPlan(minutes: number, assignments: SessionPlanInput["assignments"], breaksMode: "auto" | "none" = "auto", cap = true): StudySegment[] {
   const segs: StudySegment[] = [];
-  let remaining = minutes;
+  let remaining = cap ? minutes : Number.MAX_SAFE_INTEGER;
   const rest = (m = 5, label = "Break") => {
-    if (remaining < 10) return;
+    if (breaksMode === "none" || remaining < 10) return;
     const b = Math.min(m, remaining);
     segs.push({ kind: "break", minutes: b, label });
     remaining -= b;
   };
-  for (const a of assignments) {
+  for (const [ai, a] of assignments.entries()) {
     if (remaining <= 0) break;
     if (a.pagePace && a.pagePace.pages > 0) {
       const per = Math.min(10, Math.max(1, Math.round(a.pagePace.minPerPage)));
       const pages = Math.min(400, Math.max(1, Math.round(a.pagePace.pages)));
-      const chunks = pagedChunks(remaining, per, pages, a.title);
+      const chunks = pagedChunks(remaining, per, pages, a.title, breaksMode !== "none");
       segs.push(...chunks);
       remaining -= chunks.reduce((s, x) => s + x.minutes, 0);
     } else {
@@ -188,10 +221,16 @@ function mixedPlan(minutes: number, assignments: SessionPlanInput["assignments"]
         if (need > 0) rest();
       }
     }
-    rest();
+    // Breaks belong between items — a trailing break is dead time.
+    if (ai < assignments.length - 1) rest();
   }
-  if (remaining >= 5 && assignments.length > 0) {
+  if (cap && remaining >= 10 && assignments.length > 0) {
     segs.push({ kind: "study", minutes: remaining, label: `Review ${assignments[0].title}` });
+  } else if (cap && remaining > 0) {
+    // A scrap of leftover time folds into the last study segment — a 2-min
+    // "review" row reads as a bug, not a plan.
+    const lastStudy = [...segs].reverse().find((s) => s.kind === "study");
+    if (lastStudy) lastStudy.minutes += remaining;
   }
   return segs;
 }
@@ -206,8 +245,11 @@ export async function planSession(input: SessionPlanInput, blockId?: string) {
   }
   // Any paced assignment → deterministic on-device plan (an LLM can't hold
   // a per-page clock, and mixed reading + normal work must interleave by rule).
+  input = fitToBudget(input);
   if (input.assignments.some((a) => a.pagePace)) {
-    const segments = mixedPlan(input.minutes, input.assignments);
+    // "Keep it as is" → the plan may run past the block end rather than
+    // starving the tail; "fit" already scaled everything down to fit.
+    const segments = mixedPlan(input.minutes, input.assignments, input.breaks ?? "auto", !!input.fit);
     if (segments.length > 0) {
       state = { status: "planned", segments, titles: input.assignments.map((a) => a.title), blockId, planInput: input };
       emit();
@@ -232,7 +274,17 @@ export async function planSession(input: SessionPlanInput, blockId?: string) {
     const res = await fetch("/api/study-plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, profile }),
+      body: JSON.stringify({
+        ...input,
+        profile,
+        // "Keep it as is" → plan the full requested total (plus the breaks
+        // between items) even past the block end; "fit" keeps the capped
+        // block minutes (estimates already scaled down by fitToBudget).
+        minutes: input.fit
+          ? input.minutes
+          : Math.max(input.minutes, requestedMinutes(input.assignments) +
+              (input.breaks === "none" ? 0 : 5 * Math.max(0, input.assignments.length - 1))),
+      }),
       signal: AbortSignal.timeout(45_000),
     });
     const data = await res.json().catch(() => null);
