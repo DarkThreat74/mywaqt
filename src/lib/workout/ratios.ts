@@ -412,6 +412,34 @@ export const HANDED = new Set([
   "dips", "incline-dumbbell-press", "benchpress-dumbbells", "cable-curl",
 ]);
 
+// Inverse direction: what does logged variant work imply for a standard lift?
+// Fills barbell-standard comparisons (bench/squat/deadlift/ohp/row) from
+// dumbbell, machine, and angle-variant history — flagged "est." downstream,
+// never counted as a logged lift. bestBySlug holds raw per-implement bests
+// (dumbbells per hand) so the ratio inverts cleanly.
+export function estimateStandardE1(
+  targetSlugs: string[],
+  bestBySlug: Map<string, number>,
+  lastAt?: Map<string, number>,
+): { e1: number; from: string; conf: number; why: string } | null {
+  const now = Date.now();
+  let best: { e1: number; from: string; conf: number; why: string } | null = null;
+  for (const [slug, link] of Object.entries(RATIOS)) {
+    if (!link.from.some((p) => targetSlugs.includes(p))) continue;
+    const e = bestBySlug.get(slug);
+    if (!e || e <= 0) continue;
+    const at = lastAt?.get(slug);
+    const decay = at ? Math.max(0.4, Math.exp(-((now - at) / 604800000) / 12)) : 0.6;
+    const est = (e / link.r) * decay;
+    // Highest confidence-weighted estimate wins, not the biggest number —
+    // picking max(e1) would let a fluky variant inflate the standard.
+    if (!best || est * link.conf > best.e1 * best.conf) {
+      best = { e1: Math.round(est * 10) / 10, from: slug, conf: link.conf, why: link.why };
+    }
+  }
+  return best;
+}
+
 // Estimate a target lift's e1RM from the user's logged bests on related lifts.
 // Parents are tried in order — the first logged one wins (they're ordered by
 // confidence). When the user has logged BOTH lifts of a pair, their personal

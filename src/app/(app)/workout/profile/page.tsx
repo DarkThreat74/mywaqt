@@ -49,7 +49,7 @@ export default function WorkoutProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [backHint, setBackHint] = useState(false);
-  const [stats, setStats] = useState<{ tonnage: number; tonWeek: number; prs: number; sessions: number; lifts: { name: string; ratio: number; level: string; nextLevel: string | null; nextKg: number | null; pctToNext: number | null; e1: number; gainPct: number | null }[]; score: number | null; scoreLabel: string | null; comparisonBand: string | null; matchedLifts: number; total: number; wilks: number | null; dots: number | null; pushPull: number | null; upperLower: number | null; bwChange: number | null; volumeSpike: boolean; muscleSets: { muscle: string; sets: number; avg: boolean }[] } | null>(null);
+  const [stats, setStats] = useState<{ tonnage: number; tonWeek: number; prs: number; sessions: number; lifts: { name: string; ratio: number; level: string; nextLevel: string | null; nextKg: number | null; pctToNext: number | null; e1: number; gainPct: number | null; estimated?: boolean; estFrom?: string }[]; score: number | null; scoreLabel: string | null; comparisonBand: string | null; matchedLifts: number; estimatedLifts: number; total: number; totalEst: boolean; wilks: number | null; dots: number | null; pushPull: number | null; upperLower: number | null; bwChange: number | null; volumeSpike: boolean; muscleSets: { muscle: string; sets: number; avg: boolean }[] } | null>(null);
   const [growth, setGrowth] = useState<{ name: string; first: number; last: number; gainPct: number | null; points: { e1: number }[] }[]>([]);
   const [forecasts, setForecasts] = useState<{ name: string; status: string; change: number | null; range: [number, number] | null; confidence: number; limiting: string[] }[]>([]);
   const router = useRouter();
@@ -87,15 +87,29 @@ export default function WorkoutProfilePage() {
           ["squat", "squat"], ["deadlift", "deadlift"], ["bench", "press"],
           ["ohp", "ohp"], ["row", "row"],
         ];
+        // Raw logged e1RM per slug + last-trained dates feed the inverse
+        // estimate below (dumbbell/machine work → barbell equivalent).
+        const bestBySlug = new Map<string, number>();
+        const lastAt = new Map<string, number>();
+        for (const row of d.progress || []) {
+          const r = row as { slug: string; bestE1?: number; comparisonE1?: number; points?: { d: string; v: number }[] };
+          const e = r.bestE1 || 0;
+          if (e > 0) bestBySlug.set(r.slug, Math.max(bestBySlug.get(r.slug) || 0, e));
+          const t = r.points?.length ? new Date(r.points[r.points.length - 1].d).getTime() : 0;
+          if (t > (lastAt.get(r.slug) || 0)) lastAt.set(r.slug, t);
+        }
+        const { estimateStandardE1 } = await import("@/lib/workout/ratios");
         const lifts = bwKg > 0 ? LIFT_ROWS_DEF.map(([key, name]) => {
           const slugs = LIFT_SLUGS[key];
           const best = Math.max(0, ...slugs.map((s) => {
-            const row = d.progress?.find((x: { slug: string; bestE1?: number; comparisonE1?: number }) => x.slug === s);
-            return row?.comparisonE1 ?? row?.bestE1 ?? 0;
+            const row = d.progress?.find((x: { slug: string; comparisonE1?: number }) => x.slug === s);
+            return row?.comparisonE1 ?? 0;
           }));
           const gain = Math.max(-99, ...slugs.map((s) => d.progress?.find((x: { slug: string; gainPct?: number | null }) => x.slug === s)?.gainPct ?? -99));
-          const lv = best > 0 ? levelFor(key as "bench" | "squat" | "deadlift" | "ohp" | "row", best, bwKg, sexKey) : null;
-          return best > 0 ? { name, ratio: best / bwKg, level: lv!.level, nextLevel: lv!.next, nextKg: lv!.nextKg, pctToNext: lv!.pctToNext, e1: best, gainPct: gain > -99 ? gain : null } : null;
+          const est = best > 0 ? null : estimateStandardE1(slugs, bestBySlug, lastAt);
+          const e1 = best > 0 ? best : (est?.e1 || 0);
+          const lv = e1 > 0 ? levelFor(key as "bench" | "squat" | "deadlift" | "ohp" | "row", e1, bwKg, sexKey) : null;
+          return e1 > 0 ? { name, ratio: e1 / bwKg, level: lv!.level, nextLevel: lv!.next, nextKg: lv!.nextKg, pctToNext: lv!.pctToNext, e1, gainPct: gain > -99 ? gain : null, estimated: best === 0, estFrom: est?.from ? exerciseName(est.from) : undefined } : null;
         }).filter((l): l is NonNullable<typeof l> => !!l) : [];
         // Missing lifts use the matched beginner baseline for this body
         // profile, never zero. This prevents an incomplete profile from being
@@ -122,25 +136,30 @@ export default function WorkoutProfilePage() {
           : averageTier < 3 ? "strong"
           : "very strong";
         // Powerlifting total = squat + bench + deadlift e1RMs (the big three).
-        const get = (n: string) => lifts.find((l) => l.name === n)?.e1 || 0;
-        // Total + Wilks use REAL logged lifts only — filling missing lifts
-        // with the beginner baseline printed a total the user never lifted.
-        const total = get("squat") + get("press") + get("deadlift");
+        // get = real logged lifts only; getAny includes ratio-estimated fills.
+        const get = (n: string) => lifts.find((l) => l.name === n && !l.estimated)?.e1 || 0;
+        const getAny = (n: string) => lifts.find((l) => l.name === n)?.e1 || 0;
+        const totalReal = get("squat") + get("press") + get("deadlift");
         const allThreeLogged = get("squat") > 0 && get("press") > 0 && get("deadlift") > 0;
+        // Estimated total/scores show when the big three are covered by
+        // variant history — always flagged "est." in the UI.
+        const totalEst = getAny("squat") + getAny("press") + getAny("deadlift");
+        const totalIsEst = !allThreeLogged && getAny("squat") > 0 && getAny("press") > 0 && getAny("deadlift") > 0;
         setStats({
           tonnage: d.totalTonnage || 0, tonWeek: d.tonWeek || 0,
           prs: (d.progress || []).filter((x: { bestE1?: number }) => (x.bestE1 || 0) > 0).length,
           sessions: d.totalSessions || 0,
-          lifts, score: lifts.length > 0 ? score : null, matchedLifts: lifts.length, total,
-          wilks: bwKg > 0 && allThreeLogged ? Math.round(total * wilks(bwKg, p?.sex === "f" ? "f" : "m")) : null,
-          dots: bwKg > 0 && allThreeLogged ? dotsScore(total, bwKg, p?.sex === "f" ? "f" : "m") : null,
+          lifts, score: lifts.length > 0 ? score : null, matchedLifts: lifts.filter((l) => !l.estimated).length, estimatedLifts: lifts.filter((l) => l.estimated).length,
+          total: allThreeLogged ? totalReal : totalEst, totalEst: totalIsEst,
+          wilks: bwKg > 0 && (allThreeLogged || totalIsEst) ? Math.round((allThreeLogged ? totalReal : totalEst) * wilks(bwKg, p?.sex === "f" ? "f" : "m")) : null,
+          dots: bwKg > 0 && (allThreeLogged || totalIsEst) ? dotsScore(allThreeLogged ? totalReal : totalEst, bwKg, p?.sex === "f" ? "f" : "m") : null,
           muscleSets: ((d.muscles || []) as { muscle: string; effSetsWeek: number; avgSetsWeek?: number }[])
             .map((m) => ({ muscle: m.muscle, sets: m.effSetsWeek > 0 ? m.effSetsWeek : m.avgSetsWeek ?? 0, avg: m.effSetsWeek <= 0 }))
             .filter((m) => m.sets > 0)
             .sort((a, b) => b.sets - a.sets)
             .slice(0, 8),
-          pushPull: get("press") > 0 && get("row") > 0 ? get("press") / get("row") : null,
-          upperLower: get("press") > 0 && get("squat") > 0 ? get("press") / get("squat") : null,
+          pushPull: getAny("press") > 0 && getAny("row") > 0 ? getAny("press") / getAny("row") : null,
+          upperLower: getAny("press") > 0 && getAny("squat") > 0 ? getAny("press") / getAny("squat") : null,
           scoreLabel: score === null ? null : score >= 90 ? "elite" : score >= 60 ? "advanced" : score >= 40 ? "intermediate" : score >= 20 ? "novice" : "beginner",
           comparisonBand,
           bwChange: d.algorithmSignals?.bodyweightChangeKg?.value ?? null,
@@ -210,7 +229,7 @@ export default function WorkoutProfilePage() {
       {!loaded && <p className="mt-8 text-center text-xs" style={{ color: "var(--color-ink-muted)" }}>Loading…</p>}
       {loaded && (() => {
         const LIFT_ROWS = ["squat", "deadlift", "press", "ohp", "row"].map((n) =>
-          stats?.lifts.find((l) => l.name === n) ?? { name: n, ratio: 0, level: "—", nextLevel: null, nextKg: null, pctToNext: null, e1: 0, gainPct: null });
+          stats?.lifts.find((l) => l.name === n) ?? { name: n, ratio: 0, level: "—", nextLevel: null, nextKg: null, pctToNext: null, e1: 0, gainPct: null, estimated: false, estFrom: undefined });
         const disp = (kg: number) => wUnit === "lb" ? Math.round(kg * 2.205) : Math.round(kg);
         return (
         <div className="mt-4 space-y-3">
@@ -263,17 +282,17 @@ export default function WorkoutProfilePage() {
                 <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Strength level</p>
                 <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.score ?? "—"}</p>
                 <p className="text-[10px] font-medium capitalize" style={{ color: "var(--color-accent)" }}>{stats?.comparisonBand ?? stats?.scoreLabel ?? ""}</p>
-                <p className="text-[9px]" style={{ color: "var(--color-ink-muted)" }}>{stats ? `${stats.matchedLifts}/5 lifts logged` : ""}</p>
+                <p className="text-[9px]" style={{ color: "var(--color-ink-muted)" }}>{stats ? `${stats.matchedLifts}/5 lifts logged${stats.estimatedLifts > 0 ? ` · ${stats.estimatedLifts} est.` : ""}` : ""}</p>
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Main-lift total</p>
-                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats && stats.total > 0 ? disp(stats.total) : "—"}</p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats && stats.total > 0 ? disp(stats.total) : "—"}{stats?.totalEst && <span className="text-[10px] font-normal" style={{ color: "var(--color-ink-muted)" }}> est.</span>}</p>
                 <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>squat + press + deadlift · {wUnit} total</p>
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Bodyweight scores</p>
-                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.wilks ?? "—"} <span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>Wilks</span></p>
-                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.dots ?? "—"} <span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>DOTS</span></p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.wilks ?? "—"} <span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>Wilks{stats?.totalEst ? " (est.)" : ""}</span></p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.dots ?? "—"} <span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>DOTS{stats?.totalEst ? " (est.)" : ""}</span></p>
                 <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>comparison points · placement: {stats?.comparisonBand ?? "not enough data"}</p>
               </div>
             </div>
@@ -291,7 +310,7 @@ export default function WorkoutProfilePage() {
           </div>
           <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>How your main lifts compare</p>
-                <p className="mt-0.5 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>Compared with people of a similar bodyweight and sex. These use direct barbell lifts only; dumbbells and grip variations stay separate.</p>
+                <p className="mt-0.5 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>Compared with people of a similar bodyweight and sex. Rows marked &ldquo;est.&rdquo; are inferred from your dumbbell, machine, or angle-variant history via studied strength ratios — log the barbell version to make them real.</p>
             <div className="mt-3 space-y-3">
               {LIFT_ROWS.map((l) => {
                 const TIER = ["beginner", "novice", "intermediate", "advanced", "elite"];
@@ -305,7 +324,7 @@ export default function WorkoutProfilePage() {
                       {l.e1 > 0 ? (
                         <span className="rounded-full px-2 py-0.5 text-[9px] font-semibold capitalize"
                           style={{ backgroundColor: `color-mix(in oklab, ${tierColor} 14%, transparent)`, color: tierColor }}>
-                          {l.level}
+                          {l.estimated ? `est. ${l.level}` : l.level}
                         </span>
                       ) : (
                         <span className="text-[9px]" style={{ color: "var(--color-ink-muted)" }}>not logged</span>
@@ -324,7 +343,7 @@ export default function WorkoutProfilePage() {
                     {l.e1 > 0 && (
                       <div className="mt-1 flex items-baseline justify-between text-[9px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
                         <span>{disp(l.e1)}{wUnit} estimated max{l.gainPct != null ? ` · ${l.gainPct > 0 ? "+" : ""}${l.gainPct}%` : ""}</span>
-                        <span>{l.nextKg ? `next: ${l.nextLevel} at ${disp(l.nextKg)}${wUnit}` : "highest comparison tier"}</span>
+                        <span>{l.estimated && l.estFrom ? `est. from ${l.estFrom}` : l.nextKg ? `next: ${l.nextLevel} at ${disp(l.nextKg)}${wUnit}` : "highest comparison tier"}</span>
                       </div>
                     )}
                   </div>
