@@ -43,30 +43,36 @@ export function forecastGrowth(points: Point[]): GrowthForecast {
   if (weeks < 3) {
     return { status: "calibrating", weeksObserved: weeks, sessionsObserved: ordered.length, currentE1rm: ordered.at(-1)!.e1, monthlyE1rmChangePct: null, expectedMonthlyRangePct: null, confidence: 0.2, limitingSignals: ["Need three weeks of comparable workouts"] };
   }
-  const current = ordered.at(-1)!.e1;
-  // Theil–Sen slope: median of all pairwise slopes. One unusually good or
-  // bad workout cannot bend the forecast as much as ordinary least squares.
-  const slopes: number[] = [];
-  for (let i = 0; i < ordered.length; i++) {
-    for (let j = i + 1; j < ordered.length; j++) {
-      const dt = Date.parse(ordered[j].at) - Date.parse(ordered[i].at);
-      if (dt > 0) slopes.push((ordered[j].e1 - ordered[i].e1) / dt);
-    }
-  }
-  const median = (values: number[]) => {
-    const sorted = [...values].sort((a, b) => a - b);
-    return sorted.length % 2 ? sorted[Math.floor(sorted.length / 2)] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
-  };
-  const slopePerMs = median(slopes);
-  const intercepts = ordered.map((p) => p.e1 - slopePerMs * Date.parse(p.at));
-  const intercept = median(intercepts);
-  const monthlyPct = (slopePerMs * 2592000000 / Math.max(current, 1)) * 100;
-  const residuals = ordered.map((p) => p.e1 - (intercept + slopePerMs * Date.parse(p.at)));
-  const noisePct = median(residuals.map((x) => Math.abs(x))) / Math.max(current, 1) * 100;
+  // Log-curve fit: strength gains are approximately linear early and decay
+  // toward a plateau, so e1 ≈ a + b·ln(weeks+1) models the shape linear
+  // regression can't (a linear fit over-forecasts veterans and under-credits
+  // novice surges). OLS on the transformed axis — robust enough at n≥4.
+  const t0 = firstAt;
+  const xs = ordered.map((p) => Math.log((Date.parse(p.at) - t0) / 604800000 + 1));
+  const ys = ordered.map((p) => p.e1);
+  const mx = xs.reduce((s, x) => s + x, 0) / xs.length;
+  const my = ys.reduce((s, y) => s + y, 0) / ys.length;
+  const varX = xs.reduce((s, x) => s + (x - mx) ** 2, 0) || 1;
+  let b = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / varX;
+  const a = my - b * mx;
+  // Training-age damping: observed span as a proxy — longer consistent
+  // history means slower expected slope (strength-lab adaption model).
+  const damp = weeks <= 26 ? 1.0 : weeks <= 78 ? 0.85 : weeks <= 156 ? 0.7 : 0.55;
+  b *= damp;
+  // Anchor "current" to the 90-day best, not just the last point — a deload
+  // or rough week shouldn't drag the level down with it.
+  const max90 = Math.max(...ordered.filter((p) => lastAt - Date.parse(p.at) <= 90 * 86400000).map((p) => p.e1));
+  const current = Math.max(ordered.at(-1)!.e1, max90 * 0.97);
+  // Monthly change = the curve's forward step from the last observation.
+  const wNow = (lastAt - t0) / 604800000;
+  const step = b * (Math.log(wNow + 1 + 4.33) - Math.log(wNow + 1));
+  const monthlyPct = (step / Math.max(current, 1)) * 100;
+  const residuals = ordered.map((p, i) => ys[i] - (a + b * xs[i]));
+  const sigma = Math.sqrt(residuals.reduce((s, r) => s + r * r, 0) / Math.max(ordered.length - 2, 1));
+  const noisePct = sigma / Math.max(current, 1) * 100;
   const confidence = Math.min(0.95, Math.max(0.2, (Math.min(ordered.length, 10) / 10) * Math.min(1, weeks / 8) * (1 / (1 + noisePct / 8))));
-  // Prediction interval is intentionally wider than the fitted trend. This is
-  // a monitoring estimate, not a promise of future strength.
-  const margin = Math.max(1.5, noisePct * 1.8);
+  // Prediction band ±(0.6σ + 2%) — a monitoring estimate, not a promise.
+  const margin = Math.max(1.5, noisePct * 0.6 + 2);
   const limitingSignals: string[] = [];
   if (noisePct > 8) limitingSignals.push("Workouts vary a lot");
   if (ordered.length < 6) limitingSignals.push("More workouts will improve this");

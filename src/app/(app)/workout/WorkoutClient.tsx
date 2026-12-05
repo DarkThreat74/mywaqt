@@ -9,6 +9,7 @@ import { SCIENCE } from "@/lib/workout/science";
 import { getOfflineDB } from "@/lib/offline/db";
 import { syncPendingWorkouts } from "@/lib/workout/sync";
 import { recommendLoadKg } from "@/lib/workout/recommend";
+import { LIFT_SLUGS } from "@/lib/workout/standards";
 import { tierColor } from "@/lib/workout/tiers";
 
 interface DayExercise { slug: string; name: string; sets: number; reps: string; supersetGroup?: number | null; }
@@ -47,8 +48,8 @@ export default function WorkoutClient() {
   const [tierFilter, setTierFilter] = useState<string>("all");
   const [pickerAll, setPickerAll] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
-  const [progress, setProgress] = useState<Array<{ slug: string; points: { at: string; e1: number }[]; last: { w: number; r: number; rir: number | null; at: string } | null; sets: number; bestE1?: number; comparisonE1?: number; firstE1?: number | null; lastE1?: number | null; gainPct?: number | null; carryoverKg?: number; carryoverFrom?: string; familyVariations?: number; familyBestE1?: number;
-    daysSince?: number | null; retained?: number; recommendedKg?: number | null; recommendationReason?: string | null; averageRir?: number | null; averageReps?: number | null; predictionConfidence?: number; uncertaintyRangeKg?: [number, number]; recommendationEvidence?: string; rirReliability?: number; plateau?: boolean;
+  const [progress, setProgress] = useState<Array<{ slug: string; points: { at: string; e1: number }[]; last: { w: number; r: number; rir: number | null; at: string } | null; sets: number; bestE1?: number; comparisonE1?: number; firstE1?: number | null; lastE1?: number | null; gainPct?: number | null; carryoverKg?: number; carryoverFrom?: string; familyVariations?: number;
+    daysSince?: number | null; retained?: number; recommendedKg?: number | null; recommendationReason?: string | null; averageRir?: number | null; averageReps?: number | null; predictionConfidence?: number; uncertaintyRangeKg?: [number, number] | null; recommendationEvidence?: string; plateau?: boolean;
     limbs?: Record<string, { bestE1?: number; lastE1?: number; gainPct?: number | null }>;
     variations?: Array<{ key: string; sets: number; bestE1: number; lastE1: number }>;
     growthForecast?: { status: string; monthlyE1rmChangePct: number | null; confidence: number } }>>([]);
@@ -760,12 +761,14 @@ export default function WorkoutClient() {
             const bmi = bw > 0 && ht > 0 ? bw / ((ht / 100) ** 2) : null;
             // Symmetric-Strength-style categories — the best lift in each
             // family scores the category; the mean is your overall score.
+            // Slug lists come from LIFT_SLUGS so this card and the profile
+            // page grade the same exercises — they used to diverge.
             const LIFTS: [string[], string, [number, number, number]][] = [
-              [["barbell-squat", "back-squat"], "squat", [1.0, 1.5, 2.0]],
-              [["conventional-deadlift", "deadlift"], "pull", [1.25, 2.0, 2.5]],
-              [["barbell-bench-press"], "press", [0.75, 1.0, 1.5]],
-              [["barbell-overhead-press", "overhead-press", "military-press"], "ohp", [0.5, 0.75, 1.0]],
-              [["pull-up", "weighted-pullup", "chin-up"], "pull-up", [0.9, 1.2, 1.5]],
+              [LIFT_SLUGS.squat, "squat", [1.0, 1.5, 2.0]],
+              [LIFT_SLUGS.deadlift, "pull", [1.25, 2.0, 2.5]],
+              [LIFT_SLUGS.bench, "press", [0.75, 1.0, 1.5]],
+              [LIFT_SLUGS.ohp, "ohp", [0.5, 0.75, 1.0]],
+              [LIFT_SLUGS.pullup, "pull-up", [0.9, 1.2, 1.5]],
             ];
             const levelOf = (ratio: number, [b, i, a]: [number, number, number]) =>
               ratio >= a ? "advanced" : ratio >= i ? "intermediate" : ratio >= b ? "novice" : "beginner";
@@ -891,11 +894,13 @@ export default function WorkoutClient() {
                     New variation — family history suggests ~{dispW(p.carryoverKg)}{units} from {exName(p.carryoverFrom)}
                   </p>
                 )}
-                {(p.predictionConfidence != null || p.plateau) && (
+                {(p.predictionConfidence != null || p.plateau || p.averageRir != null) && (
                   <p className="mt-1 text-[9px]" style={{ color: p.plateau ? "var(--color-warmth)" : "var(--color-ink-muted)" }}>
-                    {p.plateau ? "Same result for 3 workouts · " : ""}
+                    {p.plateau ? "Same result for a month+ · " : ""}
                     {confidenceLabel(p.predictionConfidence) || ""}
                     {p.uncertaintyRangeKg ? ` · range ${dispW(p.uncertaintyRangeKg[0])}–${dispW(p.uncertaintyRangeKg[1])}${units}` : ""}
+                    {p.averageReps != null ? ` · avg ${p.averageReps} reps` : ""}
+                    {p.averageRir != null ? ` @RIR${p.averageRir}` : ""}
                     {evidenceLabel(p.recommendationEvidence) ? ` · ${evidenceLabel(p.recommendationEvidence)}` : ""}
                   </p>
                 )}

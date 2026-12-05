@@ -157,7 +157,7 @@ export async function POST(request: NextRequest) {
   if (method === "auto" && profile?.prefMethod) method = profile.prefMethod as Method;
 
   const segments =
-    await planWithVox(minutes, assignments, method, body.ordered === true, profile, noBreaks) ??
+    await planWithVox(minutes, assignments, method, body.ordered === true, profile, noBreaks, !fit) ??
     fallbackPlan(minutes, assignments, method, profile, noBreaks);
   return NextResponse.json({ segments });
 }
@@ -183,6 +183,7 @@ async function planWithVox(
   ordered: boolean,
   profile?: StudyProfile,
   noBreaks = false,
+  keepEstimates = false,
 ): Promise<Segment[] | null> {
   if (!env.openrouterApiKey) return null;
 
@@ -225,6 +226,7 @@ async function planWithVox(
               habitLine +
               "An item marked 'failed' or graded C needs review-style spacing — shorter segments, revisit it once more near the end. " +
               (noBreaks ? "The student opted out of breaks — output study segments only. " : "") +
+              (keepEstimates ? "The student chose to keep their own estimates — segment each assignment at its stated estimate, do not compress or rebalance. " : "") +
               "The sum of all segment minutes must exactly equal the total minutes given. " +
               "If an assignment has an estimate, prefer a segment near that size — the estimate is what the student believes the work takes. " +
               "Labels must be short imperative phrases naming the subject (e.g. 'Chem lab — outline the procedure'). " +

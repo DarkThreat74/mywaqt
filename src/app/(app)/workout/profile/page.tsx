@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { levelFor, thresholdsFor, LIFT_SLUGS } from "@/lib/workout/standards";
+import { levelFor, thresholdsFor, LIFT_SLUGS, dotsScore } from "@/lib/workout/standards";
 
 type WUnit = "kg" | "lb";
 type HUnit = "cm" | "ft";
@@ -49,7 +49,7 @@ export default function WorkoutProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [backHint, setBackHint] = useState(false);
-  const [stats, setStats] = useState<{ tonnage: number; tonWeek: number; prs: number; sessions: number; lifts: { name: string; ratio: number; level: string; nextLevel: string | null; nextKg: number | null; pctToNext: number | null; e1: number; gainPct: number | null }[]; score: number | null; scoreLabel: string | null; comparisonBand: string | null; matchedLifts: number; total: number; wilks: number | null; pushPull: number | null; upperLower: number | null; muscleSets: { muscle: string; sets: number }[] } | null>(null);
+  const [stats, setStats] = useState<{ tonnage: number; tonWeek: number; prs: number; sessions: number; lifts: { name: string; ratio: number; level: string; nextLevel: string | null; nextKg: number | null; pctToNext: number | null; e1: number; gainPct: number | null }[]; score: number | null; scoreLabel: string | null; comparisonBand: string | null; matchedLifts: number; total: number; wilks: number | null; dots: number | null; pushPull: number | null; upperLower: number | null; bwChange: number | null; volumeSpike: boolean; muscleSets: { muscle: string; sets: number; avg: boolean }[] } | null>(null);
   const [growth, setGrowth] = useState<{ name: string; first: number; last: number; gainPct: number | null; points: { e1: number }[] }[]>([]);
   const [forecasts, setForecasts] = useState<{ name: string; status: string; change: number | null; range: [number, number] | null; confidence: number; limiting: string[] }[]>([]);
   const router = useRouter();
@@ -133,15 +133,18 @@ export default function WorkoutProfilePage() {
           sessions: d.totalSessions || 0,
           lifts, score: lifts.length > 0 ? score : null, matchedLifts: lifts.length, total,
           wilks: bwKg > 0 && allThreeLogged ? Math.round(total * wilks(bwKg, p?.sex === "f" ? "f" : "m")) : null,
-          muscleSets: ((d.muscles || []) as { muscle: string; effSetsWeek: number }[])
-            .filter((m) => m.effSetsWeek > 0)
-            .map((m) => ({ muscle: m.muscle, sets: m.effSetsWeek }))
+          dots: bwKg > 0 && allThreeLogged ? dotsScore(total, bwKg, p?.sex === "f" ? "f" : "m") : null,
+          muscleSets: ((d.muscles || []) as { muscle: string; effSetsWeek: number; avgSetsWeek?: number }[])
+            .map((m) => ({ muscle: m.muscle, sets: m.effSetsWeek > 0 ? m.effSetsWeek : m.avgSetsWeek ?? 0, avg: m.effSetsWeek <= 0 }))
+            .filter((m) => m.sets > 0)
             .sort((a, b) => b.sets - a.sets)
             .slice(0, 8),
           pushPull: get("press") > 0 && get("row") > 0 ? get("press") / get("row") : null,
           upperLower: get("press") > 0 && get("squat") > 0 ? get("press") / get("squat") : null,
           scoreLabel: score === null ? null : score >= 90 ? "elite" : score >= 60 ? "advanced" : score >= 40 ? "intermediate" : score >= 20 ? "novice" : "beginner",
           comparisonBand,
+          bwChange: d.algorithmSignals?.bodyweightChangeKg?.value ?? null,
+          volumeSpike: Boolean(d.volumeSpike),
         });
         // Growth-over-time — every logged exercise with its first vs latest e1RM.
         setGrowth((d.progress || [])
@@ -268,14 +271,23 @@ export default function WorkoutProfilePage() {
                 <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>squat + press + deadlift · {wUnit} total</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Bodyweight score</p>
-                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.wilks ?? "—"}</p>
+                <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Bodyweight scores</p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.wilks ?? "—"} <span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>Wilks</span></p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{stats?.dots ?? "—"} <span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>DOTS</span></p>
                 <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>comparison points · placement: {stats?.comparisonBand ?? "not enough data"}</p>
               </div>
             </div>
             <p className="mt-3 text-[9px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
               Strength level compares your main-lift estimated maxes against your bodyweight. The bodyweight score is a comparison number, not a lift weight or a grade.
             </p>
+            {(stats?.bwChange !== null && stats?.bwChange !== undefined) || stats?.volumeSpike ? (
+              <p className="mt-1.5 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>
+                {stats?.bwChange !== null && stats?.bwChange !== undefined && (
+                  <span>bodyweight {stats.bwChange > 0 ? "+" : ""}{Math.round(stats.bwChange * (wUnit === "lb" ? 2.205 : 1) * 10) / 10}{wUnit} recent trend · </span>
+                )}
+                {stats?.volumeSpike && <span style={{ color: "var(--color-warmth)" }}>weekly load jumped &gt;30% vs your recent average — next week is the risk window</span>}
+              </p>
+            ) : null}
           </div>
           <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>How your main lifts compare</p>
@@ -365,7 +377,9 @@ export default function WorkoutProfilePage() {
           )}
           {stats && stats.muscleSets.length > 0 && (
             <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
-              <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Sets per muscle — last 7 days</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>
+                Sets per muscle — {stats.muscleSets.some((m) => !m.avg) ? "last 7 days" : "weekly avg, last 28 days"}
+              </p>
               <div className="mt-2 space-y-1.5">
                 {stats.muscleSets.map((m) => {
                   const max = stats.muscleSets[0].sets;
@@ -501,7 +515,7 @@ export default function WorkoutProfilePage() {
               <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Sex</p>
               <UnitBtn value={sex} opts={["m", "f"] as const} set={setSex} />
             </div>
-            <p className="mt-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Used for the Wilks score — its coefficients differ by sex.</p>
+            <p className="mt-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Used for the Wilks and DOTS scores — their coefficients differ by sex.</p>
             <div className="mt-3 flex items-center justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Body fat %</p>
               <span className="flex items-center gap-1.5">

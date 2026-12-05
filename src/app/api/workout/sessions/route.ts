@@ -108,8 +108,8 @@ export async function GET(request: NextRequest) {
   for (const set of completed) {
     const w = Number.parseFloat(set.weight || "");
     // Keep historical PR detection aligned with progress calculations:
-    // high-rep sets are not 1RM evidence and RIR adds at most one rep.
-    if (!(w > 0) || !(set.reps && set.reps > 0) || set.reps > 10) continue;
+    // sets past ~20 reps aren't 1RM evidence and RIR adds at most one rep.
+    if (!(w > 0) || !(set.reps && set.reps > 0) || set.reps > 20) continue;
     const e1 = estimateLoggedE1rm(w, set.reps, set.rir);
     const m = sessionBestE1.get(set.sessionId) || new Map<string, number>();
     m.set(set.slug, Math.max(m.get(set.slug) || 0, e1));

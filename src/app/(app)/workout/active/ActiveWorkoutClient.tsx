@@ -342,7 +342,9 @@ function ActiveInner() {
       const p2 = await fetch("/api/workout/progress").catch(() => null);
       if (p2?.ok && !cancelled) {
         const d2 = await p2.json();
-        setBestE1(new Map((d2.progress || []).map((p: { slug: string; bestE1?: number }) => [p.slug, p.bestE1 || 0])));
+        // bestE1=0 on inherited rows; inheritedBestE1 carries the variation
+        // rollup so those exercises estimate from real logged work.
+        setBestE1(new Map((d2.progress || []).map((p: { slug: string; bestE1?: number; inheritedBestE1?: number }) => [p.slug, p.inheritedBestE1 ?? p.bestE1 ?? 0])));
         setRecommendedKg(new Map((d2.progress || []).map((p: { slug: string; recommendedKg?: number | null }) => [p.slug, p.recommendedKg || 0])));
         const at = new Map<string, number>(), stall = new Set<string>(), ret = new Map<string, { d: number; r: number }>(), pos = new Map<string, number>();
         for (const p of d2.progress || []) {
@@ -1090,10 +1092,14 @@ function ActiveInner() {
                   {!prevSets[x.slug]?.filter(Boolean).length && (() => {
                     const est = estimateE1(x.slug, bestE1, lastAt, familyKeyFn ?? undefined);
                     if (!est) return null;
+                    // Variation load factor — e.g. DB curl = 0.44 of the bar,
+                    // cuff pressdown = 0.45 of the stack.
+                    const activeVar = rows[0]?.variation ?? VARIATIONS[x.slug]?.[0]?.key;
+                    const varFactor = VARIATIONS[x.slug]?.find((v) => v.key === activeVar)?.factor ?? 1;
                     const from = exBySlug.get(baseSlug(est.from))?.name || est.from;
                     return (
                       <p className="mt-0.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }} title={`${est.why} — ~75% of estimated 1RM as a working weight`}>
-                        est. {dispW(est.e1 * 0.75 * recMult)}{units}×8-10 <span style={{ opacity: 0.7 }}>(from {from}{est.personal ? ", calibrated" : ""})</span>
+                        est. {dispW(est.e1 * 0.75 * recMult * varFactor)}{units}×8-10 <span style={{ opacity: 0.7 }}>(from {from}{est.personal ? ", calibrated" : ""})</span>
                       </p>
                     );
                   })()}

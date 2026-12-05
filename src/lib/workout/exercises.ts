@@ -1018,6 +1018,7 @@ const FAMILY_CORES = [
 export const exerciseFamilyKey = (slug: string) => {
   const ex = EXERCISES.find((e) => e.slug === slug);
   if (!ex) return slug;
+  if (ex.family) return ex.family;
   const tokens = ex.name.toLowerCase().split(/[^a-z]+/);
   const core = FAMILY_CORES.find((c) => tokens.includes(c)) || slug;
   return `${ex.pattern}:${ex.equip}:${ex.muscle}:${core}`;

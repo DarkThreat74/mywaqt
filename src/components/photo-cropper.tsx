@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, X, Minus, Plus } from "lucide-react";
+import { toDecodable } from "@/lib/image";
 
 /**
  * Circle cropper — Android-Messages style. The photo sits draggable under a
@@ -21,13 +22,28 @@ export default function PhotoCropper({
   onDone: (r: { data: string; mime: string; dataUrl: string }) => void;
   onCancel: () => void;
 }) {
-  const url = useMemo(() => URL.createObjectURL(file), [file]);
+  const [error, setError] = useState<string | null>(null);
+  // HEIC/HEIF decodes nowhere in a WebView — transcode to JPEG up front so
+  // those photos crop like any other. The decoder lazy-loads only for HEIC.
+  const [srcFile, setSrcFile] = useState<Blob | null>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true, obj: string | null = null;
+    toDecodable(file)
+      .then((b) => {
+        if (!live) return;
+        obj = URL.createObjectURL(b);
+        setSrcFile(b);
+        setUrl(obj);
+      })
+      .catch(() => { if (live) setError("This photo format can't be opened — try a JPG or PNG."); });
+    return () => { live = false; if (obj) URL.revokeObjectURL(obj); };
+  }, [file]);
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [scale, setScale] = useState(1); // display px per natural px
   const [minScale, setMinScale] = useState(1);
   const [off, setOff] = useState({ x: 0, y: 0 }); // display-px offset from center
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const cancelRef = useRef(onCancel);
   useEffect(() => { cancelRef.current = onCancel; }, [onCancel]);
   useEffect(() => {
@@ -40,15 +56,20 @@ export default function PhotoCropper({
   const pinch = useRef<{ d: number; scale: number } | null>(null);
   const BOX = 280;
 
+  const imgRef = useRef<HTMLImageElement | null>(null);
   useEffect(() => {
+    if (!url) return;
     const img = new Image();
     img.onload = () => {
+      imgRef.current = img;
       setDims({ w: img.naturalWidth, h: img.naturalHeight });
       setMinScale(BOX / Math.min(img.naturalWidth, img.naturalHeight));
       setScale(BOX / Math.min(img.naturalWidth, img.naturalHeight));
     };
+    // Undecodable formats used to sit silent — no dims, Done disabled, no
+    // explanation.
+    img.onerror = () => setError("This photo format can't be opened — try a JPG or PNG.");
     img.src = url;
-    return () => URL.revokeObjectURL(url);
   }, [url]);
 
   const clamp = (o: { x: number; y: number }, s: number) => {
@@ -92,17 +113,27 @@ export default function PhotoCropper({
     if (!dims) return;
     setBusy(true);
     try {
-      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      // createImageBitmap throws on some files the <img> preview decoded
+      // fine — reuse that element instead of failing the export.
+      let src: CanvasImageSource;
+      let sw: number, sh: number, close = () => {};
+      try {
+        const bmp = await createImageBitmap(srcFile ?? file, { imageOrientation: "from-image" });
+        src = bmp; sw = bmp.width; sh = bmp.height; close = () => bmp.close();
+      } catch {
+        if (!imgRef.current) throw new Error("decode failed");
+        src = imgRef.current; sw = imgRef.current.naturalWidth; sh = imgRef.current.naturalHeight;
+      }
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = size;
       const ctx = canvas.getContext("2d")!;
       // The visible BOX×BOX square in display coords maps to a BOX/scale
       // square in the source image, centered on the panned point.
       const side = BOX / scale;
-      const sx = bmp.width / 2 - off.x / scale - side / 2;
-      const sy = bmp.height / 2 - off.y / scale - side / 2;
-      ctx.drawImage(bmp, sx, sy, side, side, 0, 0, size, size);
-      bmp.close();
+      const sx = sw / 2 - off.x / scale - side / 2;
+      const sy = sh / 2 - off.y / scale - side / 2;
+      ctx.drawImage(src, sx, sy, side, side, 0, 0, size, size);
+      close();
       let dataUrl = canvas.toDataURL("image/webp", quality);
       let mime = "image/webp";
       if (!dataUrl.startsWith("data:image/webp")) {

@@ -14,7 +14,7 @@ import { meteredConnection } from "@/lib/net";
 interface MuscleStat {
   muscle: string;
   effSetsWeek: number;
-  freshness: number; // 0..100 recovered (capped at 48h)
+  freshness: number; // 0..100 recovered (per-muscle SRA window, 36–72h)
   status: string;
   slopePct: number;
 }

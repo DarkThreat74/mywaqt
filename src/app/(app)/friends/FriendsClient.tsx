@@ -512,7 +512,11 @@ export default function FriendsClient() {
       const tel = c.tel?.[0]?.trim();
       if (tel) setPhone(tel.slice(0, 40));
       const icon = c.icon?.[0];
-      if (icon) setPhoto({ ...(await compressPhoto(icon)), dirty: true });
+      // An undecodable icon shouldn't lose the name/number already filled.
+      if (icon) {
+        const photo = await compressPhoto(icon).catch(() => null);
+        if (photo) setPhoto({ ...photo, dirty: true });
+      }
     } catch {
       // User dismissed the picker or denied access — nothing to do.
     }

@@ -55,6 +55,23 @@ export const LIFT_SLUGS: Record<string, string[]> = {
   bench: ["barbell-bench-press", "bench-press"],
   squat: ["back-squat", "barbell-squat", "squats"],
   deadlift: ["deadlift", "conventional-deadlift", "deadlifts"],
-  ohp: ["overhead-press", "barbell-overhead-press", "military-press"],
+  ohp: ["overhead-press", "barbell-overhead-press", "military-press", "barbell-ohp"],
   row: ["pendlay-row", "barbell-row", "bent-over-rowing", "pendelay-rows"],
+  pullup: ["pull-up", "weighted-pullup", "chin-up"],
 };
+
+// DOTS coefficient — the IPF's post-2020 scoring formula (Wilks deprecated).
+// 4th-degree polynomial on bodyweight; cross-sex comparable, unlike Wilks.
+// score = total × 500 / denom(bw). Coefficients: OpenPowerlifting/IPF.
+const DOTS = {
+  m: [-0.0000010930, 0.0007391293, -0.1918759221, 24.0900756, -307.75076],
+  f: [-0.0000010706, 0.0005158568, -0.1126655495, 13.6175032, -57.96288],
+} as const;
+
+export function dotsScore(totalKg: number, bwKg: number, sex: "m" | "f"): number | null {
+  if (!(totalKg > 0) || !(bwKg > 0) || bwKg < 30 || bwKg > 250) return null;
+  const [a4, a3, a2, a1, a0] = DOTS[sex];
+  const x = bwKg;
+  const denom = a4 * x ** 4 + a3 * x ** 3 + a2 * x ** 2 + a1 * x + a0;
+  return denom > 0 ? Math.round((totalKg * 500) / denom * 10) / 10 : null;
+}

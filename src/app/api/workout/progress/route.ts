@@ -3,7 +3,8 @@ import { eq, and, desc, isNotNull, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { logError } from "@/lib/logError";
-import { estimateLoggedE1rm, recommendLoadKg } from "@/lib/workout/recommend";
+import { estimateLoggedE1rm, estimateLoggedE1rmRange, recommendLoadKg } from "@/lib/workout/recommend";
+import { VARIATION_MEDIA } from "@/lib/workout/variation-media";
 import { buildAlgorithmSignals, forecastGrowth } from "@/lib/workout/forecast";
 import { isUnilateralExercise, exerciseFamilyKey, EXERCISES as EXERCISE_BANK } from "@/lib/workout/exercises";
 
@@ -39,6 +40,23 @@ export async function GET(request: NextRequest) {
       .where(and(eq(schema.workoutSessions.userId, session.userId), isNotNull(schema.workoutSessions.endedAt)))
       .orderBy(desc(schema.workoutSessions.startedAt));
     const nowMs = Date.now();
+    // Bodyweight trend — body_metrics is written on every weight update but
+    // was never read; the signals reported it as "missing" forever.
+    const metricRows = await db
+      .select({ weightKg: schema.bodyMetrics.weightKg, measuredAt: schema.bodyMetrics.measuredAt })
+      .from(schema.bodyMetrics)
+      .where(eq(schema.bodyMetrics.userId, session.userId))
+      .orderBy(desc(schema.bodyMetrics.measuredAt))
+      .limit(10)
+      .catch(() => [] as { weightKg: string; measuredAt: Date }[]);
+    const latestBw = metricRows.length ? parseFloat(String(metricRows[0].weightKg)) : null;
+    const bwChange = (() => {
+      if (!latestBw || metricRows.length < 2) return null;
+      // Change vs the oldest record in the fetched window (~≤30d depending
+      // on logging frequency).
+      const old = parseFloat(String(metricRows[metricRows.length - 1].weightKg));
+      return old > 0 ? Math.round((latestBw - old) * 10) / 10 : null;
+    })();
     // Group per slug → history points (best e1RM per session) + last-session detail
     type Exposure = { at: string; e1: number; weight: number; reps: number; rir: number | null };
     type SlugStats = {
@@ -47,7 +65,6 @@ export async function GET(request: NextRequest) {
       sessionIds: Set<string>;
       tonnage: number;
       best: number;
-      positions: number[];
       rirSum: number;
       rirCount: number;
       repSum: number;
@@ -78,9 +95,11 @@ export async function GET(request: NextRequest) {
       if (!w || !(r > 0)) continue;
       const e: SlugStats = bySlug.get(row.slug) || {
         points: [], last: null, sessionIds: new Set<string>(), tonnage: 0, best: 0,
-        positions: [], rirSum: 0, rirCount: 0, repSum: 0, repCount: 0, exposures: new Map(),
+        rirSum: 0, rirCount: 0, repSum: 0, repCount: 0, exposures: new Map(),
       };
-      const validE1 = r <= 10;
+      // Sets with any real rep count feed history/forecasts — estimateLoggedE1rm
+      // caps its extrapolation at 12 reps so a 15-rep set can't inflate a max.
+      const validE1 = r <= 20;
       // RIR-adjusted e1RM (Zourdos/Helms): effective reps = performed + in
       // reserve — a set stopped at RIR 2 undercounts true strength.
       // RIR is useful context, but adding every reserved rep made ordinary
@@ -115,19 +134,27 @@ export async function GET(request: NextRequest) {
       // it must not appear as a variation in the rollup.
       const varKey = row.variation && !row.variation.startsWith("hand:") ? row.variation : "standard";
       {
-        const vm = varBySlug.get(row.slug) || new Map();
-        const vv = vm.get(varKey) || { best: 0, last: val, sets: 0, first: val };
-        if (validE1) {
-          vv.best = Math.max(vv.best, val);
-          vv.last = val;
-        }
-        vv.sets += 1;
-        vm.set(varKey, vv);
-        varBySlug.set(row.slug, vm);
+        // Variation → exercise equivalence (VARIATION_MEDIA): a set logged as
+        // "ez-bar-curl · cable" IS a cable-curl — the mapped slug inherits it
+        // in its variation rollup so its history isn't blind. Guidance only:
+        // main slug history/points stay on the exercise actually logged.
+        const credit = (slug: string, key: string) => {
+          const vm = varBySlug.get(slug) || new Map();
+          const vv = vm.get(key) || { best: 0, last: val, sets: 0, first: val };
+          if (validE1) {
+            vv.best = Math.max(vv.best, val);
+            vv.last = val;
+          }
+          vv.sets += 1;
+          vm.set(key, vv);
+          varBySlug.set(slug, vm);
+        };
+        credit(row.slug, varKey);
+        const eqSlug = VARIATION_MEDIA[`${row.slug}:${varKey}`];
+        if (eqSlug && eqSlug !== row.slug) credit(eqSlug, "standard");
       }
       const snapshotPos = sessionOrder.get(row.sessionId)?.[row.slug];
       const pos = snapshotPos ?? posMap.get(`${sessionDay.get(row.sessionId)}:${row.slug}`);
-      if (pos !== undefined && !e.positions.includes(pos)) e.positions.push(pos);
       // One point per training day/session. Sets within one workout are not
       // separate progress observations.
       const sessionAt = row.at.toISOString();
@@ -185,24 +212,27 @@ export async function GET(request: NextRequest) {
       // typical position, so "35lb preacher then 20lb bayesian" reads as
       // fatigue-from-order, not regression.
       lastPos: v.last?.pos ?? null,
-      posMode: v.positions.length
-        ? v.positions.sort((a, b) => a - b)[0] // earliest slot it usually runs
-        : null,
       // Conservative next-load recommendation. RIR 3+ means hold; RIR 2
       // earns a small jump; RIR 0-1 earns a larger jump only when the set
       // was not already a late-session fatigue-affected effort.
       recommendedKg: v.last ? (() => {
         const recent = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
         const flat = recent.length >= 3 && Math.max(...recent.map((x) => x.e1)) <= Math.min(...recent.map((x) => x.e1)) * 1.02;
-        const base = recommendLoadKg(v.last!.w, v.last!.rir, v.last!.pos ?? 0);
+        const isDb = comparisonMultiplier(slug) === 2;
+        const base = recommendLoadKg(v.last!.w, v.last!.rir, v.last!.pos ?? 0, {
+          reps: v.last!.r,
+          repRangeTop: 12,
+          incrementKg: isDb ? 2.5 : 2.5, // DB steps are per-hand, same floor
+        });
         const readiness = readinessFactor(v.last!.readiness);
-        return Math.round((flat ? v.last!.w : base.kg) * readiness * 10) / 10;
+        return Math.round((flat || base.reason === "add-reps" ? v.last!.w : base.kg) * readiness * 10) / 10;
       })() : null,
       recommendationReason: v.last ? (() => {
         const recent = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
         const flat = recent.length >= 3 && Math.max(...recent.map((x) => x.e1)) <= Math.min(...recent.map((x) => x.e1)) * 1.02;
+        const base = recommendLoadKg(v.last!.w, v.last!.rir, v.last!.pos ?? 0, { reps: v.last!.r, repRangeTop: 12, incrementKg: 2.5 });
         const readiness = readinessFactor(v.last!.readiness);
-        return `${flat ? "hold and change rep range or variation" : recommendLoadKg(v.last!.w, v.last!.rir, v.last!.pos ?? 0).reason}${readiness !== 1 ? ` · readiness ×${readiness}` : ""}`;
+        return `${flat ? "hold and change rep range or variation" : base.reason === "add-reps" ? "same weight, +1 rep — rep-range top not reached" : base.reason}${readiness !== 1 ? ` · readiness ×${readiness}` : ""}`;
       })() : null,
       averageRir: v.rirCount ? Math.round((v.rirSum / v.rirCount) * 10) / 10 : null,
       averageReps: v.repCount ? Math.round((v.repSum / v.repCount) * 10) / 10 : null,
@@ -211,6 +241,9 @@ export async function GET(request: NextRequest) {
           + (v.rirCount / Math.max(v.repCount, 1)) * 0.2
           + (v.repCount ? (v.repSum / v.repCount <= 8 ? 0.2 : v.repSum / v.repCount <= 12 ? 0.12 : 0.05) : 0))) * 100) / 100,
       uncertaintyRangeKg: (() => {
+        // ±1-RIR band on the last working set — RIR self-report is ±1 rep at
+        // best (Halperin 2022), so that's the honest floor of uncertainty.
+        // Confidence widens it further for sparse/no-RIR history.
         const confidence = Math.min(0.95, Math.max(0.25, Math.min(v.sessionIds.size, 8) / 8 * 0.6
           + (v.rirCount / Math.max(v.repCount, 1)) * 0.2
           + (v.repCount ? (v.repSum / v.repCount <= 8 ? 0.2 : v.repSum / v.repCount <= 12 ? 0.12 : 0.05) : 0)));
@@ -218,10 +251,13 @@ export async function GET(request: NextRequest) {
         // The range must describe the current estimate shown in the card,
         // not the all-time best hidden elsewhere in the history.
         const current = v.points[v.points.length - 1]?.e1 || v.best;
-        return [Math.round(current * (1 - error) * 10) / 10, Math.round(current * (1 + error) * 10) / 10];
+        const lo = v.last ? estimateLoggedE1rmRange(v.last.w, v.last.r, v.last.rir)[0] : current;
+        const hi = v.last ? estimateLoggedE1rmRange(v.last.w, v.last.r, v.last.rir)[1] : current;
+        return [
+          Math.round(Math.min(lo, current * (1 - error)) * 10) / 10,
+          Math.round(Math.max(hi, current * (1 + error)) * 10) / 10,
+        ];
       })(),
-      recentExposures: [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-3),
-      rirReliability: Math.round(Math.min(1, v.rirCount / Math.max(v.sessionIds.size * 3, 1)) * 100) / 100,
       recommendationEvidence: (() => {
         const recent = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
         if (recent.length < 2) return "Needs more exposures";
@@ -230,9 +266,14 @@ export async function GET(request: NextRequest) {
         return flat ? "3 similar exposures" : rising ? "recent performance rising" : "recent performance mixed";
       })(),
       plateau: (() => {
-        const recent = v.points.slice(-3).map((p) => p.e1);
+        // Three flat exposures only read as a plateau when they span a real
+        // adaptation window — three flat sessions in one week is just a week.
+        const recent = v.points.slice(-3);
         if (recent.length < 3) return false;
-        const low = Math.min(...recent), high = Math.max(...recent);
+        const spanDays = (Date.parse(recent[2].at) - Date.parse(recent[0].at)) / 86400000;
+        if (spanDays < 28) return false;
+        const vals = recent.map((p) => p.e1);
+        const low = Math.min(...vals), high = Math.max(...vals);
         return low > 0 && (high - low) / low <= 0.02;
       })(),
       limbs: Object.fromEntries([...((limbBySlug.get(slug) || new Map()).entries())].map(([hand, l]) => [hand, {
@@ -280,6 +321,34 @@ export async function GET(request: NextRequest) {
       })),
     }));
 
+    // Exercises that exist ONLY through variation inheritance ("ez-bar-curl ·
+    // cable" → cable-curl) have no direct history — emit them flagged so their
+    // inherited curve reaches the client without inflating PR counts.
+    const knownSlugs = new Set(out.map((e) => e.slug));
+    for (const [slug, vm] of varBySlug) {
+      if (knownSlugs.has(slug)) continue;
+      const std = vm.get("standard");
+      if (!std || std.sets === 0) continue;
+      out.push({
+        slug, points: [], last: null, sets: 0,
+        bestE1: 0, comparisonE1: 0, firstE1: null, lastE1: null,
+        lastPos: null,
+        recommendedKg: null, recommendationReason: null,
+        averageRir: null, averageReps: null, predictionConfidence: 0,
+        uncertaintyRangeKg: null,
+        recommendationEvidence: "inherited from a logged variation",
+        plateau: false, limbs: {}, daysSince: null, retained: 1, gainPct: null,
+        growthForecast: forecastGrowth([]),
+        variations: [...vm.entries()].map(([key, vv]) => ({
+          key, sets: vv.sets,
+          bestE1: Math.round(vv.best * 10) / 10,
+          lastE1: Math.round(vv.last * 10) / 10,
+        })),
+        inherited: true,
+        inheritedBestE1: Math.round(std.best * 10) / 10,
+      } as unknown as (typeof out)[number]);
+    }
+
     // ── Movement-family rollup ──
     // Variations of the same movement (every pulldown grip, every curl tool)
     // pool history under one family so the algorithm understands "lat
@@ -298,7 +367,6 @@ export async function GET(request: NextRequest) {
       if (!fam) continue;
       (e as Record<string, unknown>).familyKey = exerciseFamilyKey(e.slug);
       (e as Record<string, unknown>).familyVariations = fam.variationCount;
-      (e as Record<string, unknown>).familyBestE1 = Math.round(fam.bestE1 * 10) / 10;
       // Carryover is guidance only. It is never used as the variation's
       // estimated max: grip, triceps strength, stability, and range of motion
       // can make a related exercise dramatically weaker.
@@ -315,14 +383,25 @@ export async function GET(request: NextRequest) {
     const { EXERCISES } = await import("@/lib/workout/exercises");
     const muscleOf = new Map(EXERCISES.map((e) => [e.slug, e.muscle]));
     const compoundOf = new Map(EXERCISES.map((e) => [e.slug, Boolean(e.compound)]));
+    // Revised RP volume landmarks [MEV, MRV] — the classic table stale: chest
+    // MEV is ~10 not 6-8, biceps 6-8, front delts/glutes grow on near-zero
+    // direct work because compounds cover them.
     const LANDMARKS: Record<string, [number, number]> = {
-      chest: [8, 16], upper_chest: [6, 12], lower_chest: [4, 10], lats: [10, 18], mid_back: [8, 14],
-      rear_delts: [6, 12], erectors: [4, 8], front_delts: [3, 8], side_delts: [8, 16],
-      upper_traps: [4, 8], lower_traps: [3, 8], biceps: [8, 14], triceps: [6, 14],
+      chest: [10, 20], upper_chest: [8, 14], lower_chest: [6, 12], lats: [10, 18], mid_back: [8, 16],
+      rear_delts: [6, 14], erectors: [4, 10], front_delts: [0, 6], side_delts: [8, 16],
+      upper_traps: [4, 10], lower_traps: [3, 8], biceps: [6, 14], triceps: [4, 12],
       forearms: [4, 10], grip: [2, 6], fingers: [2, 6], neck: [4, 8], quads: [8, 14],
-      hamstrings: [6, 12], glutes: [6, 12], glute_med: [4, 10], gastroc: [6, 12], soleus: [6, 12],
-      upper_abs: [4, 10], lower_abs: [4, 10], abs: [4, 10], obliques: [4, 10],
-      adductors: [4, 10], hip_flexors: [4, 8], tibialis: [4, 8], other: [4, 10],
+      hamstrings: [4, 12], glutes: [0, 12], glute_med: [4, 10], gastroc: [6, 14], soleus: [6, 14],
+      upper_abs: [2, 10], lower_abs: [2, 10], abs: [2, 10], obliques: [2, 10],
+      adductors: [4, 10], hip_flexors: [2, 8], tibialis: [4, 8], other: [4, 10],
+    };
+    // Per-muscle recovery windows (hours): large lower-body and back muscles
+    // need ~72h, most upper ~48h, forearms/abs ~36h (SRA curve literature).
+    const RECOVERY_H: Record<string, number> = {
+      lats: 72, mid_back: 72, back: 72, erectors: 72, quads: 72, hamstrings: 72,
+      glutes: 72, glute_med: 60, adductors: 60,
+      forearms: 36, grip: 36, fingers: 36, neck: 36,
+      upper_abs: 36, lower_abs: 36, abs: 36, obliques: 36, tibialis: 36, wrist: 36,
     };
     const rirWeight = (rir: number | null, t: string) => {
       if (t === "failure") return 1;
@@ -336,6 +415,7 @@ export async function GET(request: NextRequest) {
     // lastTrained below credits the same synergists for recovery.
     const SYN: Record<string, string[]> = { lats: ["biceps", "forearms", "upper_traps"], mid_back: ["biceps", "rear_delts", "forearms", "upper_traps"], rear_delts: ["upper_traps"], chest: ["triceps", "front_delts"], upper_chest: ["front_delts", "triceps"], lower_chest: ["triceps"], quads: ["glutes", "adductors"], hamstrings: ["glutes"], front_delts: ["triceps", "side_delts"], side_delts: ["upper_traps"], glutes: ["hamstrings"], biceps: ["forearms"], back: ["biceps"] };
     const effWeek = new Map<string, number>();
+    const eff4Week = new Map<string, number>();
     const directWeek = new Map<string, number>();
     const indirectWeek = new Map<string, number>();
     for (const row of rows) {
@@ -347,12 +427,19 @@ export async function GET(request: NextRequest) {
       const weight = rirWeight(row.rir, row.setType || "working");
       // Future-dated/offline-clock sessions must not count as current volume
       // or keep a muscle in recovery forever.
+      // Synergist credit: 0.5 for compounds, 0.25 for isolation — Pelland
+      // 2026 meta-regression puts indirect-set hypertrophy near half of a
+      // direct set; the old 0.30/0.15 undersold it.
+      const synergy = compoundOf.get(row.slug) ? 0.5 : 0.25;
+      if (age >= 0 && age <= 4 * weekMs) {
+        eff4Week.set(muscle, (eff4Week.get(muscle) || 0) + weight);
+        for (const m2 of SYN[muscle] || []) {
+          eff4Week.set(m2, (eff4Week.get(m2) || 0) + weight * synergy);
+        }
+      }
       if (age >= 0 && age <= weekMs) {
         effWeek.set(muscle, (effWeek.get(muscle) || 0) + weight);
         directWeek.set(muscle, (directWeek.get(muscle) || 0) + weight);
-        // Synergy is a confidence-weighted estimate, not a full set: compounds
-        // get 0.30 credit, isolation work only 0.15.
-        const synergy = compoundOf.get(row.slug) ? 0.3 : 0.15;
         for (const m2 of SYN[muscle] || []) {
           const indirect = weight * synergy;
           effWeek.set(m2, (effWeek.get(m2) || 0) + indirect);
@@ -368,12 +455,19 @@ export async function GET(request: NextRequest) {
       arr.push(...points.map((p) => ({ t: new Date(p.at).getTime(), e: p.e1 })));
       musclePoints.set(muscle, arr);
     }
-    const lastTrained = new Map<string, number>();
+    const lastTrained = new Map<string, { t: number; failure: boolean }>();
     for (const row of rows) {
       if (!row.done || row.at.getTime() > nowMs) continue;
       const muscle = muscleOf.get(row.slug) || "other";
       const t = row.at.getTime();
-      const credit = (m: string) => { if (!lastTrained.get(m) || t > lastTrained.get(m)!) lastTrained.set(m, t); };
+      const failed = row.setType === "failure" || row.rir === 0;
+      const credit = (m: string) => {
+        const cur = lastTrained.get(m);
+        // Same-session sets (≤2h apart) merge — a failed set stays "failed"
+        // even if an easier set was logged after it.
+        if (!cur || t > cur.t + 2 * 3600000) lastTrained.set(m, { t, failure: failed });
+        else if (t >= cur.t - 2 * 3600000) { if (t > cur.t) cur.t = t; cur.failure = cur.failure || failed; }
+      };
       credit(muscle);
       // Indirect work still fatigues the synergist — rows count for traps.
       for (const m2 of SYN[muscle] || []) credit(m2);
@@ -407,18 +501,24 @@ export async function GET(request: NextRequest) {
       // RP mesocycle advice: MV (~6) maintains, MEV is the growth floor, MAV→
       // MRV is the ramp zone, beyond MRV recovery fails → deload.
       const advice =
-        eff < 6 ? "below maintenance" :
+        eff < lo * 0.5 ? "below maintenance" :
         eff < lo ? `+${Math.ceil(lo - eff)} sets` :
         eff > hi ? "deload" :
         status === "stalling" ? "vary it" : null;
-      // Recovery is intentionally capped at two days. This is a readiness
-      // signal, not a volume/deload verdict: an old workout must not keep
-      // saying a muscle needs recovery after its rest window has passed.
-      const hoursSince = lastTrained.get(muscle) ? Math.max(0, (nowMs - lastTrained.get(muscle)!) / 3600000) : Infinity;
-      const freshness = Math.min(Math.round((hoursSince / 48) * 100), 100);
+      // Recovery is a readiness signal, not a volume/deload verdict — the
+      // window is per-muscle (72h large lower/back, 48h upper, 36h small)
+      // and stretches ×1.5 when the last session ran sets to failure
+      // (failure + eccentric work measurably extends the SRA curve).
+      const lt = lastTrained.get(muscle);
+      const hoursSince = lt ? Math.max(0, (nowMs - lt.t) / 3600000) : Infinity;
+      const window = (RECOVERY_H[muscle] ?? 48) * (lt?.failure ? 1.5 : 1);
+      const freshness = Math.min(Math.round((hoursSince / window) * 100), 100);
       return {
         muscle,
         effSetsWeek: Math.round(eff * 10) / 10,
+        // Stable weekly average over 28 days — the profile card falls back to
+        // this so a skipped week doesn't blank the muscle chart.
+        avgSetsWeek: Math.round(((eff4Week.get(muscle) || 0) / 4) * 10) / 10,
         directSetsWeek: Math.round((directWeek.get(muscle) || 0) * 10) / 10,
         indirectSetsWeek: Math.round((indirectWeek.get(muscle) || 0) * 10) / 10,
         landmark: [lo, hi],
@@ -429,7 +529,7 @@ export async function GET(request: NextRequest) {
       };
     });
     // Weekly volume trend — last 7d vs prior 7d (Hevy-style stat).
-    let tonWeek = 0, tonPrevWeek = 0;
+    let tonWeek = 0, tonPrevWeek = 0, tonWeek3 = 0, tonWeek4 = 0;
     let failureSets = 0, weightedSets = 0, restTotal = 0, restCount = 0, painSets = 0, rirTotal = 0, rirCount = 0;
     for (const row of rows) {
       if (!row.done || row.at.getTime() > nowMs) continue;
@@ -444,14 +544,21 @@ export async function GET(request: NextRequest) {
       if (row.pain != null && row.pain >= 5) painSets++;
       if (age >= 0 && age <= weekMs) tonWeek += vol;
       else if (age > weekMs && age <= 2 * weekMs) tonPrevWeek += vol;
+      else if (age > 2 * weekMs && age <= 3 * weekMs) tonWeek3 += vol;
+      else if (age > 3 * weekMs && age <= 4 * weekMs) tonWeek4 += vol;
     }
     const latestReadiness = rows.find((row) => row.readiness)?.readiness as { sleepHours?: number; soreness?: number; energy?: number; stress?: number } | null;
     return NextResponse.json({
       progress: out, totalSessions: sessCount, muscles, totalTonnage: Math.round(totalTonnage),
-      workoutAlgorithmVersion: 4,
+      workoutAlgorithmVersion: 5,
       tonWeek: Math.round(tonWeek), tonPrevWeek: Math.round(tonPrevWeek),
-      // ACWR-style flag — >30% weekly load jump is the documented injury-risk line
-      volumeSpike: tonPrevWeek > 0 && tonWeek > tonPrevWeek * 1.3,
+      // Uncoupled ACWR — acute (last 7d) vs chronic (mean of the 3 prior
+      // weeks). >1.3 is the documented spike threshold; next week is the
+      // risk window (lagged risk, Hulin 2016).
+      volumeSpike: (() => {
+        const chronic = (tonPrevWeek + tonWeek3 + tonWeek4) / 3;
+        return chronic > 0 && tonWeek > chronic * 1.3;
+      })(),
       algorithmSignals: buildAlgorithmSignals({
         sessions: sessCount,
         sets: weightedSets,
@@ -461,8 +568,8 @@ export async function GET(request: NextRequest) {
         averageRir: rirCount ? rirTotal / rirCount : null,
         failureRate: weightedSets ? failureSets / weightedSets : null,
         averageRestSec: restCount ? restTotal / restCount : null,
-        latestBodyweightKg: null,
-        bodyweightChangeKg: null,
+        latestBodyweightKg: latestBw,
+        bodyweightChangeKg: bwChange,
         sleepHours: latestReadiness?.sleepHours ?? null,
         soreness: latestReadiness?.soreness ?? null,
         energy: latestReadiness?.energy ?? null,
