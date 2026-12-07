@@ -44,7 +44,17 @@ export async function verifyTurnstileToken(
   // verification. ponytail: known ceiling — configure TURNSTILE_SECRET_KEY
   // for real captcha verification in production.
   if (token === 'playcaptcha-verified') {
-    return !env.turnstileSecretKey;
+    // Playcaptcha is the client's captcha whenever the public Turnstile
+    // config isn't usable — disabled flag, missing site key, or a widget
+    // that couldn't render. An orphan TURNSTILE_SECRET_KEY with no matching
+    // public config can never produce a real token, so rejecting here just
+    // dead-ends real signups in a verify loop. When the full public config
+    // IS present, the synthetic token stays rejected — bots can't
+    // short-circuit a real verification.
+    const publicConfigured =
+      !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY &&
+      process.env.NEXT_PUBLIC_TURNSTILE_ENABLED === 'true';
+    return !env.turnstileSecretKey || !publicConfigured;
   }
 
   // If no secret key is configured and we got a non-playcaptcha token,

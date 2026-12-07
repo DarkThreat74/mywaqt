@@ -49,6 +49,7 @@ type ServerDay = {
   hours: Record<string, number> | null;
   sessions: { p: string; t: number; c: number; d: number; u?: number }[] | null;
   px: Record<string, number> | null; pxTotal: number | null; dpi: number | null;
+  appSec: Record<string, number> | null;
 };
 
 export default function ScrollClient() {
@@ -102,6 +103,7 @@ export default function ScrollClient() {
       date: d.date, total: d.total, apps: d.apps ?? {}, sec: d.sec ?? {},
       hours: d.hours ?? undefined, sessions: d.sessions ?? undefined,
       px: d.px ?? undefined, pxTotal: d.pxTotal ?? undefined, dpi: d.dpi ?? undefined,
+      appSec: d.appSec ?? undefined,
     };
     Object.assign(map, localHist);
     if (today) map[today.date] = today;

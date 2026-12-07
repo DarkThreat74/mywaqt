@@ -14,6 +14,7 @@ export default function SignupForm() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [verifyFails, setVerifyFails] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
@@ -156,8 +157,16 @@ export default function SignupForm() {
         setError(errorMsg);
         // If Turnstile verification failed (403), reset widget and go back to captcha step
         if (res.status === 403) {
+          const fails = verifyFails + 1;
+          setVerifyFails(fails);
           setCaptchaToken(null);
           turnstileRef.current?.reset();
+          if (fails >= 2) {
+            // The fallback game token keeps being rejected — a real
+            // Turnstile pass is the only way through, so stop cycling
+            // and say what's actually happening.
+            setError("Verification isn't completing on our end. If a checkbox challenge appears, complete it — otherwise try again later or on a different network.");
+          }
           setStep("captcha");
         }
         return;
@@ -327,6 +336,8 @@ export default function SignupForm() {
               Verified — continuing...
             </p>
           )}
+
+          {error && <p role="alert" className="text-sm text-center" style={{ color: "var(--color-error)" }}>{error}</p>}
 
           <button
             onClick={() => {

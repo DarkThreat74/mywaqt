@@ -17,6 +17,7 @@ type DayPayload = {
   px?: Record<string, number>;
   pxTotal?: number;
   dpi?: number;
+  appSec?: Record<string, number>;
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
         px: mapNums(d.px),
         pxTotal: typeof d.pxTotal === "number" ? num(d.pxTotal) : null,
         dpi: typeof d.dpi === "number" && d.dpi > 0 && d.dpi < 2000 ? Math.floor(d.dpi) : null,
+        appSec: mapNums(d.appSec) ?? null,
         updatedAt: new Date(),
       };
       await db.insert(schema.scrollDays).values(values)
@@ -70,6 +72,7 @@ export async function POST(request: NextRequest) {
             total: values.total, apps: values.apps, sec: values.sec,
             hours: values.hours, sessions: values.sessions,
             px: values.px, pxTotal: values.pxTotal, dpi: values.dpi,
+            appSec: values.appSec,
             updatedAt: values.updatedAt,
           },
         });
