@@ -49,7 +49,7 @@ type ServerDay = {
   hours: Record<string, number> | null;
   sessions: { p: string; t: number; c: number; d: number; u?: number }[] | null;
   px: Record<string, number> | null; pxTotal: number | null; dpi: number | null;
-  appSec: Record<string, number> | null;
+  appSec: Record<string, number> | null; appSecTotal: number | null;
 };
 
 export default function ScrollClient() {
@@ -103,7 +103,7 @@ export default function ScrollClient() {
       date: d.date, total: d.total, apps: d.apps ?? {}, sec: d.sec ?? {},
       hours: d.hours ?? undefined, sessions: d.sessions ?? undefined,
       px: d.px ?? undefined, pxTotal: d.pxTotal ?? undefined, dpi: d.dpi ?? undefined,
-      appSec: d.appSec ?? undefined,
+      appSec: d.appSec ?? undefined, appSecTotal: d.appSecTotal ?? undefined,
     };
     Object.assign(map, localHist);
     if (today) map[today.date] = today;
@@ -327,10 +327,11 @@ export default function ScrollClient() {
             {days.slice(0, 30).map((d) => {
               const m = meters(d);
               const top = Object.entries(d.apps).sort((a, b) => b[1] - a[1])[0];
+              const open = d.appSecTotal ?? Object.values(d.appSec ?? {}).reduce((s, v) => s + v, 0);
               return (
                 <div key={d.date} className="flex items-center justify-between text-[11px]">
                   <span style={{ color: "var(--color-ink-muted)" }}>{d.date}</span>
-                  <span className="tabular-nums">{m != null ? fmtM(m) : `${d.total} swipes`}{top ? ` · ${name(top[0])}` : ""}</span>
+                  <span className="tabular-nums">{m != null ? fmtM(m) : `${d.total} swipes`}{top ? ` · ${name(top[0])}` : ""}{open > 0 ? ` · ${fmtSec(open)} open` : ""}</span>
                 </div>
               );
             })}

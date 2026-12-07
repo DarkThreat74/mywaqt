@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
             ...(typeof s.u === "number" ? { u: num(s.u) } : {}),
           })).filter((s) => s.c > 0)
         : undefined;
+      const appSecMap = mapNums(d.appSec);
       const values = {
         userId: session.userId,
         date: d.date,
@@ -62,7 +63,8 @@ export async function POST(request: NextRequest) {
         px: mapNums(d.px),
         pxTotal: typeof d.pxTotal === "number" ? num(d.pxTotal) : null,
         dpi: typeof d.dpi === "number" && d.dpi > 0 && d.dpi < 2000 ? Math.floor(d.dpi) : null,
-        appSec: mapNums(d.appSec) ?? null,
+        appSec: appSecMap ?? null,
+        appSecTotal: appSecMap ? Object.values(appSecMap).reduce((s, v) => s + v, 0) : null,
         updatedAt: new Date(),
       };
       await db.insert(schema.scrollDays).values(values)
@@ -72,7 +74,7 @@ export async function POST(request: NextRequest) {
             total: values.total, apps: values.apps, sec: values.sec,
             hours: values.hours, sessions: values.sessions,
             px: values.px, pxTotal: values.pxTotal, dpi: values.dpi,
-            appSec: values.appSec,
+            appSec: values.appSec, appSecTotal: values.appSecTotal,
             updatedAt: values.updatedAt,
           },
         });

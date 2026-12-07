@@ -1638,6 +1638,7 @@ export const scrollDays = pgTable('scroll_days', {
   pxTotal: integer('px_total'),
   dpi: integer('dpi'),
   appSec: jsonb('app_sec').$type<Record<string, number>>(),
+  appSecTotal: integer('app_sec_total'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({
   userDate: uniqueIndex('scroll_days_user_date_idx').on(table.userId, table.date),

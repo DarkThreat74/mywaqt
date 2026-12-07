@@ -235,6 +235,7 @@ export interface ScrollDayStats {
   /** Whole-app foreground seconds per package (UsageStats replay — includes
    *  non-feed surfaces). Only present when Usage access is granted. */
   appSec?: Record<string, number>;
+  appSecTotal?: number;
 }
 
 export function isScrollCounterEnabled(): boolean {
