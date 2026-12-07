@@ -36,7 +36,9 @@ interface SalahShieldPluginHandle {
   syncSchedule(data: Record<string, unknown>): Promise<void>;
   markPrayed(opts: { prayer: string }): Promise<void>;
   consumeLaunchPrayer(): Promise<{ prayer: string | null }>;
-  getScrollStats(): Promise<{ today: string | null; history: string; enabled: boolean }>;
+  getScrollStats(): Promise<{ today: string | null; history: string; enabled: boolean; usageAccess?: boolean }>;
+  hasUsageAccess(): Promise<{ granted: boolean }>;
+  requestUsageAccess(): Promise<void>;
   pickContacts(opts: { multiple: boolean }): Promise<{ contacts: NativeContact[] }>;
 }
 
@@ -230,6 +232,9 @@ export interface ScrollDayStats {
   pxTotal?: number;
   /** Device density (dpi) — convert px → metres: px / (dpi * 39.3701). */
   dpi?: number;
+  /** Whole-app foreground seconds per package (UsageStats replay — includes
+   *  non-feed surfaces). Only present when Usage access is granted. */
+  appSec?: Record<string, number>;
 }
 
 export function isScrollCounterEnabled(): boolean {
@@ -240,7 +245,7 @@ export function setScrollCounterEnabled(on: boolean): void {
 }
 
 /** Today's count + 14-day history from the native service. Null on web. */
-export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; history: Record<string, ScrollDayStats>; enabled: boolean } | null> {
+export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; history: Record<string, ScrollDayStats>; enabled: boolean; usageAccess?: boolean } | null> {
   const p = await getPlugin();
   if (!p) return null;
   try {
@@ -257,6 +262,7 @@ export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; 
           px: d.px ?? undefined,
           pxTotal: typeof d.pxTotal === "number" ? d.pxTotal : undefined,
           dpi: typeof d.dpi === "number" ? d.dpi : undefined,
+          appSec: d.appSec ?? undefined,
         };
       } catch { return null; }
     };
@@ -273,10 +279,11 @@ export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; 
           px: d.px ?? undefined,
           pxTotal: typeof d.pxTotal === "number" ? d.pxTotal : undefined,
           dpi: typeof d.dpi === "number" ? d.dpi : undefined,
+          appSec: d.appSec ?? undefined,
         };
       }
     } catch { /* empty */ }
-    return { today: parse(r.today), history, enabled: r.enabled };
+    return { today: parse(r.today), history, enabled: r.enabled, usageAccess: Boolean(r.usageAccess) };
   } catch {
     return null;
   }
@@ -298,6 +305,13 @@ export async function pushScrollStats(): Promise<void> {
       body: JSON.stringify({ days }),
     });
   } catch { /* offline — next poll retries */ }
+}
+
+/** Deep-links to Android's Usage access settings (exact app-open times). */
+export async function requestUsageAccess(): Promise<void> {
+  const p = await getPlugin();
+  if (!p) return;
+  try { await p.requestUsageAccess(); } catch { /* ignore */ }
 }
 
 export interface NativeContact { name?: string | null; phone?: string | null; photo?: string | null }

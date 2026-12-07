@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Clock, Layers, Ruler, Smartphone } from "lucide-react";
-import { shieldNativeAvailable, getScrollStats, pushScrollStats, type ScrollDayStats } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, type ScrollDayStats } from "@/lib/salah-shield-native";
 
 const APP_NAMES: Record<string, string> = {
   "com.instagram.android": "Instagram", "com.instagram.lite": "Instagram Lite",
@@ -53,6 +53,7 @@ type ServerDay = {
 
 export default function ScrollClient() {
   const [native, setNative] = useState<boolean | null>(null);
+  const [usageAccess, setUsageAccess] = useState(false);
   const [today, setToday] = useState<ScrollDayStats | null>(null);
   const [localHist, setLocalHist] = useState<Record<string, ScrollDayStats>>({});
   const [serverDays, setServerDays] = useState<ServerDay[]>([]);
@@ -74,6 +75,7 @@ export default function ScrollClient() {
       if (!ok) return;
       const s = await getScrollStats();
       if (!live || !s) return;
+      setUsageAccess(Boolean(s.usageAccess));
       setToday(s.today);
       setLocalHist(s.history);
       setStamp(new Date());
@@ -108,6 +110,7 @@ export default function ScrollClient() {
 
   const todayM = today ? meters(today) : null;
   const totalSec = Object.values(today?.sec ?? {}).reduce((s, v) => s + v, 0);
+  const totalAppSec = Object.values(today?.appSec ?? {}).reduce((s, v) => s + v, 0);
   const sessions = today?.sessions ?? [];
   const longest = sessions.reduce<{ p: string; t: number; c: number; d: number; u?: number } | null>(
     (m, s) => (m === null || s.d > m.d) ? s : m, null);
@@ -130,6 +133,7 @@ export default function ScrollClient() {
     .map(([pkg, n]) => ({
       name: name(pkg), n,
       sec: today?.sec?.[pkg] ?? 0,
+      appSec: today?.appSec?.[pkg] ?? 0,
       m: today?.px?.[pkg] && today.dpi ? today.px[pkg] / (today.dpi * 39.3701) : null,
     }))
     .sort((a, b) => (b.m ?? b.n) - (a.m ?? a.n)), [today]);
@@ -180,6 +184,18 @@ export default function ScrollClient() {
         </div>
       </div>
 
+      {!usageAccess && (
+        <div className="mt-3 rounded-2xl border p-3.5" style={{ borderColor: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 6%, var(--color-paper))" }}>
+          <p className="text-xs font-medium">Exact app-open times</p>
+          <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+            Turn on Android&rsquo;s Usage access and the meter cross-checks against the system&rsquo;s own ledger — total time each app was open, not just feeds.
+          </p>
+          <button onClick={() => void requestUsageAccess()} className="mt-2 rounded-lg px-3 py-1.5 text-[11px] font-semibold" style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
+            Open Usage access settings
+          </button>
+        </div>
+      )}
+
       {/* Hero — distance is the loud number */}
       <div className="mt-4 rounded-3xl border p-5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
         <p className="text-5xl font-semibold tabular-nums">
@@ -191,6 +207,7 @@ export default function ScrollClient() {
               {cmp && <span className="font-medium" style={{ color: "var(--color-ink)" }}>{cmp} · </span>}
               {todayM != null ? "scrolled today" : "swipes today"}
               {totalSec > 0 ? ` · ${fmtSec(totalSec)} in feeds` : ""}
+              {totalAppSec > 0 ? ` · ${fmtSec(totalAppSec)} apps open` : ""}
               {` · ${today.total} cards`}
             </>
           ) : "measuring…"}
@@ -273,7 +290,7 @@ export default function ScrollClient() {
                 <div className="flex justify-between text-xs">
                   <span>{a.name}</span>
                   <span className="tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-                    {a.m != null ? `${fmtM(a.m)} · ` : ""}{a.n}{a.sec > 0 ? ` · ${fmtSec(a.sec)}` : ""}
+                    {a.m != null ? `${fmtM(a.m)} · ` : ""}{a.n}{a.sec > 0 ? ` · ${fmtSec(a.sec)} feed` : ""}{a.appSec > 0 ? ` · ${fmtSec(a.appSec)} open` : ""}
                   </span>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }}>

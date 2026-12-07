@@ -192,12 +192,51 @@ public class SalahShieldPlugin extends Plugin {
      */
     @PluginMethod
     public void getScrollStats(PluginCall call) {
-        SharedPreferences p = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Context ctx = getContext();
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSObject out = new JSObject();
-        out.put("today", p.getString("scroll_today", null));
+        String todayRaw = p.getString("scroll_today", null);
+        boolean usageGranted = ShieldAccessibilityService.hasUsageAccess(ctx);
+        if (usageGranted) {
+            // Merge a fresh UsageStats replay on read — covers windows where
+            // the accessibility service was dead and couldn't meter app time.
+            try {
+                java.util.Map<String, Long> fg = ShieldAccessibilityService.appForegroundToday(ctx);
+                if (!fg.isEmpty() && todayRaw != null) {
+                    JSONObject day = new JSONObject(todayRaw);
+                    JSONObject as = day.optJSONObject("appSec");
+                    if (as == null) { as = new JSONObject(); day.put("appSec", as); }
+                    for (java.util.Map.Entry<String, Long> en : fg.entrySet()) {
+                        as.put(en.getKey(), Math.max(as.optLong(en.getKey()), en.getValue()));
+                    }
+                    todayRaw = day.toString();
+                }
+            } catch (Exception ignored) {}
+        }
+        out.put("today", todayRaw);
         out.put("history", p.getString("scroll_history", "{}"));
         out.put("enabled", p.getBoolean("scroll_counter", true));
+        out.put("usageAccess", usageGranted);
         call.resolve(out);
+    }
+
+    /** Whether Usage access (PACKAGE_USAGE_STATS) is granted. */
+    @PluginMethod
+    public void hasUsageAccess(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("granted", ShieldAccessibilityService.hasUsageAccess(getContext()));
+        call.resolve(out);
+    }
+
+    /** Deep-links to Android's Usage access screen — app-open time ground truth. */
+    @PluginMethod
+    public void requestUsageAccess(PluginCall call) {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception ignored) {}
+        call.resolve();
     }
 
     /** The overlay's "Open Waqt" button launches the app with a

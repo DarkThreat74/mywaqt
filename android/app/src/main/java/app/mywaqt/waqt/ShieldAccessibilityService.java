@@ -9,6 +9,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -137,7 +139,8 @@ public class ShieldAccessibilityService extends AccessibilityService {
     private static final String[] NOT_FEED_ACTIVITY = {
             "direct", "message", "messenger", "chat", "inbox", "comment",
             "setting", "search", "camera", "call", "share", "picker",
-            "login", "onboarding", "browser", "weblink", "webview", "reply"
+            "login", "onboarding", "browser", "weblink", "webview", "reply",
+            "sheet", "dialog", "popup"
     };
     private String fgActivity = "";
 
@@ -173,6 +176,12 @@ public class ShieldAccessibilityService extends AccessibilityService {
     private long lastScrollAt = 0;
     private String fgPkg = null;
     private long fgSince = 0;
+    // Last real accessibility event — feed-time crediting caps at 30s past
+    // this, so a locked screen or idle app can't inflate "time in feeds".
+    private long lastActiveAt = 0;
+    // List feeds without adapter indices: accumulated new px toward the
+    // next "card passed" (~one row's height per card).
+    private int cardPxAccum = 0;
     private int counterX = -1, counterY = -1; // remembered drag position
     private boolean counterExpanded = false;
 
@@ -188,9 +197,14 @@ public class ShieldAccessibilityService extends AccessibilityService {
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
     }
 
+    // Parsed once per day-rollover — scroll events fire at ~10Hz, so the old
+    // parse-on-every-event path was the service's biggest CPU cost.
+    private JSONObject dayCache = null;
+
     /** Today's stats object — {total, apps:{pkg:n}, sec:{pkg:s}} — created fresh
      *  when the stored date has rolled over. */
     private JSONObject todayStats() throws Exception {
+        if (dayCache != null && todayKey().equals(dayCache.optString("date"))) return dayCache;
         SharedPreferences p = prefs();
         JSONObject day = null;
         String raw = p.getString("scroll_today", null);
@@ -198,6 +212,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
             day = new JSONObject(raw);
             if (!todayKey().equals(day.optString("date"))) {
                 try { flushSession(day); } catch (Exception ignored) {}
+                try { syncUsageStats(day); } catch (Exception ignored) {}
                 archiveDay(day);                    // move yesterday into history
                 day = null;
             }
@@ -209,6 +224,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
             day.put("apps", new JSONObject());
             day.put("sec", new JSONObject());
         }
+        dayCache = day;
         return day;
     }
 
@@ -301,8 +317,10 @@ public class ShieldAccessibilityService extends AccessibilityService {
         return px / (dpi * 39.3701f);
     }
 
+    // All duration bookkeeping runs on elapsedRealtime — the wall clock can
+    // jump (NTP, manual set, DST) and must never stretch or shrink feed time.
     private void countScroll(String pkg, AccessibilityEvent event) {
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         // Feed surfaces only: the foreground screen must not be a non-feed
         // activity (kills DM-thread counting), either the app is always a
         // feed or the scrolled surface looks like one, and the swipe moved
@@ -321,7 +339,9 @@ public class ShieldAccessibilityService extends AccessibilityService {
         }
         if (!feedCtx) return;
         try {
+            lastActiveAt = now;
             JSONObject day = todayStats();
+            creditFgSec(day, now);
             // ── Distance: every event carries real pixels (API 28+) — the
             // lead metric. No debounce: deltas are exact, not events. ──
             int dist = scrollDistancePx(pkg, event);
@@ -338,19 +358,47 @@ public class ShieldAccessibilityService extends AccessibilityService {
                 // Ship density once so the web UI can convert px → metres.
                 if (!day.has("dpi")) day.put("dpi", getResources().getDisplayMetrics().densityDpi);
             }
-            // ── Items: cards passed — secondary metric. ──
-            // Pager feeds (TikTok/Reels/Shorts): each new landing index IS a
-            // card — settle-aware by construction (the index only exists once
-            // the page settles). Dedup by index so re-events on the same card
-            // don't recount. List feeds keep the 1.2s debounce.
-            int toIdx = event.getToIndex();
-            boolean newPagerCard = FEED_ALWAYS.contains(pkg) && toIdx >= 0
-                    && event.getFromIndex() != toIdx
-                    && !(pkg.equals(lastCardPkg) && toIdx == lastCardIdx);
-            if (newPagerCard || now - lastScrollAt >= SCROLL_DEBOUNCE_MS) {
+            // ── Items: cards passed. Three signals, most-accurate first:
+            // adapter index jumps (every card passed counts, not just the
+            // landing index), then distance accumulated toward ~one card
+            // per screenful (pager) or per-row (list), then a 1.2s debounce
+            // fallback for events with no index AND no delta data at all.
+            int fromIdx = event.getFromIndex(), toIdx = event.getToIndex();
+            int cards = 0;
+            boolean loConf = false;
+            if (toIdx >= 0 && fromIdx != toIdx) {
+                // Unique-card counting per session: every adapter index in the
+                // moved range counts once — revisits (scroll-back to a card
+                // already seen) don't recount, and a pull-to-refresh that
+                // lands near index 0 resets the seen set because index space
+                // gets reused for new content.
+                java.util.Set<Integer> seen = seenCards.get(pkg);
+                if (seen == null) { seen = new java.util.HashSet<>(); seenCards.put(pkg, seen); }
+                if (pkg.equals(lastCardPkg) && lastCardIdx >= 4 && toIdx < lastCardIdx - 4) {
+                    seen.clear();
+                }
+                // Pagers expose the settled card directly via
+                // currentItemIndex — the most reliable identity signal.
+                int cur = event.getCurrentItemIndex();
+                int lo, hi;
+                if (cur >= 0 && fromIdx < 0) { lo = hi = cur; }
+                else { lo = Math.min(fromIdx < 0 ? toIdx : fromIdx, toIdx); hi = Math.max(fromIdx < 0 ? toIdx : fromIdx, toIdx); }
+                for (int i = lo; i <= hi && cards < 8; i++) if (seen.add(i)) cards++;
+                if (cards > 0) { lastCardPkg = pkg; lastCardIdx = toIdx; }
+            } else if (dist > 0) {
+                int perCard = FEED_ALWAYS.contains(pkg)
+                        ? getResources().getDisplayMetrics().heightPixels
+                        : Math.max(1, getResources().getDisplayMetrics().heightPixels / 4);
+                cardPxAccum += dist;
+                while (cardPxAccum >= perCard) { cards++; cardPxAccum -= perCard; }
+            } else if (feed && now - lastScrollAt >= SCROLL_DEBOUNCE_MS) {
+                cards = 1;
+                loConf = true;
+            }
+            if (cards > 0) {
                 lastScrollAt = now;
-                if (newPagerCard) { lastCardPkg = pkg; lastCardIdx = toIdx; }
-                countCard(day, pkg, now, event);
+                if (!loConf) day.put("hi", day.optInt("hi") + cards);
+                countCards(day, pkg, now, event, cards);
             }
             saveToday(day);
             updateCounter(day.optInt("total"));
@@ -359,24 +407,145 @@ public class ShieldAccessibilityService extends AccessibilityService {
 
     private String lastCardPkg = null;
     private int lastCardIdx = -1;
+    // Adapter indices already counted this session, per app — a scroll-back
+    // over a seen card is a re-watch, not a new card.
+    private final java.util.Map<String, java.util.Set<Integer>> seenCards = new java.util.HashMap<>();
 
-    private void countCard(JSONObject day, String pkg, long now, AccessibilityEvent event) throws Exception {
-        day.put("total", day.optInt("total") + 1);
+    private void countCards(JSONObject day, String pkg, long now, AccessibilityEvent event, int n) throws Exception {
+        day.put("total", day.optInt("total") + n);
         JSONObject apps = day.optJSONObject("apps");
-        if (apps != null) apps.put(pkg, apps.optInt(pkg) + 1);
+        if (apps != null) apps.put(pkg, apps.optInt(pkg) + n);
         // Hour-of-day bucket for the time-of-day chart.
         JSONObject hours = day.optJSONObject("hours");
         if (hours == null) { hours = new JSONObject(); day.put("hours", hours); }
         String h = String.valueOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY));
-        hours.put(h, hours.optInt(h) + 1);
+        hours.put(h, hours.optInt(h) + n);
         // Sessions: a burst of counted scrolls in one app with gaps
         // under 45s. Powers "how many at a time" + session length.
-        trackSession(day, pkg, now, event);
+        trackSession(day, pkg, now, event, n);
+    }
+
+    /** Credits elapsed feed time into day.sec. Capped at 30s past the last
+     *  real event (screen-off/idle can't inflate), and non-feed screens —
+     *  DMs, settings, search — advance the clock without counting so the
+     *  "in feeds" figure is honest. */
+    // ── Usage access reconciliation ──
+    // PACKAGE_USAGE_STATS event replay — the platform's own ledger of which
+    // app was in front and for how long. "sec" is our feed time; "appSec" is
+    // whole-app foreground (includes DMs etc). Aggregate buckets are avoided:
+    // they bleed across the midnight boundary (ReClaim teardown).
+
+    static boolean hasUsageAccess(android.content.Context ctx) {
+        try {
+            android.app.AppOpsManager ops =
+                    (android.app.AppOpsManager) ctx.getSystemService(APP_OPS_SERVICE);
+            if (ops == null) return false;
+            int mode = android.os.Build.VERSION.SDK_INT >= 29
+                    ? ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                            android.os.Process.myUid(), ctx.getPackageName())
+                    : ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                            android.os.Process.myUid(), ctx.getPackageName());
+            return mode == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) { return false; }
+    }
+
+    /** Foreground seconds per counted package since local midnight — replayed
+     *  from the raw UsageEvents log with a per-package active-activity
+     *  counter (multi-activity apps only close when ALL activities pause).
+     *  A still-open segment counts up to now. */
+    static java.util.Map<String, Long> appForegroundToday(android.content.Context ctx) {
+        java.util.Map<String, Long> out = new java.util.HashMap<>();
+        if (!hasUsageAccess(ctx)) return out;
+        try {
+            android.app.usage.UsageStatsManager usm = (android.app.usage.UsageStatsManager)
+                    ctx.getSystemService(android.content.Context.USAGE_STATS_SERVICE);
+            if (usm == null) return out;
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
+            cal.set(java.util.Calendar.MINUTE, 0);
+            cal.set(java.util.Calendar.SECOND, 0);
+            cal.set(java.util.Calendar.MILLISECOND, 0);
+            long start = cal.getTimeInMillis();
+            long now = System.currentTimeMillis();
+            android.app.usage.UsageEvents evs = usm.queryEvents(start, now);
+            if (evs == null) return out;
+            android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+            java.util.Map<String, Integer> active = new java.util.HashMap<>();
+            java.util.Map<String, Long> segStart = new java.util.HashMap<>();
+            while (evs.hasNextEvent()) {
+                evs.getNextEvent(e);
+                String pkg = e.getPackageName();
+                if (pkg == null || !SCROLL_APPS.contains(pkg)) continue;
+                int act = active.containsKey(pkg) ? active.get(pkg) : 0;
+                if (e.getEventType() == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    // RESUMED — deprecated alias; same constant, fires per activity
+                    if (act == 0) segStart.put(pkg, Math.max(start, e.getTimeStamp()));
+                    active.put(pkg, act + 1);
+                } else if (e.getEventType() == android.app.usage.UsageEvents.Event.MOVE_TO_BACKGROUND) {
+                    if (act > 0) {
+                        active.put(pkg, act - 1);
+                        if (act - 1 == 0 && segStart.containsKey(pkg)) {
+                            long el = Math.min(now, e.getTimeStamp()) - segStart.remove(pkg);
+                            if (el > 0) out.put(pkg, (out.containsKey(pkg) ? out.get(pkg) : 0L) + el / 1000);
+                        }
+                    }
+                }
+            }
+            for (java.util.Map.Entry<String, Long> en : segStart.entrySet()) {
+                long el = now - en.getValue();
+                if (el > 0) out.put(en.getKey(), (out.containsKey(en.getKey()) ? out.get(en.getKey()) : 0L) + el / 1000);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private long lastUsageSyncAt = 0;
+
+    /** Merges replayed app-foreground seconds into day.appSec — max of stored
+     *  vs computed so a partial replay never shrinks the day. */
+    private void syncUsageStats(JSONObject day) throws Exception {
+        java.util.Map<String, Long> fg = appForegroundToday(this);
+        if (fg.isEmpty()) return;
+        JSONObject as = day.optJSONObject("appSec");
+        if (as == null) { as = new JSONObject(); day.put("appSec", as); }
+        for (java.util.Map.Entry<String, Long> en : fg.entrySet()) {
+            as.put(en.getKey(), Math.max(as.optLong(en.getKey()), en.getValue()));
+        }
+    }
+
+    private boolean screenOn() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm == null || pm.isInteractive();
+    }
+
+    private void creditFgSec(JSONObject day, long now) throws Exception {
+        if (fgPkg == null || fgSince <= 0) return;
+        // Screen-off = no feed time, period (Reelity tick model). The 30s
+        // event cap covers idle-but-on screens.
+        long upto = screenOn() ? Math.min(now, lastActiveAt + 30_000) : fgSince;
+        long el = upto - fgSince;
+        if (el < 1000) return;
+        if (inFeedContext()) {
+            JSONObject sec = day.optJSONObject("sec");
+            if (sec != null) sec.put(fgPkg, sec.optLong(fgPkg) + el / 1000);
+        }
+        fgSince += (el / 1000) * 1000;
+    }
+
+    /** Live feed seconds for the foreground app — stored + uncredited. */
+    private int liveFgSec(JSONObject day) {
+        if (fgPkg == null || fgSince <= 0) return 0;
+        int sec = 0;
+        JSONObject s = day.optJSONObject("sec");
+        if (s != null) sec = s.optInt(fgPkg);
+        long pending = Math.min(SystemClock.elapsedRealtime(), lastActiveAt + 30_000) - fgSince;
+        if (pending > 0 && inFeedContext() && screenOn()) sec += (int) (pending / 1000);
+        return sec;
     }
 
     // ── Session tracking ──
     private String sessPkg = null;
-    private long sessStart = 0, sessLast = 0;
+    private long sessStart = 0, sessStartWall = 0, sessLast = 0;
     private int sessCount = 0;
     private final java.util.Set<String> sessSeen = new java.util.HashSet<>();
 
@@ -402,16 +571,17 @@ public class ShieldAccessibilityService extends AccessibilityService {
 
     /** Extends the open session or closes it into day.sessions and starts a
      *  new one. Entries: {p:pkg, t:minutes-since-midnight, c:count, d:sec}. */
-    private void trackSession(JSONObject day, String pkg, long now, AccessibilityEvent event) throws Exception {
+    private void trackSession(JSONObject day, String pkg, long now, AccessibilityEvent event, int cards) throws Exception {
         String ident = eventIdentity(event);
         if (pkg.equals(sessPkg) && now - sessLast <= SESSION_GAP_MS) {
-            sessCount++;
+            sessCount += cards;
             sessLast = now;
             if (ident != null) sessSeen.add(ident);
             return;
         }
         flushSession(day);
-        sessPkg = pkg; sessStart = now; sessLast = now; sessCount = 1;
+        sessPkg = pkg; sessStart = now; sessLast = now; sessCount = cards;
+        sessStartWall = System.currentTimeMillis();
         sessSeen.clear();
         if (ident != null) sessSeen.add(ident);
     }
@@ -423,7 +593,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
         if (arr == null) { arr = new org.json.JSONArray(); day.put("sessions", arr); }
         if (arr.length() < 200) {
             java.util.Calendar cal = java.util.Calendar.getInstance();
-            cal.setTimeInMillis(sessStart);
+            cal.setTimeInMillis(sessStartWall);
             JSONObject s = new JSONObject();
             s.put("p", sessPkg);
             s.put("t", cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE));
@@ -432,6 +602,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
             if (!sessSeen.isEmpty()) s.put("u", sessSeen.size());
             arr.put(s);
         }
+        seenCards.remove(sessPkg);   // index space ends with the session
         sessPkg = null;
     }
 
@@ -472,21 +643,25 @@ public class ShieldAccessibilityService extends AccessibilityService {
     }
 
     private void trackForeground(String pkg, AccessibilityEvent event) {
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         // System overlays don't change which app is really in front.
         if (isTransientPkg(pkg)) return;
+        lastActiveAt = now;
         // Close out the previous app's session time.
-        if (fgPkg != null && SCROLL_APPS.contains(fgPkg) && fgSince > 0) {
+        if (fgPkg != null && fgSince > 0) {
             try {
                 JSONObject day = todayStats();
-                JSONObject sec = day.optJSONObject("sec");
-                if (sec != null) sec.put(fgPkg, sec.optLong(fgPkg) + (now - fgSince) / 1000);
+                creditFgSec(day, now);
                 flushSession(day);   // leaving the app ends the scroll session
                 saveToday(day);
             } catch (Exception ignored) {}
         }
         fgPkg = SCROLL_APPS.contains(pkg) ? pkg : null;
         fgSince = SCROLL_APPS.contains(pkg) ? now : 0;
+        // Periodic flush so feed time lands even while the user watches one
+        // long card without scrolling — and survives a service kill.
+        handler.removeCallbacks(flushTick);
+        if (fgPkg != null) handler.postDelayed(flushTick, 30_000);
         // The event's class name is the Activity on window-state changes —
         // remember it so scrolls inside non-feed screens (DMs, search…) are
         // ignored. Empty/system classes keep the previous value.
@@ -583,21 +758,52 @@ public class ShieldAccessibilityService extends AccessibilityService {
             float m = pxToMeters(day.optLong("pxTotal"));
             dist = m >= 1000 ? String.format(Locale.US, "%.1f km", m / 1000f)
                     : m >= 1 ? String.format(Locale.US, "%.0f m", m)
-                    : total + "";
+                    : "";
             if (fgPkg != null) {
                 String known = SCROLL_APP_NAMES.get(fgPkg);
                 appLabel = known != null ? known : fgPkg.substring(fgPkg.lastIndexOf('.') + 1);
-                sec = day.optJSONObject("sec") != null ? day.optJSONObject("sec").optInt(fgPkg) : 0;
+                sec = liveFgSec(day);
             }
         } catch (Exception ignored) {}
+        // Lead = cards passed (the number the user asked about). Expanded adds
+        // the app, live feed time, and scrolled distance. "≈" when most counts
+        // came from the distance/debounce fallbacks rather than real adapter
+        // indices — honest uncertainty, per Scrollmeter's confidence tiers.
+        String t = sec >= 60 ? (sec / 60) + "m" : sec > 0 ? sec + "s" : "";
+        String lead;
+        try {
+            JSONObject day = todayStats();
+            lead = (day.optInt("hi") * 2 < total && total > 0 ? "≈" : "") + total;
+        } catch (Exception ignored) { lead = String.valueOf(total); }
         if (counterExpanded && fgPkg != null) {
-            String t = sec >= 60 ? (sec / 60) + "m" : sec > 0 ? sec + "s" : "";
-            counterText.setText(dist + " today · " + appLabel + (t.isEmpty() ? "" : " · " + t));
+            counterText.setText(lead + " today · " + appLabel
+                    + (t.isEmpty() ? "" : " · " + t)
+                    + (dist.isEmpty() ? "" : " · " + dist));
         } else {
-            counterText.setText(dist + " today");
+            counterText.setText(lead + " today" + (t.isEmpty() ? "" : " · " + t));
         }
         counterText.setTextColor(0xffefe8dd);
     }
+
+    /** Flushes pending feed time every 30s while a counted app is in front —
+     *  keeps the pill's time live and limits loss if the service is killed. */
+    private final Runnable flushTick = new Runnable() {
+        @Override public void run() {
+            if (fgPkg == null) return;
+            try {
+                long now = SystemClock.elapsedRealtime();
+                JSONObject day = todayStats();
+                creditFgSec(day, now);
+                if (now - lastUsageSyncAt > 300_000) {
+                    lastUsageSyncAt = now;
+                    syncUsageStats(day);   // replayed app-open time, 5-min cadence
+                }
+                saveToday(day);
+                updateCounter(day.optInt("total"));
+            } catch (Exception ignored) {}
+            handler.postDelayed(this, 30_000);
+        }
+    };
 
     private void hideCounter() {
         if (counterView != null && wm != null) {
@@ -673,7 +879,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
 
         // Scroll counter bookkeeping — foreground time + feed scrolls.
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            lastWindowChangeAt = System.currentTimeMillis();
+            lastWindowChangeAt = SystemClock.elapsedRealtime();
             if (!isTransientPkg(pkg)) {
                 trackForeground(pkg, event);
                 tickCounter(pkg);
@@ -686,6 +892,11 @@ public class ShieldAccessibilityService extends AccessibilityService {
             }
         } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED && SCROLL_APPS.contains(pkg)) {
             countScroll(pkg, event);
+        } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED && SCROLL_APPS.contains(pkg)) {
+            // Taps (like/save/sound) are input too — watching a reel without
+            // swiping is still feed time. Content-change events are
+            // deliberately excluded: players emit them constantly.
+            lastActiveAt = SystemClock.elapsedRealtime();
         }
 
         JSONObject due = dueWindow();
@@ -706,12 +917,14 @@ public class ShieldAccessibilityService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        handler.removeCallbacks(flushTick);
         hideOverlay();
         hideCounter();
     }
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacks(flushTick);
         hideOverlay();
         hideCounter();
         try { stopForeground(true); } catch (Exception ignored) {}
