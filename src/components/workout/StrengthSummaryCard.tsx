@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { resolveLift, trainingMonths, type ProgressRow } from "@/lib/workout/liftSummary";
 import { thresholdsFor, dotsScore } from "@/lib/workout/standards";
-import { projectPhysique, overallMonths, fractionOfAdvanced, PHYSIQUE_ARCHETYPES, type StandardLift } from "@/lib/workout/projection";
+import { projectPhysique, overallMonths, fractionOfAdvanced, mergeGoalEmphasis, ARCHETYPE_TO_GOAL, type StandardLift } from "@/lib/workout/projection";
 import { MUSCLES } from "@/lib/workout/exercises-meta";
 
 export default function StrengthSummaryCard() {
@@ -51,10 +51,12 @@ export default function StrengthSummaryCard() {
 
       // Peak countdown — only when the user has defined a target physique.
       let peakMonths: number | null = null;
-      const hasTarget = Boolean(prefs?.physiqueTarget?.archetype);
+      const pt = prefs?.physiqueTarget;
+      const goalKeys: string[] = Array.isArray(pt?.goals) ? pt.goals
+        : pt?.archetype && ARCHETYPE_TO_GOAL[pt.archetype] ? [ARCHETYPE_TO_GOAL[pt.archetype]] : [];
+      const hasTarget = goalKeys.length > 0;
       if (hasTarget && bwKg > 0) {
-        const arch = PHYSIQUE_ARCHETYPES.find((a) => a.key === prefs.physiqueTarget.archetype);
-        const emphasis = { ...(arch?.emphasis ?? {}), ...(prefs.physiqueTarget.emphasis ?? {}) };
+        const emphasis = { ...mergeGoalEmphasis(goalKeys), ...(pt?.emphasis ?? {}) };
         const liftFrac: Partial<Record<StandardLift, number>> = {};
         const liftGrowth: Partial<Record<StandardLift, number>> = {};
         for (const lift of ["bench", "squat", "deadlift", "ohp", "row"] as StandardLift[]) {

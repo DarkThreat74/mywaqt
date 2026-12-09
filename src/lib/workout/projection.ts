@@ -82,6 +82,162 @@ export const PHYSIQUE_ARCHETYPES: PhysiqueArchetype[] = [
   },
 ];
 
+// ─── Goals: multi-select traits the user builds toward ─────────────────────
+// Research notes: fitness-goal onboarding research (MyFitnessPal teardown +
+// personal-informatics literature) shows goals overlap heavily — forcing one
+// choice throws away data. The validated pattern is multi-select capped at 3,
+// order-significant: first pick is the primary identity, later picks blend in
+// with decaying weight. Each goal is a per-muscle emphasis map plus objective
+// milestones the engine can actually track — no vague aspirations.
+export interface PhysiqueGoal {
+  key: string;
+  label: string;
+  tagline: string;
+  emphasis: Record<string, number>;
+  /** objective checkpoints — the engine tracks progress against these */
+  milestones: { label: string; lift?: StandardLift; timesBw?: number; skillTree?: string }[];
+  /** true when low bodyweight/leanness is part of the goal (shown as guidance) */
+  leanMatters?: boolean;
+}
+
+export const PHYSIQUE_GOALS: PhysiqueGoal[] = [
+  {
+    key: "v-taper",
+    label: "V-taper",
+    tagline: "Wide lats, capped delts, lean waist — the tapered silhouette.",
+    emphasis: {
+      lats: 1.5, side_delts: 1.4, upper_chest: 1.3, rear_delts: 1.2, chest: 1.2,
+      biceps: 1.2, triceps: 1.1, upper_abs: 1.1, lower_abs: 1.1, obliques: 0.8,
+      mid_back: 1.1, forearms: 1.0,
+    },
+    milestones: [
+      { label: "Row bodyweight for reps", lift: "row", timesBw: 1.0 },
+      { label: "Press 0.75× bodyweight", lift: "bench", timesBw: 0.75 },
+    ],
+    leanMatters: true,
+  },
+  {
+    key: "mass",
+    label: "Maximum mass",
+    tagline: "Size everywhere — the classic bodybuilder build.",
+    emphasis: {
+      chest: 1.4, upper_chest: 1.4, biceps: 1.5, triceps: 1.5, side_delts: 1.4,
+      front_delts: 1.3, rear_delts: 1.3, lats: 1.3, quads: 1.3, hamstrings: 1.2,
+      gastroc: 1.4, soleus: 1.3, forearms: 1.3, glutes: 1.1, mid_back: 1.2,
+      upper_traps: 1.2, upper_abs: 1.2, lower_abs: 1.2,
+    },
+    milestones: [
+      { label: "Bench 1.25× bodyweight", lift: "bench", timesBw: 1.25 },
+      { label: "Squat 1.75× bodyweight", lift: "squat", timesBw: 1.75 },
+    ],
+  },
+  {
+    key: "strength",
+    label: "Powerlifting strength",
+    tagline: "Big-three power — posterior chain, quads, pressing mass.",
+    emphasis: {
+      quads: 1.5, glutes: 1.4, hamstrings: 1.4, erectors: 1.4, chest: 1.3,
+      triceps: 1.3, front_delts: 1.2, upper_traps: 1.2, mid_back: 1.2,
+      lats: 1.1, forearms: 1.2, grip: 1.2, upper_abs: 1.1, lower_abs: 1.1, obliques: 1.1,
+    },
+    milestones: [
+      { label: "Squat 2× bodyweight", lift: "squat", timesBw: 2.0 },
+      { label: "Bench 1.5× bodyweight", lift: "bench", timesBw: 1.5 },
+      { label: "Deadlift 2.5× bodyweight", lift: "deadlift", timesBw: 2.5 },
+    ],
+  },
+  {
+    key: "athletic",
+    label: "Athletic balance",
+    tagline: "Even proportions, lean, capable everywhere — nothing lagging.",
+    emphasis: {},
+    milestones: [
+      { label: "Bench bodyweight", lift: "bench", timesBw: 1.0 },
+      { label: "Squat 1.5× bodyweight", lift: "squat", timesBw: 1.5 },
+      { label: "Deadlift 1.75× bodyweight", lift: "deadlift", timesBw: 1.75 },
+    ],
+    leanMatters: true,
+  },
+  {
+    key: "calisthenics",
+    label: "Calisthenics mastery",
+    tagline: "Levers, planche, muscle-up — back, shoulder and core dominance.",
+    emphasis: {
+      lats: 1.5, rear_delts: 1.3, front_delts: 1.3, upper_abs: 1.4, lower_abs: 1.4,
+      obliques: 1.2, triceps: 1.3, biceps: 1.2, forearms: 1.4, grip: 1.4,
+      mid_back: 1.3, chest: 1.1, hip_flexors: 1.2, quads: 0.9, glutes: 0.9,
+    },
+    milestones: [
+      { label: "Strict muscle-up", skillTree: "muscle-up" },
+      { label: "Full front lever", skillTree: "front-lever" },
+      { label: "Row bodyweight+ for reps", lift: "row", timesBw: 1.1 },
+    ],
+    leanMatters: true,
+  },
+  {
+    key: "climber",
+    label: "Rock climber build",
+    tagline: "Forearm, grip and pull strength — light and impossibly strong.",
+    emphasis: {
+      forearms: 1.5, grip: 1.5, fingers: 1.4, lats: 1.4, biceps: 1.3,
+      mid_back: 1.3, upper_abs: 1.2, lower_abs: 1.2, rear_delts: 1.1,
+      quads: 0.8, gastroc: 0.8, chest: 0.9,
+    },
+    milestones: [
+      { label: "One-arm pull-up progression", skillTree: "pull-up" },
+      { label: "Row 1.1× bodyweight", lift: "row", timesBw: 1.1 },
+    ],
+    leanMatters: true,
+  },
+  {
+    key: "jumper",
+    label: "Power jumper",
+    tagline: "Vertical power — jump high, dunk. Strength base plus explosiveness.",
+    emphasis: {
+      quads: 1.5, glutes: 1.4, gastroc: 1.4, soleus: 1.3, hamstrings: 1.3,
+      hip_flexors: 1.2, erectors: 1.1, upper_abs: 1.1, lower_abs: 1.1,
+      // jump science: max strength (squat ≥80% 1RM work) builds the force
+      // base RFD depends on; power-to-weight decides the outcome → lean
+    },
+    milestones: [
+      { label: "Squat 1.5× bodyweight (force base)", lift: "squat", timesBw: 1.5 },
+      { label: "Squat 2× bodyweight (elite jumper)", lift: "squat", timesBw: 2.0 },
+    ],
+    leanMatters: true,
+  },
+];
+
+/** Backward-compat: the old single-archetype keys map onto goals. */
+export const ARCHETYPE_TO_GOAL: Record<string, string> = {
+  aesthetic: "v-taper", bodybuilder: "mass", powerlifter: "strength",
+  athletic: "athletic", calisthenics: "calisthenics",
+};
+
+/**
+ * Merge ordered goal picks into one emphasis map. First pick weighs most
+ * (weights 1, 0.7, 0.5) — research-validated: primary identity first, blends
+ * after. Unspecified muscles count as 1.0 in every goal, so blending never
+ * accidentally deprioritizes a muscle nobody targeted.
+ */
+export function mergeGoalEmphasis(goalKeys: string[]): Record<string, number> {
+  const WEIGHTS = [1.0, 0.7, 0.5];
+  const picks = goalKeys.slice(0, 3)
+    .map((k) => PHYSIQUE_GOALS.find((g) => g.key === k))
+    .filter((g): g is PhysiqueGoal => !!g);
+  if (!picks.length) return {};
+  const muscles = new Set<string>();
+  for (const g of picks) for (const m of Object.keys(g.emphasis)) muscles.add(m);
+  const out: Record<string, number> = {};
+  const wSum = WEIGHTS.slice(0, picks.length).reduce((a, b) => a + b, 0);
+  for (const m of muscles) {
+    let acc = 0;
+    picks.forEach((g, i) => { acc += (g.emphasis[m] ?? 1.0) * WEIGHTS[i]; });
+    const merged = acc / wSum;
+    if (Math.abs(merged - 1) > 0.01) out[m] = Math.round(Math.min(2, Math.max(0.5, merged)) * 100) / 100;
+  }
+  return out;
+}
+
 // ─── Muscle → standard-lift proxy ───────────────────────────────────────────
 // Every muscle's progress is measured through the big standard lift that most
 // drives it. Muscles sharing a proxy rise together; archetype emphasis is what

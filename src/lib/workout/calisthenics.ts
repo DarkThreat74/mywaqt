@@ -127,6 +127,74 @@ export function stepFromSynth(slug: string): { tree: SkillTree; step: SkillStep;
 }
 
 // ── 2. Skill progression trees ───────────────────────────────────────────
+
+// ── 3. Step → media wiring ─────────────────────────────────────────────────
+// Most tree steps have no bank exercise of their own, but the pose library
+// already covers the positions — each step maps to the exact media file stem
+// where it exists, or the nearest same-position donor (marked by reuse).
+// Human-flag and one-arm push-up positions have NO open-licensed art anywhere
+// (checked Everkinetic/Open-GYM/workout-guide upstreams) — those stay unmapped
+// rather than faking wrong visuals.
+export const STEP_MEDIA: Record<string, string> = {
+  // pull-up tree
+  "pullup-tree:scap-pull": "scapular-pullup",
+  "pullup-tree:weighted": "weighted-pullup",
+  "pullup-tree:archer": "commando-pull-up",       // lateral pull — nearest position
+  "pullup-tree:typewriter": "commando-pull-up",   // same lateral family
+  "pullup-tree:one-arm-ecc": "negative-pull-up",  // eccentric pulling, same pattern
+  // muscle-up tree
+  "muscleup-tree:explosive": "pull-up",           // same pull, higher chest — donor
+  "muscleup-tree:straight-bar-dip": "dips",
+  // front lever tree
+  "frontlever-tree:tuck": "front-lever-tuck",
+  "frontlever-tree:adv-tuck": "front-lever-tuck",
+  "frontlever-tree:one-leg": "front-lever",
+  "frontlever-tree:straddle": "front-lever",
+  "frontlever-tree:full": "front-lever",
+  // back lever tree — skin-the-cat has no art; lever positions reuse the hold
+  "backlever-tree:tuck": "back-lever",
+  "backlever-tree:adv-tuck": "back-lever",
+  "backlever-tree:one-leg": "back-lever",
+  "backlever-tree:straddle": "back-lever",
+  "backlever-tree:full": "back-lever",
+  // planche tree
+  "planche-tree:plank-lean": "planche-lean-hold",
+  "planche-tree:frog": "frog-stand",
+  "planche-tree:tuck": "tuck-planche",
+  "planche-tree:adv-tuck": "tuck-planche",
+  "planche-tree:straddle": "dynamic-planche",
+  "planche-tree:full": "dynamic-planche",
+  // hspu tree
+  "hspu-tree:pike": "pike-push-up",
+  "hspu-tree:elevated-pike": "feet-elevated-pike-push-up",
+  "hspu-tree:deficit-wall": "wall-handstand-push-up",
+  "hspu-tree:freestanding": "handstand-push-up",
+  // dragon flag tree
+  "dragonflag-tree:hollow": "hollow-body-hold",
+  "dragonflag-tree:tuck-flag": "dragon-flag",
+  "dragonflag-tree:one-leg-flag": "dragon-flag",
+  // human flag tree — no open art exists; unmapped on purpose
+  // pistol tree
+  "pistol-tree:box-pistol": "pistol-squat",
+  "pistol-tree:assisted": "pistol-squat",
+  "pistol-tree:full": "pistol-squat",
+  // nordic tree
+  "nordic-tree:eccentric": "nordic-curl",
+  "nordic-tree:band": "nordic-curl",
+  "nordic-tree:one-leg": "nordic-curl",
+  // push-up tree
+  "pushup-tree:archer": "archer-push-up",
+  "pushup-tree:one-arm": "archer-push-up",        // nearest single-arm-lean position
+};
+
+/** Media file stem for a tree step — real bank slug wins, then the curated
+ *  donor map. Undefined means no honest visual exists (human flag, planche
+ *  fulls for some steps) — the placeholder renders instead of a wrong pose. */
+export function stepMediaSlug(treeKey: string, step: SkillStep): string | undefined {
+  if (step.slug) return step.slug;
+  return STEP_MEDIA[`${treeKey}:${step.key}`];
+}
+
 export type DifficultyTier = "foundation" | "intermediate" | "advanced" | "elite";
 
 export const DIFFICULTY_COLORS: Record<DifficultyTier, string> = {

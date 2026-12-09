@@ -30,7 +30,7 @@ import {
   type Archetype, type ArchetypeVariant, type ImplementKey,
 } from "@/lib/workout/archetypes";
 import { ExerciseMedia } from "@/lib/workout/diagrams";
-import { SKILL_TREES, DIFFICULTY_COLORS } from "@/lib/workout/calisthenics";
+import { SKILL_TREES, DIFFICULTY_COLORS, stepMediaSlug } from "@/lib/workout/calisthenics";
 
 export interface PickedExercise {
   slug: string;            // real slug or synth:a:v:i
@@ -96,6 +96,7 @@ export function ArchetypePicker({
 }) {
   const [step, setStep] = useState<Step>({ level: "groups" });
   const [positionFilter, setPositionFilter] = useState<string | null>(null);
+  const [showSynth, setShowSynth] = useState(false);
 
   const catalogMap = useMemo(() => new Map(catalog.map((e) => [e.slug, e])), [catalog]);
 
@@ -319,7 +320,7 @@ export function ArchetypePicker({
             )}
             {variants.map((v) => (
               <VariantCard key={v.key} archetype={a} variant={v} catalogMap={catalogMap} head={step.head}
-                onOpen={() => setStep({ level: "implements", group: step.group, muscles: step.muscles, archetype: a, variant: v, head: step.head })} />
+                onOpen={() => { setShowSynth(false); setStep({ level: "implements", group: step.group, muscles: step.muscles, archetype: a, variant: v, head: step.head }); }} />
             ))}
             {loose.length > 0 && (
               <details className="rounded-xl border px-3 py-2" style={{ borderColor: p3 }}>
@@ -343,35 +344,49 @@ export function ArchetypePicker({
         const impls = (v.implements ?? a.implements)
           .filter((i) => i.key !== "bodyweight" || v.members.some((m) => /pushup|pull-up|chin-up|dip|nordic|pistol|dragon|hang/.test(m)))
           .sort((x, y) => IMPLEMENT_ORDER.indexOf(x.key) - IMPLEMENT_ORDER.indexOf(y.key));
+        // Real bank cards lead as compact chips; synthesized combos hide behind
+        // the small "more" toggle — the common case is one tap, no scrolling.
+        const rows = impls.map((impl) => ({ impl, combo: resolveCombo(a, v, impl.key, catalogMap) }));
+        const real = rows.filter((r) => !r.combo.synthesized);
+        const synth = rows.filter((r) => r.combo.synthesized);
+        const chip = (r: { impl: (typeof rows)[number]["impl"]; combo: (typeof rows)[number]["combo"] }, synthesized: boolean) => (
+          <button key={r.impl.key} type="button" onClick={() => pickCombo(a, v, r.impl.key)}
+            className="flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+            title={`${r.impl.factor > 0 ? `×${r.impl.factor} load` : "bodyweight"}${r.impl.uni ? " · per hand" : ""}${r.impl.note ? ` — ${r.impl.note}` : ""}${synthesized ? " · estimated combo" : ""}`}
+            style={{
+              borderColor: synthesized ? p3 : acc,
+              color: synthesized ? mut : ink,
+              backgroundColor: synthesized ? "transparent" : "var(--color-accent-faint)",
+              borderStyle: synthesized ? "dashed" : "solid",
+            }}>
+            {IMPLEMENT_LABEL[r.impl.key]}
+            {synthesized && <span className="text-[8px]" style={{ color: mut }}>est.</span>}
+            <Plus className="h-3 w-3" style={{ color: acc }} />
+          </button>
+        );
         return (
           <div className="flex flex-col gap-2">
-            <p className="text-[11px]" style={{ color: mut }}>
-              Choose the implement — the exercise assembles with its real load ratio.
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {impls.map((impl) => {
-                const combo = resolveCombo(a, v, impl.key, catalogMap);
-                const exact = !combo.synthesized;
-                return (
-                  <button key={impl.key} type="button" onClick={() => pickCombo(a, v, impl.key)}
-                    className="flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left"
-                    style={{ borderColor: exact ? acc : p3, backgroundColor: exact ? "var(--color-accent-faint)" : "transparent" }}>
-                    <span className="flex w-full items-center justify-between text-sm font-medium" style={{ color: ink }}>
-                      {IMPLEMENT_LABEL[impl.key]}
-                      <Plus className="h-3.5 w-3.5" style={{ color: acc }} />
-                    </span>
-                    <span className="block text-[10px] leading-snug" style={{ color: mut }}>
-                      {impl.factor > 0 ? `×${impl.factor} load` : "bodyweight load"}
-                      {impl.uni ? " · per hand" : ""}
-                      {combo.synthesized ? " · est." : ""}
-                      {impl.note ? ` — ${impl.note}` : ""}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {/* preview of the canonical card */}
+            {/* preview of the canonical card first — the implement chips sit
+                right under it, one glance = what + which equipment */}
             <VariantCard archetype={a} variant={v} catalogMap={catalogMap} head={step.head} preview />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {real.map((r) => chip(r, false))}
+              {synth.length > 0 && (
+                <button type="button" onClick={() => setShowSynth(!showSynth)}
+                  className="rounded-full px-1.5 py-1 text-[10px]"
+                  style={{ color: mut }}>
+                  {showSynth ? "less ▴" : `+${synth.length} more ▾`}
+                </button>
+              )}
+            </div>
+            {showSynth && synth.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {synth.map((r) => chip(r, true))}
+              </div>
+            )}
+            <p className="text-[10px]" style={{ color: mut }}>
+              Solid chips exist in the library with real ratios · dashed are estimated combos.
+            </p>
           </div>
         );
       })()}
@@ -436,8 +451,17 @@ export function ArchetypePicker({
                       synthesized: !st.slug,
                       baseSlug: st.slug,
                     })}
-                    className="flex-1 rounded-xl border px-3 py-2.5 text-left"
+                    className="flex flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left"
                     style={{ borderColor: p3, backgroundColor: p2 }}>
+                    {(() => {
+                      const ms = stepMediaSlug(tree.key, st);
+                      return ms ? (
+                        <ExerciseMedia slug={ms}
+                          className="h-11 w-11 shrink-0 items-center justify-center rounded-lg"
+                          style={{ backgroundColor: "var(--color-paper)" }} />
+                      ) : null;
+                    })()}
+                    <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium" style={{ color: ink }}>{st.name}</span>
                       <span className="flex items-center gap-1.5">
@@ -450,6 +474,7 @@ export function ArchetypePicker({
                       </span>
                     </span>
                     <span className="mt-0.5 block text-[10px]" style={{ color: mut }}>{st.cue}</span>
+                    </span>
                   </button>
                 </div>
               );

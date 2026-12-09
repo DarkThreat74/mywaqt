@@ -12,7 +12,7 @@ import { estimateE1, EQUIP_NOTES, VARIATIONS, HANDED } from "@/lib/workout/ratio
 import { getOfflineDB, type LocalWorkoutSession, type LocalWorkoutSet } from "@/lib/offline/db";
 import { syncPendingWorkouts } from "@/lib/workout/sync";
 import { tierColor } from "@/lib/workout/tiers";
-import { bwCoeffAnywhere } from "@/lib/workout/calisthenics";
+import { bwCoeffAnywhere, stepMediaSlug, SKILL_TREES } from "@/lib/workout/calisthenics";
 import { implementSiblings, implementOf, IMPLEMENT_LABEL } from "@/lib/workout/archetypes";
 
 interface DayExercise { slug: string; name: string; sets: number; reps: string; supersetGroup?: number | null; }
@@ -1078,6 +1078,20 @@ function ActiveInner() {
                     />
                   </button>
                 )}
+                {!ex && x.slug.startsWith("skill:") && (() => {
+                  // skill-tree exercises have no catalog card — media resolves
+                  // through the tree's donor map instead.
+                  const [, tk, sk] = x.slug.split(":");
+                  const tree = SKILL_TREES.find((t) => t.key === tk);
+                  const st = tree?.steps.find((e) => e.key === sk);
+                  const ms = tree && st ? stepMediaSlug(tree.key, st) : undefined;
+                  if (!ms) return null;
+                  return (
+                    <ExerciseMedia slug={ms}
+                      className="h-14 w-14 shrink-0 items-center justify-center rounded-lg"
+                      style={{ backgroundColor: "var(--color-paper-2)" }} />
+                  );
+                })()}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="rounded-full border px-1.5 py-0.5 text-[9px] tabular-nums" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-faint)" }}>

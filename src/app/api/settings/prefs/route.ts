@@ -59,8 +59,19 @@ async function updatePrefs(request: NextRequest) {
   // Peak-physique target: chosen archetype + per-muscle emphasis overrides.
   const pt = b.physiqueTarget;
   if (pt && typeof pt === "object") {
-    const t = pt as { archetype?: unknown; emphasis?: unknown; updatedAt?: unknown };
-    if (typeof t.archetype === "string" && t.archetype.length <= 40) {
+    const t = pt as { archetype?: unknown; goals?: unknown; emphasis?: unknown; updatedAt?: unknown };
+    const validGoals = Array.isArray(t.goals)
+      ? t.goals.filter((g): g is string => typeof g === "string" && g.length <= 30).slice(0, 3)
+      : null;
+    if (validGoals?.length) {
+      const emphasis: Record<string, number> = {};
+      if (t.emphasis && typeof t.emphasis === "object") {
+        for (const [k, v] of Object.entries(t.emphasis as Record<string, unknown>)) {
+          if (typeof v === "number" && v >= 0.5 && v <= 2 && k.length <= 30) emphasis[k] = Math.round(v * 100) / 100;
+        }
+      }
+      patch.physiqueTarget = { goals: validGoals, emphasis, updatedAt: new Date().toISOString() };
+    } else if (typeof t.archetype === "string" && t.archetype.length <= 40) {
       const emphasis: Record<string, number> = {};
       if (t.emphasis && typeof t.emphasis === "object") {
         for (const [k, v] of Object.entries(t.emphasis as Record<string, unknown>)) {
