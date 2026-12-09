@@ -8,7 +8,6 @@ import {
   type MuscleProjection, type StandardLift,
 } from "@/lib/workout/projection";
 import { MUSCLES } from "@/lib/workout/exercises-meta";
-import { LIFT_SLUGS } from "@/lib/workout/standards";
 
 type Target = { archetype: string; emphasis: Record<string, number> };
 
@@ -86,51 +85,22 @@ export default function PeakPage() {
         });
       }
 
-      // Training age: span of logged history, floor at 1 month.
-      let ageMonths = 1;
-      const bestBySlug = new Map<string, number>();
+      // Training age + per-lift resolution — the shared lift summary is the
+      // single home for this chain (real > ratio-estimated), also used by the
+      // strength profile and the unified profile card.
       const liftGrowth: Partial<Record<StandardLift, number>> = {};
-      const growthBySlug = new Map<string, number>();
-      if (d?.progress?.length) {
-        let earliest = Date.now();
-        for (const row of d.progress as { slug: string; bestE1?: number; comparisonE1?: number; growthForecast?: { monthlyE1rmChangePct?: number | null }; points?: { d?: string; at?: string }[] }[]) {
-          const e = row.comparisonE1 || row.bestE1 || 0;
-          if (e > (bestBySlug.get(row.slug) || 0)) bestBySlug.set(row.slug, e);
-          const g = row.growthForecast?.monthlyE1rmChangePct;
-          if (typeof g === "number" && g > 0) growthBySlug.set(row.slug, g / 100);
-          for (const pt of row.points ?? []) {
-            const t = new Date(pt.d ?? pt.at ?? "").getTime();
-            if (t && t < earliest) earliest = t;
-          }
-        }
-        ageMonths = Math.max(1, Math.round((Date.now() - earliest) / 2592000000));
-      }
+      const rows = (d?.progress ?? []) as import("@/lib/workout/liftSummary").ProgressRow[];
+      const { resolveLift, trainingMonths: ageOf } = await import("@/lib/workout/liftSummary");
+      const ageMonths = rows.length ? ageOf(rows) : 1;
       setTrainingMonths(ageMonths);
 
-      // Per-lift fraction of advanced + growth rate (best matching slug wins).
       const liftFrac: Partial<Record<StandardLift, number>> = {};
-      if (bwKg > 0) {
+      if (bwKg > 0 && rows.length) {
         for (const lift of ["bench", "squat", "deadlift", "ohp", "row"] as StandardLift[]) {
-          const slugs = LIFT_SLUGS[lift] ?? [];
-          let best = 0;
-          let bestGrowth: number | undefined;
-          for (const s of slugs) {
-            const e = bestBySlug.get(s) ?? 0;
-            if (e > best) { best = e; bestGrowth = growthBySlug.get(s); }
-          }
-          // variant coverage: any logged slug in the same lift family counts at
-          // 75% carryover when the standard itself is missing (est., honest).
-          if (!best) {
-            for (const [s, e] of bestBySlug) {
-              if (e > best && slugs.some((base) => s.startsWith(base.split("-")[0]))) {
-                best = e * 0.75;
-                bestGrowth = growthBySlug.get(s);
-              }
-            }
-          }
-          if (best > 0) {
-            liftFrac[lift] = fractionOfAdvanced(lift, best, bwKg, sexKey);
-            if (bestGrowth) liftGrowth[lift] = Math.min(bestGrowth, 0.12);
+          const res = resolveLift(lift, rows);
+          if (res) {
+            liftFrac[lift] = fractionOfAdvanced(lift, res.e1, bwKg, sexKey);
+            if (res.monthlyGrowth) liftGrowth[lift] = res.monthlyGrowth;
           }
         }
       }

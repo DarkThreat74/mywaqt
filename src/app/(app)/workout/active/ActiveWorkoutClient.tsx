@@ -13,6 +13,7 @@ import { getOfflineDB, type LocalWorkoutSession, type LocalWorkoutSet } from "@/
 import { syncPendingWorkouts } from "@/lib/workout/sync";
 import { tierColor } from "@/lib/workout/tiers";
 import { bwCoeffAnywhere } from "@/lib/workout/calisthenics";
+import { implementSiblings, implementOf, IMPLEMENT_LABEL } from "@/lib/workout/archetypes";
 
 interface DayExercise { slug: string; name: string; sets: number; reps: string; supersetGroup?: number | null; }
 interface SetRow { weight: string; reps: number | null; rir?: number | null; setType?: "warmup" | "working" | "failure"; variation?: string | null; side?: "left" | "right" | "both" | null; loggedAt?: string; done: boolean; }
@@ -1091,6 +1092,31 @@ function ActiveInner() {
                     </span>
                   </div>
                   {ex && <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{ex.cue}</p>}
+                  {ex && (() => {
+                    // Implement switcher — cable↔dumbbell↔barbell mid-session.
+                    // Only real bank cards are offered; the swap keeps the slot
+                    // and carries draft rows over (logged sets stay history).
+                    const sibs = implementSiblings(baseSlug(x.slug), exBySlug);
+                    if (!sibs.length) return null;
+                    const cur = implementOf(ex);
+                    return (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <span className="rounded border px-1.5 py-0.5 text-[9px] font-semibold"
+                          style={{ borderColor: "var(--color-ink)", color: "var(--color-ink)" }}>
+                          {IMPLEMENT_LABEL[cur] ?? cur}
+                        </span>
+                        {sibs.map((sib) => (
+                          <button key={sib.slug} type="button"
+                            aria-label={`Switch to ${sib.name}`}
+                            onClick={() => swapExerciseSlug(x.slug, sib.slug, sib.name)}
+                            className="rounded border px-1.5 py-0.5 text-[9px]"
+                            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
+                            {IMPLEMENT_LABEL[sib.implement] ?? sib.implement}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   {prevSets[x.slug]?.filter(Boolean).length > 0 && (() => {
                     const parts = prevSets[x.slug].filter(Boolean);
                     const repTop = parseInt(x.reps.split("-").pop() || "12", 10);

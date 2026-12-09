@@ -9,6 +9,7 @@ import { invalidateApiCache } from "@/lib/sw-helpers";
 import PhotoLightbox from "@/components/photo-lightbox";
 import PhotoCropper from "@/components/photo-cropper";
 import { statusMeetsObligation } from "@/lib/prayer/statusDisplay";
+import StrengthSummaryCard from "@/components/workout/StrengthSummaryCard";
 
 /** Rank medallion — tone deepens as you climb; Shaykh carries warmth + glow. */
 const BADGE_TONE: Record<string, { bg: string; ring: string; glow: boolean }> = {
@@ -603,6 +604,11 @@ export default function ProfileClient({ userId }: { userId?: string } = {}) {
           </div>
         )}
       </div>
+
+      {/* Strength — the unified profile answers "how strong am I, how far from
+          peak" alongside prayer and Quran. Self-view only; detail lives in
+          the workout section. */}
+      {!userId && <StrengthSummaryCard />}
 
       {/* Unfriend — quiet, tucked at the bottom. Custom confirm, never window.confirm. */}
       {userId && (

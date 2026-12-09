@@ -974,3 +974,32 @@ export function archetypesForMuscle(muscle: string, catalog: Exercise[]): { hand
       .sort((a, b) => b.count - a.count),
   };
 }
+
+/** Implement siblings of a slug inside its archetype variant — the mid-session
+ *  cable↔dumbbell↔barbell switcher. Only REAL bank cards are offered
+ *  (synthesized combos are a picker concern, not a swap target). Returns
+ *  [] when the slug is not an exact member of a hand-written variant. */
+export function implementSiblings(
+  slug: string,
+  catalog: Map<string, Exercise>,
+): { implement: ImplementKey; slug: string; name: string }[] {
+  const ex = catalog.get(slug);
+  if (!ex) return [];
+  const filing = fileSlug(slug, ex);
+  if (!filing.variantKey) return [];
+  const arch = ARCHETYPES.find((a) => a.key === filing.archetypeKey);
+  const variant = arch?.variants.find((v) => v.key === filing.variantKey);
+  if (!arch || !variant) return [];
+  const out: { implement: ImplementKey; slug: string; name: string }[] = [];
+  const seenImpl = new Set<ImplementKey>([filing.implementKey]);
+  for (const memberSlug of variant.members) {
+    if (memberSlug === slug) continue;
+    const mex = catalog.get(memberSlug);
+    if (!mex) continue;
+    const impl = implementOf(mex);
+    if (seenImpl.has(impl)) continue;
+    seenImpl.add(impl);
+    out.push({ implement: impl, slug: memberSlug, name: mex.name });
+  }
+  return out;
+}
