@@ -8,7 +8,7 @@ import { X, LayoutGrid, Check } from "lucide-react";
 import { useHiddenTabs, refreshNavPrefs } from "@/lib/nav-prefs";
 import { useInbox } from "@/lib/inbox";
 import { APP_BY_KEY, StoreArt } from "@/lib/app-registry";
-import { loadLayout, saveLayout, type LayoutItem } from "@/lib/app-layout";
+import { loadLayout, saveLayout, hasLocalLayout, type LayoutItem } from "@/lib/app-layout";
 
 /**
  * My apps — a homescreen drawer. Full-screen slide-up, icon grid with a
@@ -131,6 +131,9 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
       body: JSON.stringify({ appLayout: itemsRef.current }),
     }).catch(() => {});
   }
+  function scheduleRemoteSave() {
+    scheduleRemoteSave();
+  }
   function commit(next: LayoutItem[]) {
     // A folder holding one app dissolves back into a tile.
     const norm = next.flatMap((i): LayoutItem[] =>
@@ -139,8 +142,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
     itemsRef.current = norm;
     setItems(norm);
     saveLayout(norm);
-    if (prefsTimer.current) clearTimeout(prefsTimer.current);
-    prefsTimer.current = setTimeout(flushLayout, 800);
+    scheduleRemoteSave();
   }
 
   async function hideApp(key: string) {
@@ -239,12 +241,17 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
   useEffect(() => {
     fetch("/api/settings/prefs", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((d) => {
       const remote = d?.prefs?.appLayout;
-      if (Array.isArray(remote) && remote.length > 0) {
+      if (hasLocalLayout()) {
+        // Local is source of truth on this device — heal the roaming copy if
+        // it fell behind (the drop paths push too, this is the safety net for
+        // any session where a flush was interrupted).
+        flushLayout();
+      } else if (Array.isArray(remote) && remote.length > 0) {
+        // Fresh device — seed from the roaming copy once.
         saveLayout(remote as LayoutItem[]);
         setItems(loadLayout(installedKeys));
       }
     }).catch(() => {});
-    // The local layout remains the instant/offline fallback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -403,6 +410,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
               itemsRef.current = next;
               setItems(next);
               saveLayout(next);
+              scheduleRemoteSave();
             }
           }
         }
@@ -418,6 +426,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
           itemsRef.current = next;
           setItems(next);
           saveLayout(next);
+          scheduleRemoteSave();
         }
       }
       // No unconditional save here — saving on a plain tap can persist a

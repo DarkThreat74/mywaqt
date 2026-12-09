@@ -69,6 +69,12 @@ export function loadLayout(installedKeys: string[]): LayoutItem[] {
   return out;
 }
 
+/** True when this device has a saved layout — the launcher arrangement is
+ *  per-device by design, so local always wins over the roaming copy. */
+export function hasLocalLayout(): boolean {
+  try { return localStorage.getItem(layoutKey()) != null; } catch { return false; }
+}
+
 export function saveLayout(items: LayoutItem[]): void {
   try { localStorage.setItem(layoutKey(), JSON.stringify(items)); } catch { /* ignore */ }
 }
