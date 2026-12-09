@@ -95,7 +95,7 @@ export interface PhysiqueGoal {
   tagline: string;
   emphasis: Record<string, number>;
   /** objective checkpoints — the engine tracks progress against these */
-  milestones: { label: string; lift?: StandardLift; timesBw?: number; skillTree?: string }[];
+  milestones: { label: string; lift?: StandardLift; timesBw?: number; skillTree?: string; skillStep?: string }[];
   /** true when low bodyweight/leanness is part of the goal (shown as guidance) */
   leanMatters?: boolean;
 }
@@ -168,8 +168,8 @@ export const PHYSIQUE_GOALS: PhysiqueGoal[] = [
       mid_back: 1.3, chest: 1.1, hip_flexors: 1.2, quads: 0.9, glutes: 0.9,
     },
     milestones: [
-      { label: "Strict muscle-up", skillTree: "muscle-up" },
-      { label: "Full front lever", skillTree: "front-lever" },
+      { label: "Strict muscle-up", skillTree: "muscleup-tree", skillStep: "strict" },
+      { label: "Full front lever", skillTree: "frontlever-tree", skillStep: "full" },
       { label: "Row bodyweight+ for reps", lift: "row", timesBw: 1.1 },
     ],
     leanMatters: true,
@@ -184,7 +184,7 @@ export const PHYSIQUE_GOALS: PhysiqueGoal[] = [
       quads: 0.8, gastroc: 0.8, chest: 0.9,
     },
     milestones: [
-      { label: "One-arm pull-up progression", skillTree: "pull-up" },
+      { label: "Archer pull-up (one-arm progression)", skillTree: "pullup-tree", skillStep: "archer" },
       { label: "Row 1.1× bodyweight", lift: "row", timesBw: 1.1 },
     ],
     leanMatters: true,

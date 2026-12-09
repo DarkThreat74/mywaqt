@@ -9,6 +9,7 @@ import {
   type MuscleProjection, type StandardLift,
 } from "@/lib/workout/projection";
 import { MUSCLES } from "@/lib/workout/exercises-meta";
+import { SKILL_TREES } from "@/lib/workout/calisthenics";
 
 // goals in priority order (first = primary identity) + per-muscle user overrides
 type Target = { goals: string[]; emphasis: Record<string, number> };
@@ -43,6 +44,7 @@ export default function PeakPage() {
   const [leanGain, setLeanGain] = useState<number | null>(null);
   const [trainingMonths, setTrainingMonths] = useState(0);
   const [liftE1, setLiftE1] = useState<Partial<Record<StandardLift, number>>>({});
+  const [skillPos, setSkillPos] = useState<Record<string, { stepIndex: number; totalSteps: number }>>({});
   const [bw, setBw] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -133,6 +135,13 @@ export default function PeakPage() {
         }
       }
       setLiftE1(e1s);
+      // Skill-tree positions — milestone checkoffs read the highest step the
+      // user has logged per tree (absent tree = not started = not done).
+      const pos: Record<string, { stepIndex: number; totalSteps: number }> = {};
+      for (const sp of (d?.skillProgress ?? []) as { treeKey: string; stepIndex: number; totalSteps: number }[]) {
+        pos[sp.treeKey] = { stepIndex: sp.stepIndex, totalSteps: sp.totalSteps };
+      }
+      setSkillPos(pos);
       setLeanGain(remainingLeanGainKg(ageMonths, sexKey));
 
       const muscles = MUSCLES.map((m) => m.key as string).filter((k) => k !== "abs" && k !== "fingers" && k !== "hip_flexors" && k !== "tibialis");
@@ -292,8 +301,22 @@ export default function PeakPage() {
               {g.milestones.map((mst) => {
                 const current = mst.lift && bw > 0 ? liftE1[mst.lift] : undefined;
                 const targetKg = mst.lift && mst.timesBw && bw > 0 ? mst.timesBw * bw : null;
-                const pct = current && targetKg ? Math.min(100, Math.round((current / targetKg) * 100)) : null;
-                const done = pct !== null && pct >= 100;
+                // Skill milestones: done when the logged tree position reaches
+                // the target step; progress = fraction of the ladder climbed.
+                let skillPct: number | null = null;
+                let skillDone = false;
+                if (mst.skillTree && mst.skillStep) {
+                  const tree = SKILL_TREES.find((t) => t.key === mst.skillTree);
+                  const targetIdx = tree?.steps.findIndex((st) => st.key === mst.skillStep) ?? -1;
+                  const pos = skillPos[mst.skillTree];
+                  if (tree && targetIdx >= 0) {
+                    const at = pos?.stepIndex ?? -1;
+                    skillDone = at >= targetIdx;
+                    skillPct = at >= 0 ? Math.min(100, Math.round(((at + 1) / (targetIdx + 1)) * 100)) : 0;
+                  }
+                }
+                const pct = current && targetKg ? Math.min(100, Math.round((current / targetKg) * 100)) : skillPct;
+                const done = skillDone || (pct !== null && !mst.skillTree && pct >= 100);
                 return (
                   <div key={mst.label} className="mt-1.5 flex items-center gap-2.5">
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[9px]"
@@ -318,6 +341,11 @@ export default function PeakPage() {
                     {current !== undefined && targetKg !== null && (
                       <span className="shrink-0 text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
                         {Math.round(current)}/{Math.round(targetKg)}kg
+                      </span>
+                    )}
+                    {mst.skillTree && skillPos[mst.skillTree] && !done && (
+                      <span className="shrink-0 text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+                        step {skillPos[mst.skillTree].stepIndex + 1}/{skillPos[mst.skillTree].totalSteps}
                       </span>
                     )}
                   </div>

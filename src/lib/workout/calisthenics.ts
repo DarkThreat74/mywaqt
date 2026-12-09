@@ -132,15 +132,23 @@ export function stepFromSynth(slug: string): { tree: SkillTree; step: SkillStep;
 // Most tree steps have no bank exercise of their own, but the pose library
 // already covers the positions — each step maps to the exact media file stem
 // where it exists, or the nearest same-position donor (marked by reuse).
-// Human-flag and one-arm push-up positions have NO open-licensed art anywhere
+// Human-flag/one-arm push-up/skin-the-cat use self-authored simplified poses
+// (no open-licensed art exists — these are schematic, not Everkinetic style)
 // (checked Everkinetic/Open-GYM/workout-guide upstreams) — those stay unmapped
 // rather than faking wrong visuals.
 export const STEP_MEDIA: Record<string, string> = {
+  // human flag — self-authored simplified poses (no licensed art exists)
+  "humanflag-tree:vertical-flag": "human-flag-hold",
+  "humanflag-tree:tuck-flag": "human-flag-hold",
+  "humanflag-tree:straddle-flag": "human-flag-hold",
+  "humanflag-tree:full": "human-flag-hold",
+  "pullup-tree:typewriter": "typewriter-pullup",
+  "pushup-tree:one-arm": "one-arm-push-up",
+  "backlever-tree:skin-cat": "skin-the-cat",
   // pull-up tree
   "pullup-tree:scap-pull": "scapular-pullup",
   "pullup-tree:weighted": "weighted-pullup",
   "pullup-tree:archer": "commando-pull-up",       // lateral pull — nearest position
-  "pullup-tree:typewriter": "commando-pull-up",   // same lateral family
   "pullup-tree:one-arm-ecc": "negative-pull-up",  // eccentric pulling, same pattern
   // muscle-up tree
   "muscleup-tree:explosive": "pull-up",           // same pull, higher chest — donor
@@ -184,7 +192,6 @@ export const STEP_MEDIA: Record<string, string> = {
   "nordic-tree:one-leg": "nordic-curl",
   // push-up tree
   "pushup-tree:archer": "archer-push-up",
-  "pushup-tree:one-arm": "archer-push-up",        // nearest single-arm-lean position
 };
 
 /** Media file stem for a tree step — real bank slug wins, then the curated

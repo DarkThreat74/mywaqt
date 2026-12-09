@@ -2,6 +2,10 @@
 // ourSlug -> Open-GYM art slug. Art is CC BY-SA 4.0 (Workout Guide /
 // Everkinetic pose illustrations via smartworldarafath/Open-GYM).
 export const EXERCISE_ART: Record<string, string> = {
+  "human-flag-hold": "human-flag-hold",
+  "one-arm-push-up": "one-arm-push-up",
+  "typewriter-pullup": "typewriter-pullup",
+  "skin-the-cat": "skin-the-cat",
   "1-leg-box-squat": "single-leg-box-squat",
   "2-handed-kettlebell-swing": "kettlebell-swing",
   "3-4-sit-up": "crunch",
