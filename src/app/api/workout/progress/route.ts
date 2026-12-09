@@ -7,6 +7,7 @@ import { estimateLoggedE1rm, estimateLoggedE1rmRange, recommendLoadKg } from "@/
 import { VARIATION_MEDIA } from "@/lib/workout/variation-media";
 import { buildAlgorithmSignals, forecastGrowth } from "@/lib/workout/forecast";
 import { isUnilateralExercise, exerciseFamilyKey, EXERCISES as EXERCISE_BANK } from "@/lib/workout/exercises";
+import { bwCoeffFor, effectiveBwLoadKg } from "@/lib/workout/calisthenics";
 
 export const dynamic = "force-dynamic";
 
@@ -90,8 +91,17 @@ export async function GET(request: NextRequest) {
     let totalTonnage = 0;
     for (const row of rows) {
       if (!row.done) continue;
-      const w = parseFloat(row.weight || "");
+      let w = parseFloat(row.weight || "");
       const r = row.reps || 0;
+      // Bodyweight conversion: calisthenics rows carry only ADDED weight
+      // (belt/plate, usually 0/blank). Convert through the force-plate
+      // coefficient table so a push-up or pull-up set is real load data in
+      // the same e1RM math as barbell work. When bodyweight is unknown the
+      // row stays excluded — honest, never fabricated.
+      if (!Number.isFinite(w) || bwCoeffFor(row.slug)) {
+        const converted = effectiveBwLoadKg(row.slug, Number.isFinite(w) ? w : 0, latestBw);
+        if (converted != null) w = converted;
+      }
       if (!w || !(r > 0)) continue;
       const e: SlugStats = bySlug.get(row.slug) || {
         points: [], last: null, sessionIds: new Set<string>(), tonnage: 0, best: 0,

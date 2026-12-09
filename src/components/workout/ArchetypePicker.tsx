@@ -30,6 +30,7 @@ import {
   type Archetype, type ArchetypeVariant, type ImplementKey,
 } from "@/lib/workout/archetypes";
 import { ExerciseMedia } from "@/lib/workout/diagrams";
+import { SKILL_TREES, DIFFICULTY_COLORS } from "@/lib/workout/calisthenics";
 
 export interface PickedExercise {
   slug: string;            // real slug or synth:a:v:i
@@ -44,7 +45,9 @@ type Step =
   | { level: "heads"; group: string }
   | { level: "archetypes"; group: string; muscles: string[]; head?: string }
   | { level: "variants"; group: string; muscles: string[]; archetype: Archetype; head?: string }
-  | { level: "implements"; group: string; muscles: string[]; archetype: Archetype; variant: ArchetypeVariant; head?: string };
+  | { level: "implements"; group: string; muscles: string[]; archetype: Archetype; variant: ArchetypeVariant; head?: string }
+  | { level: "trees" }
+  | { level: "tree"; treeKey: string };
 
 const ink = "var(--color-ink)";
 const mut = "var(--color-ink-muted)";
@@ -65,6 +68,7 @@ function Crumb({ items, onJump }: { items: string[]; onJump: (depth: number) => 
           </button>
         </span>
       ))}
+
     </div>
   );
 }
@@ -112,7 +116,13 @@ export function ArchetypePicker({
   const reset = () => { setStep({ level: "groups" }); setPositionFilter(null); };
 
   const crumbs: string[] = [];
-  if (step.level !== "groups") crumbs.push(groupLabel((step as { group: string }).group));
+  if (step.level === "trees") crumbs.push("Skill trees");
+  if (step.level === "tree") {
+    crumbs.push("Skill trees");
+    const t = SKILL_TREES.find((x) => x.key === step.treeKey);
+    if (t) crumbs.push(t.name);
+  }
+  if (step.level !== "groups" && step.level !== "trees" && step.level !== "tree") crumbs.push(groupLabel((step as { group: string }).group));
   if ("muscles" in step) crumbs.push(muscleLabel(step.muscles[0]));
   if (step.level === "variants" || step.level === "implements") crumbs.push(step.archetype.label);
   if (step.level === "implements") crumbs.push(step.variant.label);
@@ -125,7 +135,11 @@ export function ArchetypePicker({
   }
 
   function jump(depth: number) {
-    if (depth === 0 && step.level !== "groups") {
+    if (depth === 0 && step.level === "tree") {
+      setStep({ level: "trees" });
+    } else if (depth === 0 && step.level === "trees") {
+      setStep({ level: "groups" });
+    } else if (depth === 0 && step.level !== "groups") {
       const g = (step as { group: string }).group;
       setStep({ level: "heads", group: g });
     } else if (depth === 1 && "muscles" in step) {
@@ -187,6 +201,21 @@ export function ArchetypePicker({
             );
           })}
         </div>
+      )}
+
+      {/* ── LEVEL: groups — calisthenics skill trees entry ── */}
+      {step.level === "groups" && (
+        <button type="button" onClick={() => setStep({ level: "trees" })}
+          className="flex items-center justify-between rounded-xl border px-3 py-3 text-left"
+          style={{ borderColor: p3, backgroundColor: p2 }}>
+          <span>
+            <span className="block text-sm font-semibold" style={{ color: ink }}>Calisthenics skill trees</span>
+            <span className="block text-[10px]" style={{ color: mut }}>
+              {SKILL_TREES.length} progressions — levers, planche, muscle-up, flags · difficulty tiers · advancement tracking
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4" style={{ color: mut }} />
+        </button>
       )}
 
       {/* ── LEVEL: heads/muscles within a group ── */}
@@ -346,6 +375,89 @@ export function ArchetypePicker({
           </div>
         );
       })()}
+
+      {/* ── LEVEL: skill tree list ── */}
+      {step.level === "trees" && (
+        <div className="flex flex-col gap-1.5">
+          <button type="button" onClick={reset} className="flex items-center gap-1 text-[11px]" style={{ color: mut }}>
+            <ChevronLeft className="h-3 w-3" /> All groups
+          </button>
+          {SKILL_TREES.map((t) => {
+            const top = t.steps[t.steps.length - 1];
+            return (
+              <button key={t.key} type="button" onClick={() => setStep({ level: "tree", treeKey: t.key })}
+                className="flex items-center justify-between rounded-xl border px-3 py-2.5 text-left"
+                style={{ borderColor: p3 }}>
+                <span>
+                  <span className="block text-sm font-medium" style={{ color: ink }}>{t.name}</span>
+                  <span className="block text-[10px]" style={{ color: mut }}>
+                    {t.steps.length} steps · {t.muscles.map((m) => m.replace(/_/g, " ")).join(" · ")}
+                  </span>
+                </span>
+                <span className="rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase"
+                  style={{ color: DIFFICULTY_COLORS[top.tier], border: `1px solid ${DIFFICULTY_COLORS[top.tier]}` }}>
+                  {top.tier}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── LEVEL: one tree's progression ladder ── */}
+      {step.level === "tree" && (() => {
+        const tree = SKILL_TREES.find((x) => x.key === step.treeKey);
+        if (!tree) return null;
+        return (
+          <div className="flex flex-col gap-1.5">
+            <button type="button" onClick={() => setStep({ level: "trees" })} className="flex items-center gap-1 text-[11px]" style={{ color: mut }}>
+              <ChevronLeft className="h-3 w-3" /> All skill trees
+            </button>
+            {tree.note && (
+              <p className="text-[10px] italic" style={{ color: mut }}>{tree.note}</p>
+            )}
+            {tree.steps.map((st, i) => {
+              const target = st.target.holdSec != null ? `${st.target.holdSec}s hold` : `${st.target.reps} reps`;
+              const coeffNote = st.coeff != null ? ` · ~${Math.round(st.coeff * 100)}% BW` : "";
+              return (
+                <div key={st.key} className="flex items-stretch gap-2">
+                  {/* ladder rail */}
+                  <div className="flex w-4 flex-col items-center">
+                    <span className="mt-3 flex h-4 w-4 items-center justify-center rounded-full border text-[8px] font-bold"
+                      style={{ borderColor: DIFFICULTY_COLORS[st.tier], color: DIFFICULTY_COLORS[st.tier] }}>
+                      {i + 1}
+                    </span>
+                    {i < tree.steps.length - 1 && <span className="w-px flex-1" style={{ backgroundColor: p3 }} />}
+                  </div>
+                  <button type="button"
+                    onClick={() => onPick({
+                      slug: st.slug ?? `skill:${tree.key}:${st.key}`,
+                      name: st.name,
+                      synthesized: !st.slug,
+                      baseSlug: st.slug,
+                    })}
+                    className="flex-1 rounded-xl border px-3 py-2.5 text-left"
+                    style={{ borderColor: p3, backgroundColor: p2 }}>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium" style={{ color: ink }}>{st.name}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-semibold" style={{ color: acc }}>{target}{coeffNote}</span>
+                        <span className="rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase"
+                          style={{ color: DIFFICULTY_COLORS[st.tier], border: `1px solid ${DIFFICULTY_COLORS[st.tier]}` }}>
+                          {st.tier}
+                        </span>
+                        <Plus className="h-3.5 w-3.5" style={{ color: mut }} />
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-[10px]" style={{ color: mut }}>{st.cue}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
+
     </div>
   );
 }

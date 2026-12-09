@@ -633,6 +633,230 @@ export const ARCHETYPES: Archetype[] = [
         members: ["dragon-flag"] },
     ],
   },
+
+  // ═══ TRAPS ═══
+  {
+    key: "shrug", label: "Shrug", muscle: "mid_back", pattern: "scapular_elevation",
+    positions: [
+      { key: "front", label: "Bar in front", note: "classic — upper traps" },
+      { key: "behind", label: "Bar behind body", note: "scapular retraction added — mid traps join" },
+      { key: "incline", label: "Incline/overhead", note: "lower-trap line of pull" },
+    ],
+    implements: [
+      { key: "barbell", factor: 1.0 },
+      { key: "dumbbell", factor: 0.48, uni: true, note: "per-hand — neutral grip, no thigh collision" },
+      { key: "smith", factor: 1.05, note: "stable vertical path" },
+      { key: "machine", factor: 0.95, note: "calf-raise machine shrugs included" },
+      { key: "cable", factor: 0.85 },
+      { key: "kettlebell", factor: 0.45, uni: true, note: "per-hand" },
+    ],
+    variants: [
+      { key: "front", label: "Front shrug", position: "front",
+        emphasis: { upper: 3, mid: 1, lower: 0 },
+        members: ["barbell-shrug", "db-shrug", "shrug", "cable-shrug", "cable-shrugs", "leverage-shrug", "calf-machine-shoulder-shrug", "trap-bar-shrug"] },
+      { key: "behind-back", label: "Behind-the-back shrug", position: "behind",
+        emphasis: { upper: 2, mid: 2, lower: 0 },
+        members: ["barbell-shrug-behind-the-back", "behind-back-shrug", "smith-machine-behind-the-back-shrug"] },
+      { key: "incline", label: "Incline shrug", position: "incline",
+        emphasis: { upper: 1, mid: 2, lower: 2 },
+        note: "chest on incline bench — lower-trap line",
+        members: ["incline-db-shrug", "kelso-shrug", "middle-back-shrug", "overhead-shrug"] },
+    ],
+  },
+  {
+    key: "upright-row", label: "Upright row", muscle: "mid_back", pattern: "scapular_elevation",
+    positions: [],
+    implements: [
+      { key: "barbell", factor: 1.0 },
+      { key: "ez", factor: 0.97, note: "kinder wrists" },
+      { key: "dumbbell", factor: 0.45, uni: true, note: "per-hand — free path is shoulder-safer" },
+      { key: "cable", factor: 0.85, note: "constant tension" },
+      { key: "smith", factor: 0.95 },
+      { key: "kettlebell", factor: 0.42, uni: true, note: "per-hand" },
+      { key: "band", factor: 0.6, note: "est." },
+    ],
+    variants: [
+      { key: "standard", label: "Upright row",
+        emphasis: { upper: 2, mid: 1 },
+        note: "wide grip > narrow for shoulder comfort — stop at chest height",
+        members: ["standing-dumbbell-upright-row", "smith-machine-upright-row", "smith-machine-one-arm-upright-row", "dumbbell-one-arm-upright-row", "upright-row-with-bands", "low-pulley-row-to-neck"] },
+    ],
+  },
+
+  // ═══ FOREARMS ═══
+  {
+    key: "wrist-curl", label: "Wrist curl", muscle: "forearms", pattern: "wrist_flexion",
+    positions: [
+      { key: "palms_up", label: "Palms up", note: "flexors — the mass builders" },
+      { key: "palms_down", label: "Palms down", note: "extensors — half the weight, never skip" },
+    ],
+    implements: [
+      { key: "barbell", factor: 1.0 },
+      { key: "dumbbell", factor: 0.48, uni: true, note: "per-hand — full supination range" },
+      { key: "cable", factor: 0.9, note: "constant tension" },
+    ],
+    variants: [
+      { key: "flexion", label: "Wrist curl (palms up)", position: "palms_up",
+        emphasis: { flexors: 3, extensors: 0 },
+        note: "let the bar roll to the fingertips at the bottom for full ROM",
+        members: ["wrist-curl", "palms-up-barbell-wrist-curl-over-a-bench", "palms-up-dumbbell-wrist-curl-over-a-bench", "seated-palm-up-barbell-wrist-curl", "seated-dumbbell-palms-up-wrist-curl", "seated-one-arm-dumbbell-palms-up-wrist-curl", "cable-wrist-curl", "db-wrist-curl", "seated-two-arm-palms-up-low-pulley-wrist-curl", "standing-palms-up-barbell-behind-the-back-wrist-curl", "behind-back-wrist-curl"] },
+      { key: "extension", label: "Reverse wrist curl (palms down)", position: "palms_down",
+        emphasis: { flexors: 0, extensors: 3 },
+        note: "~half the flexor weight — the side that prevents elbow issues",
+        members: ["reverse-wrist-curl", "palms-down-wrist-curl-over-a-bench", "palms-down-dumbbell-wrist-curl-over-a-bench", "seated-dumbbell-palms-down-wrist-curl", "seated-palms-down-barbell-wrist-curl", "seated-one-arm-dumbbell-palms-down-wrist-curl"] },
+      { key: "roller", label: "Wrist roller",
+        emphasis: { flexors: 2, extensors: 2 },
+        note: "both directions — brutal pump",
+        members: ["wrist-roller", "wrist-roller-830"] },
+    ],
+  },
+  {
+    key: "grip-hold", label: "Grip hold / carry", muscle: "grip", pattern: "isometric_grip",
+    positions: [
+      { key: "support", label: "Support grip", note: "hanging — dead hangs, carries" },
+      { key: "crush", label: "Crushing grip", note: "grippers" },
+      { key: "pinch", label: "Pinch grip", note: "thumb + fingers — plates, blocks" },
+    ],
+    implements: [
+      { key: "bodyweight", factor: 0, note: "hangs — load is BW share" },
+      { key: "plate", factor: 1.0 },
+      { key: "barbell", factor: 1.0, note: "holds and carries" },
+      { key: "other", factor: 0.8, note: "grippers, hangboard edges" },
+    ],
+    variants: [
+      { key: "dead-hang", label: "Dead hang", position: "support",
+        emphasis: { grip: 2, fingers: 1 },
+        members: ["dead-hang", "active-hang", "hang", "one-arm-dead-hang", "one-handed-hang"] },
+      { key: "carry", label: "Farmer's carry", position: "support",
+        emphasis: { grip: 3 },
+        note: "heaviest support-grip load available",
+        members: ["farmer-s-walk", "farmers-carry"] },
+      { key: "crush", label: "Gripper crush", position: "crush",
+        emphasis: { grip: 2, fingers: 2 },
+        members: ["gripper-crush"] },
+      { key: "pinch", label: "Pinch hold", position: "pinch",
+        emphasis: { fingers: 3, grip: 1 },
+        note: "the grip type dead hangs don't cover",
+        members: ["plate-pinch", "plate-pinch-518", "pinch-block-hang"] },
+      { key: "hangboard", label: "Hangboard", position: "support",
+        emphasis: { fingers: 3 },
+        note: "climbing-specific finger loading — edge depth progression",
+        members: ["hangboard-half-crimp", "hangboard-max-hang", "hangboard-one-arm", "hangboard-repeaters"] },
+    ],
+  },
+
+  // ═══ NECK ═══
+  {
+    key: "neck-curl", label: "Neck curl / extension", muscle: "neck", pattern: "neck_flexion",
+    positions: [
+      { key: "front", label: "Front (flexion)", note: "SCM + deep flexors" },
+      { key: "back", label: "Back (extension)", note: "upper-trap neck fibers, suboccipitals" },
+      { key: "side", label: "Sides (lateral)", note: "scalenes" },
+    ],
+    implements: [
+      { key: "plate", factor: 1.0, note: "towel + plate on forehead — the classic" },
+      { key: "bodyweight", factor: 0, note: "iso holds — hand resistance" },
+      { key: "band", factor: 0.6, note: "est." },
+      { key: "machine", factor: 0.95, note: "4-way neck machine, harness" },
+    ],
+    variants: [
+      { key: "flexion", label: "Neck flexion", position: "front",
+        emphasis: { front: 3 },
+        members: ["neck-flexion", "harness-neck-flexion", "partner-neck-curl", "lying-face-up-plate-neck-resistance"] },
+      { key: "extension", label: "Neck extension", position: "back",
+        emphasis: { back: 3 },
+        note: "start light — the most neglected muscle in the book",
+        members: ["neck-extension", "harness-neck-extension", "banded-neck-extension", "seated-head-harness-neck-resistance", "lying-face-down-plate-neck-resistance", "prone-neck-y-lift"] },
+      { key: "lateral", label: "Lateral neck", position: "side",
+        emphasis: { side: 3 },
+        members: ["neck-lateral", "isometric-neck-exercise-sides"] },
+      { key: "isometric", label: "Isometric / 4-way",
+        emphasis: { front: 1, back: 1, side: 1 },
+        members: ["iso-neck-4way", "isometric-neck-exercise-front-and-back", "neck-4way-machine", "neck-press", "chin-tuck"] },
+    ],
+  },
+
+  // ═══ GLUTE MED ═══
+  {
+    key: "hip-abduction", label: "Hip abduction", muscle: "glute_med", pattern: "hip_abduction",
+    positions: [
+      { key: "seated", label: "Seated machine", note: "lean forward isolates med/min" },
+      { key: "standing", label: "Standing / cable", note: "free path, stability cost" },
+      { key: "lying", label: "Lying raise", note: "bodyweight — side-lying" },
+    ],
+    implements: [
+      { key: "machine", factor: 1.0 },
+      { key: "cable", factor: 0.5, uni: true, note: "per-leg, ankle cuff" },
+      { key: "band", factor: 0.5, note: "est." },
+      { key: "bodyweight", factor: 0 },
+    ],
+    variants: [
+      { key: "machine", label: "Abduction machine", position: "seated",
+        emphasis: { glute_med: 3 },
+        note: "lean forward for med/min, back lets glute max take over",
+        members: ["hip-abduction-machine", "abduction", "abduction-lean-back", "abduction-upright"] },
+      { key: "cable", label: "Cable abduction", position: "standing",
+        emphasis: { glute_med: 2 },
+        members: ["cable-hip-abduction"] },
+      { key: "lying", label: "Side-lying raise", position: "lying",
+        emphasis: { glute_med: 2 },
+        members: ["side-leg-raises", "rear-leg-raises", "band-hip-adductions"] },
+    ],
+  },
+
+  // ═══ ADDUCTORS ═══
+  {
+    key: "hip-adduction", label: "Hip adduction", muscle: "adductors", pattern: "hip_adduction",
+    positions: [
+      { key: "seated", label: "Seated machine", note: "loadable, progressive" },
+      { key: "plank", label: "Copenhagen plank", note: "bodyweight lever — adductor hypertrophy king" },
+    ],
+    implements: [
+      { key: "machine", factor: 1.0 },
+      { key: "cable", factor: 0.5, uni: true, note: "per-leg" },
+      { key: "band", factor: 0.5, note: "est." },
+      { key: "bodyweight", factor: 0, note: "copenhagen — BW lever" },
+    ],
+    variants: [
+      { key: "machine", label: "Adduction machine", position: "seated",
+        members: ["adduction"] },
+      { key: "copenhagen", label: "Copenhagen plank", position: "plank",
+        note: "short lever first, long lever when strong — the injury-prevention standard",
+        members: ["copenhagen-long", "copenhagen-short", "slider-adduction"] },
+    ],
+  },
+
+  // ═══ HIP FLEXORS ═══
+  {
+    key: "hip-flexion", label: "Hip flexor raise", muscle: "hip_flexors", pattern: "hip_flexion",
+    positions: [],
+    implements: [
+      { key: "bodyweight", factor: 0 },
+      { key: "band", factor: 0.5, note: "est." },
+      { key: "cable", factor: 0.5, uni: true, note: "per-leg, ankle cuff" },
+    ],
+    variants: [
+      { key: "lying-raise", label: "Lying/hanging leg raise (hip flexor bias)",
+        note: "no posterior tilt = pure hip flexor; tilt the pelvis and abs take over",
+        members: ["lying-straight-leg-raise", "flat-bench-lying-leg-raise", "front-leg-raises", "standing-hip-flexors", "hanging-knee-raise"] },
+    ],
+  },
+
+  // ═══ TIBIALIS ═══
+  {
+    key: "tibialis-raise", label: "Tibialis raise", muscle: "tibialis", pattern: "dorsiflexion",
+    positions: [],
+    implements: [
+      { key: "bodyweight", factor: 0, note: "wall lean version" },
+      { key: "machine", factor: 1.0, note: "tib bar / dorsiflexion machine" },
+      { key: "band", factor: 0.5, note: "est." },
+    ],
+    variants: [
+      { key: "raise", label: "Tibialis raise",
+        note: "shin splints' opposite — the only front-shin builder",
+        members: ["tibialis-raise", "tibialis"] },
+    ],
+  },
 ];
 
 // ── Auto-filing — every slug lands somewhere ───────────────────────────────

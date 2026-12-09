@@ -12,6 +12,7 @@ import { estimateE1, EQUIP_NOTES, VARIATIONS, HANDED } from "@/lib/workout/ratio
 import { getOfflineDB, type LocalWorkoutSession, type LocalWorkoutSet } from "@/lib/offline/db";
 import { syncPendingWorkouts } from "@/lib/workout/sync";
 import { tierColor } from "@/lib/workout/tiers";
+import { bwCoeffAnywhere } from "@/lib/workout/calisthenics";
 
 interface DayExercise { slug: string; name: string; sets: number; reps: string; supersetGroup?: number | null; }
 interface SetRow { weight: string; reps: number | null; rir?: number | null; setType?: "warmup" | "working" | "failure"; variation?: string | null; side?: "left" | "right" | "both" | null; loggedAt?: string; done: boolean; }
@@ -518,15 +519,18 @@ function ActiveInner() {
   };
 
   const [units, setUnits] = useState<Unit>("kg");
+  const [bwKg, setBwKg] = useState<number | null>(null);
   useEffect(() => { unitsRef.current = units; }, [units]);
   useEffect(() => {
     // Default to the unit chosen on /workout/profile; the header toggle still
-    // overrides per-session.
+    // overrides per-session. Bodyweight feeds the calisthenics load conversion
+    // (push-up/pull-up coefficients) so BW work counts as real load.
     void fetch("/api/settings/prefs").then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (d?.prefs?.unitWeight === "lb" || d?.prefs?.unitWeight === "kg") {
         setUnits(d.prefs.unitWeight);
         try { localStorage.setItem("waqt:unit-weight", d.prefs.unitWeight); } catch { /* noop */ }
       }
+      if (typeof d?.prefs?.bodyWeightKg === "number" && d.prefs.bodyWeightKg > 0) setBwKg(d.prefs.bodyWeightKg);
     }).catch(() => {});
   }, []);
   const [view, setView] = useState<Exercise | null>(null);
@@ -1148,12 +1152,33 @@ function ActiveInner() {
               <div className="mt-3 space-y-1.5">
                 <div className="flex items-center gap-2 px-1 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>
                   <span className="w-6 text-center">#</span>
-                  <span className="w-16 text-center">{units}{isDumbbell(x.slug) ? " / hand" : ""}</span>
+                  <span className="w-16 text-center" title={bwCoeffAnywhere(baseSlug(x.slug)) ? "Bodyweight exercise — log ADDED weight only (belt/plate). Plain sets count your bodyweight automatically." : undefined}>
+                    {bwCoeffAnywhere(baseSlug(x.slug)) ? `+${units}` : units}{isDumbbell(x.slug) ? " / hand" : ""}
+                  </span>
                   <span className="w-16 text-center">reps</span>
                   <span className="w-8 text-center" title="N normal working set · W warmup · F taken to failure">type</span>
                   <span className="w-12 text-center" title="Reps in reserve — how many more you could have done">RIR</span>
                   <span className="flex-1" />
                 </div>
+                {(() => {
+                  // Calisthenics honesty line: bodyweight counts as real load
+                  // through the force-plate coefficients — the user only logs
+                  // ADDED weight (belt/plate). Missing bodyweight gets a prompt,
+                  // not a fabricated number.
+                  const bwc = bwCoeffAnywhere(baseSlug(x.slug));
+                  if (!bwc) return null;
+                  if (bwKg == null) return (
+                    <p className="px-1 pb-1 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>
+                      bodyweight exercise — set your weight in profile so these sets count as load
+                    </p>
+                  );
+                  const baseKg = bwc.coeff * bwKg;
+                  return (
+                    <p className="px-1 pb-1 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>
+                      bodyweight counts ≈{dispW(baseKg)}{units} ({Math.round(bwc.coeff * 100)}% BW{bwc.src === "est" ? ", est." : ", force-plate"}) — enter only added weight
+                    </p>
+                  );
+                })()}
                 {Array.from({ length: (setCounts[x.slug] ?? 1) * ((handedCapable(x.slug) && handModeOf(x.slug) === "one") ? 2 : 1) }, (_, slot) => {
                   const oneHand = handedCapable(x.slug) && handModeOf(x.slug) === "one";
                   const logicalIndex = oneHand ? Math.floor(slot / 2) : slot;
