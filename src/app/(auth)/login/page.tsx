@@ -55,6 +55,15 @@ export default function LoginForm() {
   const renderedAtRef = useRef<number>(-1);
   useEffect(() => { renderedAtRef.current = Date.now(); }, []);
 
+  // Prefill email from ?email= (signup done-screen links here) — inputs are
+  // uncontrolled, so write the value directly once on mount.
+  useEffect(() => {
+    try {
+      const e = new URLSearchParams(window.location.search).get("email");
+      if (e && emailRef.current) emailRef.current.value = e;
+    } catch { /* ignore */ }
+  }, []);
+
   // ── Generate fingerprint on mount (non-blocking) ──
   useEffect(() => {
     getHashedFingerprint()

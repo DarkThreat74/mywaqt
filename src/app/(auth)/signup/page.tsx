@@ -215,8 +215,12 @@ export default function SignupForm() {
           <p className="max-w-xs text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
             {doneMessage || <>We sent a confirmation link to <strong style={{ color: "var(--color-ink)" }}>{email}</strong>. Click it to finish creating your account — it expires in 24 hours.</>}
           </p>
-          <Link href="/login" className="mt-2 text-sm font-medium" style={{ color: "var(--color-accent)" }}>
-            Back to sign in
+          <Link
+            href={`/login?email=${encodeURIComponent(email)}`}
+            className="mt-2 rounded-lg px-6 py-2.5 text-sm font-medium"
+            style={{ backgroundColor: "var(--color-accent)", color: "var(--color-paper)" }}
+          >
+            Continue to sign in
           </Link>
         </div>
       )}
