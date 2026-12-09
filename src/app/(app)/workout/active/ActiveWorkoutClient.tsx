@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Plus, Search, X } from "lucide-react";
 import type { Exercise } from "@/lib/workout/exercises-meta";
 import { ExerciseMedia } from "@/lib/workout/diagrams";
+import { ArchetypePicker } from "@/components/workout/ArchetypePicker";
 import { SCIENCE } from "@/lib/workout/science";
 import { estimateE1, EQUIP_NOTES, VARIATIONS, HANDED } from "@/lib/workout/ratios";
 import { getOfflineDB, type LocalWorkoutSession, type LocalWorkoutSet } from "@/lib/offline/db";
@@ -1349,6 +1350,15 @@ function ActiveInner() {
             </div>
             <div className="max-h-[52vh] overflow-y-auto p-3">
               {(() => {
+                // Drill-down configurator replaces the flat library list until
+                // the user types a search — group → head → archetype → variant
+                // → implement → assembled exercise.
+                if (pickerMode === "library" && catalog && !exerciseQuery.trim()) {
+                  return (
+                    <ArchetypePicker catalog={catalog}
+                      onPick={(p) => pickExercise({ slug: p.slug, name: p.name, sets: 1, reps: "8-12", supersetGroup: null })} />
+                  );
+                }
                 const items = (pickerMode === "routine"
                   ? availableExercises.map((exercise) => ({ slug: exercise.slug, name: exercise.name, muscle: "", equip: "", sets: exercise.sets, reps: exercise.reps }))
                   : (catalog ?? []).map((exercise) => ({ slug: exercise.slug, name: exercise.name, muscle: exercise.muscle, equip: exercise.equip, sets: 1, reps: "8-12" })))

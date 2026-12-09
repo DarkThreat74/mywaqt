@@ -1,0 +1,451 @@
+"use client";
+
+/**
+ * ArchetypePicker — the drill-down exercise configurator.
+ *
+ *   GROUP → MUSCLE/HEAD → ARCHETYPE → VARIANT CARD → IMPLEMENT → add
+ *
+ * Implements the hybrid collapse the user specced: position variants keep
+ * their own cards; implements are options on the card. Exact bank matches
+ * resolve to real slugs; unmatched combos synthesize a `synth:` slug that
+ * inherits the variant's canonical card (media/cues) with the implement
+ * factor attached.
+ */
+
+import { useMemo, useState } from "react";
+import { ChevronRight, ChevronLeft, Plus, Search } from "lucide-react";
+import type { Exercise } from "@/lib/workout/exercises-meta";
+import { GROUPS } from "@/lib/workout/exercises";
+import { MUSCLE_GROUP } from "@/lib/workout/exercises-meta";
+
+// group key → muscle keys that belong to it (reverse of MUSCLE_GROUP)
+const MUSCLE_GROUP_KEYS: Record<string, string[]> = Object.entries(MUSCLE_GROUP).reduce(
+  (acc, [muscle, group]) => {
+    (acc[group] = acc[group] ?? []).push(muscle);
+    return acc;
+  }, {} as Record<string, string[]>);
+import {
+  fileSlug, resolveCombo, archetypesForMuscle,
+  IMPLEMENT_LABEL, IMPLEMENT_ORDER,
+  type Archetype, type ArchetypeVariant, type ImplementKey,
+} from "@/lib/workout/archetypes";
+import { ExerciseMedia } from "@/lib/workout/diagrams";
+
+export interface PickedExercise {
+  slug: string;            // real slug or synth:a:v:i
+  name: string;
+  synthesized: boolean;
+  implementFactor?: number;
+  baseSlug?: string;       // media/cue donor for synths
+}
+
+type Step =
+  | { level: "groups" }
+  | { level: "heads"; group: string }
+  | { level: "archetypes"; group: string; muscles: string[]; head?: string }
+  | { level: "variants"; group: string; muscles: string[]; archetype: Archetype; head?: string }
+  | { level: "implements"; group: string; muscles: string[]; archetype: Archetype; variant: ArchetypeVariant; head?: string };
+
+const ink = "var(--color-ink)";
+const mut = "var(--color-ink-muted)";
+const acc = "var(--color-accent)";
+const p2 = "var(--color-paper-2)";
+const p3 = "var(--color-paper-3)";
+
+function Crumb({ items, onJump }: { items: string[]; onJump: (depth: number) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1 text-[11px]" style={{ color: mut }}>
+      {items.map((it, i) => (
+        <span key={i} className="flex items-center gap-1">
+          {i > 0 && <ChevronRight className="h-3 w-3 opacity-50" />}
+          <button type="button" onClick={() => onJump(i)}
+            className={i === items.length - 1 ? "font-semibold" : "underline decoration-dotted underline-offset-2"}
+            style={{ color: i === items.length - 1 ? ink : mut }}>
+            {it}
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 0–3 emphasis rendered as filled/empty dots. */
+function EmphasisDots({ n }: { n: number }) {
+  return (
+    <span className="inline-flex gap-0.5 align-middle">
+      {[1, 2, 3].map((i) => (
+        <span key={i} className="inline-block h-1.5 w-1.5 rounded-full"
+          style={{ backgroundColor: i <= n ? acc : p3 }} />
+      ))}
+    </span>
+  );
+}
+
+export function ArchetypePicker({
+  catalog,
+  onPick,
+  onSearchMode,
+}: {
+  catalog: Exercise[];
+  onPick: (p: PickedExercise) => void;
+  onSearchMode?: () => void;
+}) {
+  const [step, setStep] = useState<Step>({ level: "groups" });
+  const [positionFilter, setPositionFilter] = useState<string | null>(null);
+
+  const catalogMap = useMemo(() => new Map(catalog.map((e) => [e.slug, e])), [catalog]);
+
+  // File the whole catalog once per catalog load
+  const filings = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof fileSlug>>();
+    for (const ex of catalog) map.set(ex.slug, fileSlug(ex.slug, ex));
+    return map;
+  }, [catalog]);
+
+  // Per-muscle counts (for group/head rows)
+  const muscleCounts = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const ex of catalog) c.set(ex.muscle, (c.get(ex.muscle) ?? 0) + 1);
+    return c;
+  }, [catalog]);
+
+  const reset = () => { setStep({ level: "groups" }); setPositionFilter(null); };
+
+  const crumbs: string[] = [];
+  if (step.level !== "groups") crumbs.push(groupLabel((step as { group: string }).group));
+  if ("muscles" in step) crumbs.push(muscleLabel(step.muscles[0]));
+  if (step.level === "variants" || step.level === "implements") crumbs.push(step.archetype.label);
+  if (step.level === "implements") crumbs.push(step.variant.label);
+
+  function groupLabel(g: string) {
+    return GROUPS.find((x) => x.key === g)?.label ?? g.replace(/_/g, " ");
+  }
+  function muscleLabel(m: string) {
+    return m.replace(/_/g, " ");
+  }
+
+  function jump(depth: number) {
+    if (depth === 0 && step.level !== "groups") {
+      const g = (step as { group: string }).group;
+      setStep({ level: "heads", group: g });
+    } else if (depth === 1 && "muscles" in step) {
+      setStep({ level: "archetypes", group: step.group, muscles: step.muscles, head: step.head });
+    } else if (depth === 2 && (step.level === "implements")) {
+      setStep({ level: "variants", group: step.group, muscles: step.muscles, archetype: step.archetype, head: step.head });
+    }
+    setPositionFilter(null);
+  }
+
+  const pickCombo = (archetype: Archetype, variant: ArchetypeVariant, implement: ImplementKey) => {
+    const combo = resolveCombo(archetype, variant, implement, catalogMap);
+    const synthSlug = combo.slug ?? `synth:${archetype.key}:${variant.key}:${implement}`;
+    onPick({
+      slug: synthSlug,
+      name: combo.name,
+      synthesized: combo.synthesized,
+      implementFactor: combo.implementFactor,
+      baseSlug: variant.members[0],
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* breadcrumb + search shortcut */}
+      <div className="flex items-center justify-between gap-2">
+        {step.level === "groups" ? (
+          <p className="text-[11px]" style={{ color: mut }}>Pick a muscle group — or search the whole library</p>
+        ) : (
+          <Crumb items={crumbs} onJump={jump} />
+        )}
+        {onSearchMode && (
+          <button type="button" onClick={onSearchMode} aria-label="Search all exercises"
+            className="shrink-0 rounded-full border p-1.5" style={{ borderColor: p3, color: mut }}>
+            <Search className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* ── LEVEL: groups ── */}
+      {step.level === "groups" && (
+        <div className="grid grid-cols-2 gap-2">
+          {GROUPS.map((g) => {
+            const count = g.heads.reduce((s, h) => {
+              // count exercises whose muscle maps to this group
+              return s + (muscleCounts.get(h.key) ?? 0);
+            }, 0) + (muscleCounts.get(g.key) ?? 0);
+            return (
+              <button key={g.key} type="button"
+                onClick={() => setStep({ level: "heads", group: g.key })}
+                className="flex items-center justify-between rounded-xl border px-3 py-3 text-left"
+                style={{ borderColor: p3, backgroundColor: p2 }}>
+                <span>
+                  <span className="block text-sm font-semibold" style={{ color: ink }}>{g.label}</span>
+                  <span className="block text-[10px]" style={{ color: mut }}>{count.toLocaleString()} exercises · {g.heads.length} target{g.heads.length === 1 ? "" : "s"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4" style={{ color: mut }} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── LEVEL: heads/muscles within a group ── */}
+      {step.level === "heads" && (() => {
+        const g = GROUPS.find((x) => x.key === step.group)!;
+        // muscles represented in this group: heads whose key is a muscle, plus group's own muscle key
+        // Head rows resolve to muscle keys: when the head is itself a muscle
+        // (quads, lats…) it opens that muscle alone; when it's a sub-region
+        // (upper chest, long head…) it opens the whole group with the head as
+        // the emphasis filter — incline work would be invisible otherwise.
+        const groupMuscles = MUSCLE_GROUP_KEYS[step.group] ?? [step.group];
+        const rows = g.heads.map((h) => {
+          const muscles = muscleCounts.has(h.key) ? [h.key] : groupMuscles;
+          const count = muscles.reduce((sum, m) => sum + (muscleCounts.get(m) ?? 0), 0);
+          return { ...h, muscles, count };
+        }).filter((r) => r.count > 0);
+        const unique = rows.filter((r, i) => rows.findIndex((x) => x.key === r.key) === i);
+        return (
+          <div className="flex flex-col gap-1.5">
+            <button type="button" onClick={reset} className="flex items-center gap-1 text-[11px]" style={{ color: mut }}>
+              <ChevronLeft className="h-3 w-3" /> All groups
+            </button>
+            {unique.map((r) => (
+              <button key={r.key} type="button"
+                onClick={() => setStep({ level: "archetypes", group: step.group, muscles: r.muscles, head: r.key })}
+                className="flex items-center justify-between rounded-xl border px-3 py-2.5 text-left"
+                style={{ borderColor: p3 }}>
+                <span>
+                  <span className="block text-sm font-medium" style={{ color: ink }}>{r.label}</span>
+                  <span className="block text-[10px]" style={{ color: mut }}>{r.count} exercises</span>
+                </span>
+                <ChevronRight className="h-4 w-4" style={{ color: mut }} />
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
+      {/* ── LEVEL: archetypes for the muscle, ranked by emphasis on the chosen head ── */}
+      {step.level === "archetypes" && (() => {
+        const merged = step.muscles.map((m) => archetypesForMuscle(m, catalog));
+        const hand = merged.flatMap((r) => r.hand);
+        const autoClusters = merged.flatMap((r) => r.autoClusters);
+        const head = step.head;
+        const ranked = [...hand].sort((a, b) => {
+          if (!head) return 0;
+          const score = (x: Archetype) => Math.max(0, ...x.variants.map((v) => v.emphasis?.[head] ?? 0));
+          return score(b) - score(a);
+        });
+        return (
+          <div className="flex flex-col gap-1.5">
+            {ranked.map((a) => {
+              const best = head ? Math.max(...a.variants.map((v) => v.emphasis?.[head] ?? 0)) : 0;
+              return (
+                <button key={a.key} type="button"
+                  onClick={() => setStep({ level: "variants", group: step.group, muscles: step.muscles, archetype: a, head })}
+                  className="flex items-center justify-between rounded-xl border px-3 py-2.5 text-left"
+                  style={{ borderColor: p3 }}>
+                  <span>
+                    <span className="flex items-center gap-2 text-sm font-medium" style={{ color: ink }}>
+                      {a.label}
+                      {head != null && best > 0 && <EmphasisDots n={best} />}
+                    </span>
+                    <span className="block text-[10px]" style={{ color: mut }}>
+                      {a.variants.length} variant{a.variants.length === 1 ? "" : "s"}
+                      {head != null && best > 0 ? ` · targets ${muscleLabel(head)}` : ""}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4" style={{ color: mut }} />
+                </button>
+              );
+            })}
+            {autoClusters.map((c) => (
+              <AutoClusterRow key={c.key} clusterKey={c.key} count={c.count} catalog={catalog} filings={filings}
+                onPick={onPick} />
+            ))}
+          </div>
+        );
+      })()}
+
+      {/* ── LEVEL: variant cards with position filters ── */}
+      {step.level === "variants" && (() => {
+        const a = step.archetype;
+        const positions = a.positions ?? [];
+        const variants = a.variants.filter((v) => !positionFilter || v.position === positionFilter);
+        // loose members — filed into this archetype but no confident variant
+        const loose = catalog.filter((ex) => {
+          const f = filings.get(ex.slug);
+          return f?.archetypeKey === a.key && f.variantKey === null;
+        });
+        return (
+          <div className="flex flex-col gap-2">
+            {positions.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                <FilterChip active={positionFilter === null} label="All" onClick={() => setPositionFilter(null)} />
+                {positions.map((p) => (
+                  <FilterChip key={p.key} active={positionFilter === p.key} label={p.label} title={p.note}
+                    onClick={() => setPositionFilter(positionFilter === p.key ? null : p.key)} />
+                ))}
+              </div>
+            )}
+            {variants.map((v) => (
+              <VariantCard key={v.key} archetype={a} variant={v} catalogMap={catalogMap} head={step.head}
+                onOpen={() => setStep({ level: "implements", group: step.group, muscles: step.muscles, archetype: a, variant: v, head: step.head })} />
+            ))}
+            {loose.length > 0 && (
+              <details className="rounded-xl border px-3 py-2" style={{ borderColor: p3 }}>
+                <summary className="cursor-pointer text-xs font-medium" style={{ color: mut }}>
+                  More {a.label.toLowerCase()} movements ({loose.length})
+                </summary>
+                <div className="mt-2 flex flex-col gap-1">
+                  {loose.slice(0, 60).map((ex) => (
+                    <LooseRow key={ex.slug} ex={ex} onPick={onPick} />
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* ── LEVEL: implement choice → assembled card ── */}
+      {step.level === "implements" && (() => {
+        const { archetype: a, variant: v } = step;
+        const impls = (v.implements ?? a.implements)
+          .filter((i) => i.key !== "bodyweight" || v.members.some((m) => /pushup|pull-up|chin-up|dip|nordic|pistol|dragon|hang/.test(m)))
+          .sort((x, y) => IMPLEMENT_ORDER.indexOf(x.key) - IMPLEMENT_ORDER.indexOf(y.key));
+        return (
+          <div className="flex flex-col gap-2">
+            <p className="text-[11px]" style={{ color: mut }}>
+              Choose the implement — the exercise assembles with its real load ratio.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {impls.map((impl) => {
+                const combo = resolveCombo(a, v, impl.key, catalogMap);
+                const exact = !combo.synthesized;
+                return (
+                  <button key={impl.key} type="button" onClick={() => pickCombo(a, v, impl.key)}
+                    className="flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left"
+                    style={{ borderColor: exact ? acc : p3, backgroundColor: exact ? "var(--color-accent-faint)" : "transparent" }}>
+                    <span className="flex w-full items-center justify-between text-sm font-medium" style={{ color: ink }}>
+                      {IMPLEMENT_LABEL[impl.key]}
+                      <Plus className="h-3.5 w-3.5" style={{ color: acc }} />
+                    </span>
+                    <span className="block text-[10px] leading-snug" style={{ color: mut }}>
+                      {impl.factor > 0 ? `×${impl.factor} load` : "bodyweight load"}
+                      {impl.uni ? " · per hand" : ""}
+                      {combo.synthesized ? " · est." : ""}
+                      {impl.note ? ` — ${impl.note}` : ""}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {/* preview of the canonical card */}
+            <VariantCard archetype={a} variant={v} catalogMap={catalogMap} head={step.head} preview />
+          </div>
+        );
+      })()}
+    </div>
+  );
+}
+
+function FilterChip({ active, label, title, onClick }: { active: boolean; label: string; title?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={title}
+      className="rounded-full border px-2.5 py-1 text-[11px] font-medium"
+      style={{
+        borderColor: active ? acc : p3,
+        color: active ? acc : mut,
+        backgroundColor: active ? "var(--color-accent-faint)" : "transparent",
+      }}>
+      {label}
+    </button>
+  );
+}
+
+function VariantCard({
+  archetype, variant, catalogMap, head, onOpen, preview,
+}: {
+  archetype: Archetype; variant: ArchetypeVariant;
+  catalogMap: Map<string, Exercise>; head?: string;
+  onOpen?: () => void; preview?: boolean;
+}) {
+  const baseEx = variant.members[0] ? catalogMap.get(variant.members[0]) : undefined;
+  const emphasis = head ? variant.emphasis?.[head] : undefined;
+  const impls = variant.implements ?? archetype.implements;
+  return (
+    <button type="button" onClick={onOpen} disabled={!onOpen}
+      className="flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left disabled:cursor-default"
+      style={{ borderColor: preview ? p3 : p3, backgroundColor: preview ? p2 : "transparent" }}>
+      {baseEx && (
+        <ExerciseMedia slug={baseEx.slug} pattern={baseEx.pattern} showToggle={false}
+          className="h-12 w-12 shrink-0 items-center justify-center rounded-lg"
+          style={{ backgroundColor: p2 }} />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-sm font-medium" style={{ color: ink }}>
+          {variant.label}
+          {emphasis != null && emphasis > 0 && <EmphasisDots n={emphasis} />}
+        </span>
+        <span className="block truncate text-[10px]" style={{ color: mut }}>
+          {variant.note ?? baseEx?.cue ?? ""}
+        </span>
+        <span className="block text-[9px]" style={{ color: mut }}>
+          {impls.map((i) => IMPLEMENT_LABEL[i.key]).slice(0, 5).join(" · ")}
+          {impls.length > 5 ? ` +${impls.length - 5}` : ""}
+        </span>
+      </span>
+      {onOpen && <ChevronRight className="h-4 w-4 shrink-0" style={{ color: mut }} />}
+    </button>
+  );
+}
+
+/** Auto-cluster fallback — muscle/pattern groups without a hand-written archetype. */
+function AutoClusterRow({
+  clusterKey, count, catalog, filings, onPick,
+}: {
+  clusterKey: string; count: number; catalog: Exercise[];
+  filings: Map<string, ReturnType<typeof fileSlug>>;
+  onPick: (p: PickedExercise) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const label = clusterKey.split(":")[2].replace(/_/g, " ");
+  const members = useMemo(() => open
+    ? catalog.filter((ex) => filings.get(ex.slug)?.archetypeKey === clusterKey).slice(0, 60)
+    : [], [open, catalog, filings, clusterKey]);
+  return (
+    <div className="rounded-xl border" style={{ borderColor: p3 }}>
+      <button type="button" onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between px-3 py-2.5 text-left">
+        <span>
+          <span className="block text-sm font-medium capitalize" style={{ color: ink }}>{label}</span>
+          <span className="block text-[10px]" style={{ color: mut }}>{count} exercises · grouped</span>
+        </span>
+        <ChevronRight className="h-4 w-4 transition-transform" style={{ color: mut, transform: open ? "rotate(90deg)" : undefined }} />
+      </button>
+      {open && (
+        <div className="flex flex-col gap-1 border-t px-2 py-2" style={{ borderColor: p3 }}>
+          {members.map((ex) => <LooseRow key={ex.slug} ex={ex} onPick={onPick} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LooseRow({ ex, onPick }: { ex: Exercise; onPick: (p: PickedExercise) => void }) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+      <ExerciseMedia slug={ex.slug} pattern={ex.pattern} showToggle={false}
+        className="h-8 w-8 shrink-0 items-center justify-center rounded-md"
+        style={{ backgroundColor: p2 }} />
+      <span className="min-w-0 flex-1 truncate text-xs" style={{ color: ink }}>{ex.name}</span>
+      <button type="button" aria-label={`Add ${ex.name}`}
+        onClick={() => onPick({ slug: ex.slug, name: ex.name, synthesized: false })}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border"
+        style={{ borderColor: acc, color: acc }}>
+        <Plus className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
