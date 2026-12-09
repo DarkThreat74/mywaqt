@@ -986,20 +986,35 @@ export function implementSiblings(
   const ex = catalog.get(slug);
   if (!ex) return [];
   const filing = fileSlug(slug, ex);
-  if (!filing.variantKey) return [];
-  const arch = ARCHETYPES.find((a) => a.key === filing.archetypeKey);
-  const variant = arch?.variants.find((v) => v.key === filing.variantKey);
-  if (!arch || !variant) return [];
   const out: { implement: ImplementKey; slug: string; name: string }[] = [];
   const seenImpl = new Set<ImplementKey>([filing.implementKey]);
-  for (const memberSlug of variant.members) {
-    if (memberSlug === slug) continue;
-    const mex = catalog.get(memberSlug);
-    if (!mex) continue;
+  const push = (memberSlug: string, mex: Exercise) => {
     const impl = implementOf(mex);
-    if (seenImpl.has(impl)) continue;
+    if (seenImpl.has(impl) || out.length >= 4) return;
     seenImpl.add(impl);
     out.push({ implement: impl, slug: memberSlug, name: mex.name });
+  };
+
+  if (filing.variantKey) {
+    // Exact member — siblings are the variant's other-implement bank cards.
+    const arch = ARCHETYPES.find((a) => a.key === filing.archetypeKey);
+    const variant = arch?.variants.find((v) => v.key === filing.variantKey);
+    if (!arch || !variant) return [];
+    for (const memberSlug of variant.members) {
+      if (memberSlug === slug) continue;
+      const mex = catalog.get(memberSlug);
+      if (mex) push(memberSlug, mex);
+    }
+    return out;
+  }
+
+  // Loose filing (heuristic member or auto-cluster) — the honest fallback is
+  // the muscle+pattern peer group: same movement, different equipment.
+  // Position never mixes because position is encoded in the pattern itself.
+  for (const [memberSlug, mex] of catalog) {
+    if (memberSlug === slug) continue;
+    if (mex.muscle === ex.muscle && mex.pattern === ex.pattern) push(memberSlug, mex);
+    if (out.length >= 4) break;
   }
   return out;
 }

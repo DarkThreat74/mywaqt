@@ -833,6 +833,17 @@ function ActiveInner() {
     else addExercise(ex);
   };
 
+  // Implement-swap siblings per session exercise — computed once per catalog/
+  // order change, not per render (the loose-filing fallback scans the catalog).
+  const siblingsBySlug = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof implementSiblings>>();
+    if (!catalog) return m;
+    for (const e of exercises) {
+      const base = e.slug.split("~")[0];
+      m.set(e.slug, implementSiblings(base, exBySlug));
+    }
+    return m;
+  }, [catalog, exercises, exBySlug]);
   const muscleOptions = useMemo(() => [...new Set((catalog ?? []).map((e) => e.muscle).filter(Boolean))].sort(), [catalog]);
   const equipOptions = useMemo(() => [...new Set((catalog ?? []).map((e) => e.equip).filter(Boolean))].sort(), [catalog]);
   const openPicker = (mode: "routine" | "library") => {
@@ -1096,7 +1107,7 @@ function ActiveInner() {
                     // Implement switcher — cable↔dumbbell↔barbell mid-session.
                     // Only real bank cards are offered; the swap keeps the slot
                     // and carries draft rows over (logged sets stay history).
-                    const sibs = implementSiblings(baseSlug(x.slug), exBySlug);
+                    const sibs = siblingsBySlug.get(x.slug) ?? [];
                     if (!sibs.length) return null;
                     const cur = implementOf(ex);
                     return (

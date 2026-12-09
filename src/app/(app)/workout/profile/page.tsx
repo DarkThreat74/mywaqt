@@ -87,29 +87,17 @@ export default function WorkoutProfilePage() {
           ["squat", "squat"], ["deadlift", "deadlift"], ["bench", "press"],
           ["ohp", "ohp"], ["row", "row"],
         ];
-        // Raw logged e1RM per slug + last-trained dates feed the inverse
-        // estimate below (dumbbell/machine work → barbell equivalent).
-        const bestBySlug = new Map<string, number>();
-        const lastAt = new Map<string, number>();
-        for (const row of d.progress || []) {
-          const r = row as { slug: string; bestE1?: number; comparisonE1?: number; points?: { d: string; v: number }[] };
-          const e = r.bestE1 || 0;
-          if (e > 0) bestBySlug.set(r.slug, Math.max(bestBySlug.get(r.slug) || 0, e));
-          const t = r.points?.length ? new Date(r.points[r.points.length - 1].d).getTime() : 0;
-          if (t > (lastAt.get(r.slug) || 0)) lastAt.set(r.slug, t);
-        }
-        const { estimateStandardE1 } = await import("@/lib/workout/ratios");
+        // Shared resolution chain — the single home for real > ratio-estimated
+        // lives in liftSummary.ts (also used by peak projection + profile card).
+        const { resolveLift } = await import("@/lib/workout/liftSummary");
+        const progressRows = (d.progress ?? []) as import("@/lib/workout/liftSummary").ProgressRow[];
         const lifts = bwKg > 0 ? LIFT_ROWS_DEF.map(([key, name]) => {
+          const res = resolveLift(key, progressRows);
           const slugs = LIFT_SLUGS[key];
-          const best = Math.max(0, ...slugs.map((s) => {
-            const row = d.progress?.find((x: { slug: string; comparisonE1?: number }) => x.slug === s);
-            return row?.comparisonE1 ?? 0;
-          }));
-          const gain = Math.max(-99, ...slugs.map((s) => d.progress?.find((x: { slug: string; gainPct?: number | null }) => x.slug === s)?.gainPct ?? -99));
-          const est = best > 0 ? null : estimateStandardE1(slugs, bestBySlug, lastAt);
-          const e1 = best > 0 ? best : (est?.e1 || 0);
+          const gain = Math.max(-99, ...slugs.map((sl) => d.progress?.find((x: { slug: string; gainPct?: number | null }) => x.slug === sl)?.gainPct ?? -99));
+          const e1 = res?.e1 || 0;
           const lv = e1 > 0 ? levelFor(key as "bench" | "squat" | "deadlift" | "ohp" | "row", e1, bwKg, sexKey) : null;
-          return e1 > 0 ? { name, ratio: e1 / bwKg, level: lv!.level, nextLevel: lv!.next, nextKg: lv!.nextKg, pctToNext: lv!.pctToNext, e1, gainPct: gain > -99 ? gain : null, estimated: best === 0, estFrom: est?.from ? exerciseName(est.from) : undefined } : null;
+          return e1 > 0 ? { name, ratio: e1 / bwKg, level: lv!.level, nextLevel: lv!.next, nextKg: lv!.nextKg, pctToNext: lv!.pctToNext, e1, gainPct: gain > -99 ? gain : null, estimated: res!.kind === "est", estFrom: res!.from ? exerciseName(res!.from) : undefined } : null;
         }).filter((l): l is NonNullable<typeof l> => !!l) : [];
         // Missing lifts use the matched beginner baseline for this body
         // profile, never zero. This prevents an incomplete profile from being
