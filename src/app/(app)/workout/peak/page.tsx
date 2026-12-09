@@ -6,13 +6,21 @@ import {
   PHYSIQUE_GOALS, ARCHETYPE_TO_GOAL, mergeGoalEmphasis,
   projectPhysique, overallMonths, fractionOfAdvanced,
   remainingLeanGainKg, simulateMonths, targetFraction,
-  type MuscleProjection, type StandardLift,
+  EXPERIENCE_LEVELS, FOCUS_PARTS, FOCUS_EMPHASIS, VOLUME_LANDMARKS,
+  type MuscleProjection, type StandardLift, type ExperienceKey,
 } from "@/lib/workout/projection";
 import { MUSCLES } from "@/lib/workout/exercises-meta";
 import { SKILL_TREES } from "@/lib/workout/calisthenics";
 
-// goals in priority order (first = primary identity) + per-muscle user overrides
-type Target = { goals: string[]; emphasis: Record<string, number> };
+// goals in priority order (first = primary identity) + the inputs that actually
+// set rates: stated training experience, real weekly frequency, focus parts.
+type Target = {
+  goals: string[];
+  emphasis: Record<string, number>;
+  experience?: ExperienceKey;
+  sessionsPerWeek?: number;
+  focus?: string[];
+};
 
 const REGION_ORDER: [string, string[]][] = [
   ["Upper body", ["chest", "upper_chest", "lower_chest", "lats", "mid_back", "rear_delts", "front_delts", "side_delts", "upper_traps", "lower_traps", "erectors"]],
@@ -32,14 +40,25 @@ function fmtMonths(m: number | null): string {
   return `${Math.floor(m / 12)}y ${m % 12 ? `${m % 12}mo` : ""}`.trim();
 }
 
-/** Effective emphasis = merged goal blend, then user overrides win per muscle. */
+/** Effective emphasis = merged goal blend, then focus-part bumps, then the
+ *  user's manual slider overrides win per muscle. */
 function effectiveEmphasis(target: Target): Record<string, number> {
-  return { ...mergeGoalEmphasis(target.goals), ...target.emphasis };
+  const base = mergeGoalEmphasis(target.goals);
+  for (const fk of target.focus ?? []) {
+    const part = FOCUS_PARTS.find((f) => f.key === fk);
+    if (!part) continue;
+    for (const m of part.muscles) base[m] = Math.round(Math.min(2, (base[m] ?? 1.0) * FOCUS_EMPHASIS) * 100) / 100;
+  }
+  return { ...base, ...target.emphasis };
 }
 
 export default function PeakPage() {
   const [target, setTarget] = useState<Target | null>(null);
   const [draft, setDraft] = useState<string[]>([]); // goal keys in pick order
+  const [step, setStep] = useState(0); // onboarding wizard position
+  const [draftExp, setDraftExp] = useState<ExperienceKey | null>(null);
+  const [draftFreq, setDraftFreq] = useState<number | null>(null);
+  const [draftFocus, setDraftFocus] = useState<string[]>([]);
   const [projections, setProjections] = useState<MuscleProjection[] | null>(null);
   const [leanGain, setLeanGain] = useState<number | null>(null);
   const [trainingMonths, setTrainingMonths] = useState(0);
@@ -74,7 +93,13 @@ export default function PeakPage() {
 
   const commitGoals = (goals: string[]) => {
     if (!goals.length) return;
-    const t: Target = { goals, emphasis: target?.emphasis ?? {} };
+    const t: Target = {
+      goals,
+      emphasis: target?.emphasis ?? {},
+      experience: draftExp ?? target?.experience,
+      sessionsPerWeek: draftFreq ?? target?.sessionsPerWeek,
+      focus: draftFocus.length ? draftFocus : target?.focus,
+    };
     setTarget(t);
     setEditingGoals(false);
     void persist(t);
@@ -110,7 +135,18 @@ export default function PeakPage() {
           const mapped = ARCHETYPE_TO_GOAL[pt.archetype];
           if (mapped) goals = [mapped];
         }
-        if (goals.length) setTarget({ goals, emphasis: pt.emphasis ?? {} });
+        if (goals.length) {
+          setTarget({
+            goals,
+            emphasis: pt.emphasis ?? {},
+            experience: typeof pt.experience === "string" ? pt.experience : undefined,
+            sessionsPerWeek: typeof pt.sessionsPerWeek === "number" ? pt.sessionsPerWeek : undefined,
+            focus: Array.isArray(pt.focus) ? pt.focus : undefined,
+          });
+          if (typeof pt.experience === "string") setDraftExp(pt.experience as ExperienceKey);
+          if (typeof pt.sessionsPerWeek === "number") setDraftFreq(pt.sessionsPerWeek);
+          if (Array.isArray(pt.focus)) setDraftFocus(pt.focus);
+        }
       }
 
       // Training age + per-lift resolution — the shared lift summary is the
@@ -119,7 +155,12 @@ export default function PeakPage() {
       const liftGrowth: Partial<Record<StandardLift, number>> = {};
       const rows = (d?.progress ?? []) as import("@/lib/workout/liftSummary").ProgressRow[];
       const { resolveLift, trainingMonths: ageOf } = await import("@/lib/workout/liftSummary");
-      const ageMonths = rows.length ? ageOf(rows) : 1;
+      const inferredMonths = rows.length ? ageOf(rows) : 1;
+      const stated = prefs?.physiqueTarget?.experience as string | undefined;
+      const statedMonths = EXPERIENCE_LEVELS.find((e) => e.key === stated)?.months;
+      // The questionnaire answer wins — log length misses years trained before
+      // the first session in this app, which is most users.
+      const ageMonths = statedMonths ?? inferredMonths;
       setTrainingMonths(ageMonths);
 
       const liftFrac: Partial<Record<StandardLift, number>> = {};
@@ -142,10 +183,30 @@ export default function PeakPage() {
         pos[sp.treeKey] = { stepIndex: sp.stepIndex, totalSteps: sp.totalSteps, verdict: sp.verdict, reason: sp.reason };
       }
       setSkillPos(pos);
+      // Per-muscle weekly volume vs RP landmarks — the input that stops the
+      // countdown from pretending untrained muscles grow at full speed.
+      const vol: Record<string, { effSets: number; mev: number; mrv: number }> = {};
+      for (const m of (d?.muscles ?? []) as { muscle: string; avgSetsWeek?: number; effSetsWeek?: number; landmark?: [number, number] }[]) {
+        // avgSetsWeek (28-day mean) is the stable signal — one skipped week
+        // shouldn't stretch a countdown; one big week shouldn't shrink it.
+        const eff = m.avgSetsWeek ?? m.effSetsWeek ?? 0;
+        vol[m.muscle] = { effSets: eff, mev: m.landmark?.[0] ?? 4, mrv: m.landmark?.[1] ?? 10 };
+      }
+      // The API only returns muscles the user has trained — absent means ZERO
+      // volume, which is exactly what the honesty fix needs. But only once any
+      // history exists; a brand-new user stays "unknown" rather than despair.
+      if (rows.length) {
+        for (const key of MUSCLES.map((m) => m.key as string)) {
+          if (!vol[key]) {
+            const lm = VOLUME_LANDMARKS[key] ?? [4, 10];
+            vol[key] = { effSets: 0, mev: lm[0], mrv: lm[1] };
+          }
+        }
+      }
       setLeanGain(remainingLeanGainKg(ageMonths, sexKey));
 
       const muscles = MUSCLES.map((m) => m.key as string).filter((k) => k !== "abs" && k !== "fingers" && k !== "hip_flexors" && k !== "tibialis");
-      setProjections(projectPhysique({ liftFrac, liftGrowth, trainingMonths: ageMonths, emphasis: {}, muscles }));
+      setProjections(projectPhysique({ liftFrac, liftGrowth, trainingMonths: ageMonths, emphasis: {}, muscles, volume: vol }));
       setNowMs(Date.now());
       setLoaded(true);
     })();
@@ -158,7 +219,12 @@ export default function PeakPage() {
     return projections.map((p) => {
       const emph = eff[p.muscle] ?? 1.0;
       const tf = targetFraction(emph);
-      return { ...p, targetFrac: tf, monthsToPeak: simulateMonths(p.currentFrac, tf, p.monthlyGrowth) };
+      const months = simulateMonths(p.currentFrac, tf, p.monthlyGrowth);
+      return {
+        ...p, targetFrac: tf, monthsToPeak: months,
+        monthsLo: months !== null ? Math.max(1, Math.round(months * 0.7)) : null,
+        monthsHi: months !== null ? Math.round(months * 1.5) : null,
+      };
     });
   }, [projections, target]);
 
@@ -202,29 +268,136 @@ export default function PeakPage() {
           Pick up to 3 — they blend. <b style={{ color: "var(--color-ink)" }}>Order matters:</b> your first pick
           weighs most in the mix, the second and third round it out.
         </p>
-        <button type="button"
-          disabled={sel.length === 0 || saving}
-          onClick={() => onCommit(sel)}
-          className="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-40"
-          style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
-          {saving ? "Saving…" : "Build my projection"}
-        </button>
+        {editingGoals && (
+          <button type="button"
+            disabled={sel.length === 0 || saving}
+            onClick={() => onCommit(sel)}
+            className="w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-40"
+            style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
+            {saving ? "Saving…" : "Save goals"}
+          </button>
+        )}
       </div>
     );
   };
 
-  // ── Step 1: define the peak physique (first run) ──
+  // ── First run: the stepped questionnaire. Every answer changes the math —
+  // no decorative questions. experience sets the base rate, frequency anchors
+  // feasibility, goals shape targets, focus parts concentrate emphasis. ──
   if (!target) {
+    const STEPS = ["experience", "frequency", "goals", "focus"] as const;
+    const cur = STEPS[Math.min(step, 3)];
+    const canNext =
+      cur === "experience" ? draftExp !== null :
+      cur === "frequency" ? draftFreq !== null :
+      cur === "goals" ? draft.length > 0 :
+      true;
+    const last = cur === "focus";
+    const next = () => {
+      if (!canNext) return;
+      if (last) commitGoals(draft);
+      else setStep((v) => v + 1);
+    };
+    const card = (active: boolean) => ({
+      borderColor: active ? "var(--color-ink)" : "var(--color-paper-3)",
+      borderWidth: active ? 2 : 1,
+    }) as const;
     return (
       <div className="mx-auto max-w-2xl px-4 py-6">
         <Link href="/workout" className="text-xs" style={{ color: "var(--color-ink-muted)" }}>← Workout</Link>
         <h1 className="mt-3 text-2xl font-semibold" style={{ color: "var(--color-ink)" }}>Define your peak physique</h1>
-        <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
-          What are you building toward? Pick the traits you want — they combine into per-muscle
-          targets on the natural strength curve, and the engine projects months-to-peak from
-          your own logged progression.
-        </p>
-        {goalPicker(commitGoals)}
+        <div className="mt-3 flex gap-1.5">
+          {STEPS.map((st, i) => (
+            <span key={st} className="h-1 flex-1 rounded-full"
+              style={{ backgroundColor: i <= step ? "var(--color-ink)" : "var(--color-paper-2)" }} />
+          ))}
+        </div>
+
+        {cur === "experience" && (
+          <div className="mt-5">
+            <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>How long have you been training seriously?</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+              This sets your monthly progress rate — it matters more than anything else here.
+              Count all consistent training, even before this app.
+            </p>
+            <div className="mt-3 space-y-2">
+              {EXPERIENCE_LEVELS.map((e) => (
+                <button key={e.key} type="button" onClick={() => setDraftExp(e.key)}
+                  className="block w-full rounded-xl border p-3.5 text-left transition-colors hover:bg-[var(--color-paper-2)]"
+                  style={card(draftExp === e.key)}>
+                  <span className="block text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{e.label}</span>
+                  <span className="mt-0.5 block text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{e.hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {cur === "frequency" && (
+          <div className="mt-5">
+            <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>How many days a week do you actually train?</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+              Honestly — the realistic number, not the plan. This anchors how much
+              volume your goals can realistically fit.
+            </p>
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {[2, 3, 4, 5].map((n) => (
+                <button key={n} type="button" onClick={() => setDraftFreq(n)}
+                  className="rounded-xl border py-4 text-center transition-colors hover:bg-[var(--color-paper-2)]"
+                  style={card(draftFreq === n)}>
+                  <span className="block text-xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{n}{n === 5 ? "+" : ""}</span>
+                  <span className="block text-[10px]" style={{ color: "var(--color-ink-muted)" }}>days</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {cur === "goals" && (
+          <div className="mt-5">
+            <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>What are you building toward?</h2>
+            {goalPicker(() => undefined)}
+          </div>
+        )}
+
+        {cur === "focus" && (
+          <div className="mt-5">
+            <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>Which body parts matter most to you?</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+              Pick up to 3 — these get extra emphasis in your targets. Skip if everything
+              matters equally.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {FOCUS_PARTS.map((f) => {
+                const on = draftFocus.includes(f.key);
+                const full = !on && draftFocus.length >= 3;
+                return (
+                  <button key={f.key} type="button" disabled={full}
+                    onClick={() => setDraftFocus((d) => on ? d.filter((k) => k !== f.key) : [...d, f.key])}
+                    className="rounded-xl border p-3.5 text-left transition-colors hover:bg-[var(--color-paper-2)] disabled:opacity-40"
+                    style={card(on)}>
+                    <span className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{f.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-5 flex gap-2">
+          {step > 0 && (
+            <button type="button" onClick={() => setStep((v) => v - 1)}
+              className="rounded-xl border px-4 py-3 text-sm"
+              style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
+              Back
+            </button>
+          )}
+          <button type="button" disabled={!canNext || saving} onClick={next}
+            className="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-40"
+            style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
+            {saving ? "Saving…" : last ? "Build my projection" : "Continue"}
+          </button>
+        </div>
       </div>
     );
   }
@@ -259,12 +432,13 @@ export default function PeakPage() {
         {overall !== null ? (
           <>
             <p className="mt-2 text-4xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
-              {fmtMonths(overall)}
+              {fmtMonths(Math.max(1, Math.round(overall * 0.7)))}–{fmtMonths(Math.round(overall * 1.5))}
             </p>
             <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>
-              at your current progression — arriving around{" "}
-              <b style={{ color: "var(--color-ink)" }}>{targetDate?.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b>
-              {trainingMonths < 6 && " · your rates are novice-fast right now and will slow as you advance"}
+              at your current training pattern — midpoint around{" "}
+              <b style={{ color: "var(--color-ink)" }}>{targetDate?.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b>.
+              The range is honest: consistency, sleep and food decide where you land in it.
+              {trainingMonths < 6 && " Your rates are novice-fast right now and will slow as you advance."}
             </p>
           </>
         ) : (
@@ -362,6 +536,57 @@ export default function PeakPage() {
         </div>
       )}
 
+      {/* Reality check — the section that turns fortune-telling into coaching:
+          goal-critical muscles compared against the volume you ACTUALLY do. */}
+      {!editingGoals && live && (() => {
+        const eff = effectiveEmphasis(target);
+        const critical = live.filter((p) =>
+          (eff[p.muscle] ?? 1) >= 1.15 &&
+          p.monthsToPeak !== null &&
+          (p.volumeZone === "none" || p.volumeZone === "low")
+        );
+        // dedupe muscles sharing one fix (same proxy region noise) — show top 4 worst
+        const worst = critical.sort((a, b) => (a.effSetsWeek ?? 0) - (b.effSetsWeek ?? 0)).slice(0, 4);
+        if (!worst.length) return null;
+        return (
+          <div className="mt-6 rounded-xl border p-4" style={{ borderColor: "var(--color-accent)", backgroundColor: "var(--color-paper)" }}>
+            <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Reality check</h2>
+            <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+              These muscles are central to your goals but your current week doesn&apos;t
+              give them the volume to grow at the rate the countdown assumes. Fix the
+              volume and the timeline shortens — this is the highest-leverage change you can make.
+            </p>
+            <div className="mt-2.5 space-y-2">
+              {worst.map((p) => {
+                const mev = p.landmark?.[0] ?? 4;
+                const need = Math.max(1, Math.ceil(mev - (p.effSetsWeek ?? 0)));
+                const potential = simulateMonths(p.currentFrac, p.targetFrac, p.potentialGrowth);
+                const saved = p.monthsToPeak !== null && potential !== null ? p.monthsToPeak - potential : 0;
+                return (
+                  <div key={p.muscle} className="flex items-center justify-between gap-2 text-xs">
+                    <span style={{ color: "var(--color-ink)" }}>
+                      <b>{muscleLabel(p.muscle)}</b>
+                      <span style={{ color: "var(--color-ink-muted)" }}>
+                        {" "}— {(p.effSetsWeek ?? 0).toFixed(0)} sets/wk, needs ~{mev}+
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[11px] font-medium" style={{ color: "var(--color-accent)" }}>
+                      +{need} sets/wk{saved > 2 ? ` · saves ~${fmtMonths(saved)}` : ""}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            {target.sessionsPerWeek != null && target.sessionsPerWeek <= 3 && (
+              <p className="mt-3 border-t pt-2.5 text-[11px] leading-relaxed" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
+                At {target.sessionsPerWeek} sessions/week, fitting everything is tight — compound
+                lifts that hit several of these at once are your highest-yield moves.
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Per-muscle projection, grouped by region */}
       <div className="mt-6">
         <div className="flex items-baseline justify-between">
@@ -400,7 +625,13 @@ export default function PeakPage() {
                       <span className="shrink-0 text-xs tabular-nums" style={{ color: "var(--color-ink)" }}>
                         {p.monthsToPeak === null
                           ? <span style={{ color: "var(--color-accent)" }}>at target</span>
-                          : fmtMonths(p.monthsToPeak)}
+                          : <>{fmtMonths(p.monthsToPeak)}
+                              {(p.volumeZone === "none" || p.volumeZone === "low") && (
+                                <span className="ml-1 text-[9px] font-semibold uppercase" style={{ color: "var(--color-accent)" }}>
+                                  {p.volumeZone === "none" ? "untrained" : "low vol"}
+                                </span>
+                              )}
+                            </>}
                       </span>
                     </div>
                     <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-2)" }}>
@@ -408,7 +639,12 @@ export default function PeakPage() {
                     </div>
                     <div className="mt-1 flex items-center justify-between text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
                       <span>{Math.round(p.currentFrac * 100)}% of standard → target {Math.round(p.targetFrac * 100)}%</span>
-                      <span>+{(p.monthlyGrowth * 100).toFixed(1)}%/mo</span>
+                      <span>
+                        +{(p.monthlyGrowth * 100).toFixed(1)}%/mo
+                        {p.volumeZone !== "unknown" && p.monthlyGrowth < p.potentialGrowth - 0.001 && (
+                          <span style={{ color: "var(--color-accent)" }}> (of {(p.potentialGrowth * 100).toFixed(1)} possible)</span>
+                        )}
+                      </span>
                     </div>
                     {customizing && (
                       <div className="mt-2 flex items-center gap-2">
@@ -429,10 +665,12 @@ export default function PeakPage() {
 
       <p className="mt-8 border-t pt-4 text-[10px] leading-relaxed" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
         How this works: your picks blend into per-muscle targets — first pick weighs most
-        (weights 1 / 0.7 / 0.5). Strength is the measurable proxy for muscle size in natural
-        lifters; your logged lifts set current levels, your own progression slope sets monthly
-        gain (population rates where unlogged, marked est.). Growth decays as you approach
-        each target — fast early, grinding near the ceiling.
+        (weights 1 / 0.7 / 0.5), focus parts add emphasis. Strength is the measurable proxy
+        for muscle size in natural lifters; your logged lifts set current levels, your own
+        progression slope sets the potential monthly gain — then reality adjusts it: a muscle
+        only grows at the rate your actual weekly volume (vs research-backed set landmarks)
+        can support. Untrained muscles count down slowly, as they should. Growth decays as
+        you approach each target; ranges are ±uncertainty, not promises.
       </p>
     </div>
   );

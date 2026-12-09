@@ -406,18 +406,7 @@ export async function GET(request: NextRequest) {
     const { EXERCISES } = await import("@/lib/workout/exercises");
     const muscleOf = new Map(EXERCISES.map((e) => [e.slug, e.muscle]));
     const compoundOf = new Map(EXERCISES.map((e) => [e.slug, Boolean(e.compound)]));
-    // Revised RP volume landmarks [MEV, MRV] — the classic table stale: chest
-    // MEV is ~10 not 6-8, biceps 6-8, front delts/glutes grow on near-zero
-    // direct work because compounds cover them.
-    const LANDMARKS: Record<string, [number, number]> = {
-      chest: [10, 20], upper_chest: [8, 14], lower_chest: [6, 12], lats: [10, 18], mid_back: [8, 16],
-      rear_delts: [6, 14], erectors: [4, 10], front_delts: [0, 6], side_delts: [8, 16],
-      upper_traps: [4, 10], lower_traps: [3, 8], biceps: [6, 14], triceps: [4, 12],
-      forearms: [4, 10], grip: [2, 6], fingers: [2, 6], neck: [4, 8], quads: [8, 14],
-      hamstrings: [4, 12], glutes: [0, 12], glute_med: [4, 10], gastroc: [6, 14], soleus: [6, 14],
-      upper_abs: [2, 10], lower_abs: [2, 10], abs: [2, 10], obliques: [2, 10],
-      adductors: [4, 10], hip_flexors: [2, 8], tibialis: [4, 8], other: [4, 10],
-    };
+    const { VOLUME_LANDMARKS: LANDMARKS } = await import("@/lib/workout/projection");
     // Per-muscle recovery windows (hours): large lower-body and back muscles
     // need ~72h, most upper ~48h, forearms/abs ~36h (SRA curve literature).
     const RECOVERY_H: Record<string, number> = {

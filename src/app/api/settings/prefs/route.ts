@@ -70,7 +70,15 @@ async function updatePrefs(request: NextRequest) {
           if (typeof v === "number" && v >= 0.5 && v <= 2 && k.length <= 30) emphasis[k] = Math.round(v * 100) / 100;
         }
       }
-      patch.physiqueTarget = { goals: validGoals, emphasis, updatedAt: new Date().toISOString() };
+      // Questionnaire fields: experience level sets progression rates, weekly
+      // frequency anchors feasibility, focus parts concentrate emphasis.
+      const tt = t as { experience?: unknown; sessionsPerWeek?: unknown; focus?: unknown };
+      const experience = typeof tt.experience === "string" && tt.experience.length <= 20 ? tt.experience : undefined;
+      const sessionsPerWeek = typeof tt.sessionsPerWeek === "number" && tt.sessionsPerWeek >= 1 && tt.sessionsPerWeek <= 7
+        ? Math.round(tt.sessionsPerWeek) : undefined;
+      const focus = Array.isArray(tt.focus)
+        ? tt.focus.filter((f): f is string => typeof f === "string" && f.length <= 20).slice(0, 3) : undefined;
+      patch.physiqueTarget = { goals: validGoals, emphasis, experience, sessionsPerWeek, focus, updatedAt: new Date().toISOString() };
     } else if (typeof t.archetype === "string" && t.archetype.length <= 40) {
       const emphasis: Record<string, number> = {};
       if (t.emphasis && typeof t.emphasis === "object") {

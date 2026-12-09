@@ -306,6 +306,66 @@ export function fallbackMonthlyGrowth(trainingMonths: number): number {
   return 0.008;
 }
 
+// ─── Experience levels — the questionnaire input that actually sets rates ──
+// Training age is THE determinant of monthly progress (McDonald model). The
+// app infers it from log length, but that misses years trained before the
+// first logged session — the stated answer wins when the user gives one.
+export const EXPERIENCE_LEVELS = [
+  { key: "new", label: "Just starting out", months: 3, hint: "first few months of real training" },
+  { key: "novice", label: "Under a year", months: 9, hint: "training consistently, still learning movements" },
+  { key: "intermediate", label: "1–3 years", months: 24, hint: "progressive overload is familiar, gains have slowed" },
+  { key: "advanced", label: "3+ years", months: 48, hint: "years of consistent serious training" },
+] as const;
+export type ExperienceKey = (typeof EXPERIENCE_LEVELS)[number]["key"];
+
+// Revised RP volume landmarks [MEV, MRV] — single home, shared by the progress
+// route (growth status) and the peak projection (volume-adjusted rates).
+// Chest MEV is ~10 not 6-8, biceps 6-8, front delts/glutes grow on near-zero
+// direct work because compounds cover them.
+export const VOLUME_LANDMARKS: Record<string, [number, number]> = {
+  chest: [10, 20], upper_chest: [8, 14], lower_chest: [6, 12], lats: [10, 18], mid_back: [8, 16],
+  rear_delts: [6, 14], erectors: [4, 10], front_delts: [0, 6], side_delts: [8, 16],
+  upper_traps: [4, 10], lower_traps: [3, 8], biceps: [6, 14], triceps: [4, 12],
+  forearms: [4, 10], grip: [2, 6], fingers: [2, 6], neck: [4, 8], quads: [8, 14],
+  hamstrings: [4, 12], glutes: [0, 12], glute_med: [4, 10], gastroc: [6, 14], soleus: [6, 14],
+  upper_abs: [2, 10], lower_abs: [2, 10], abs: [2, 10], obliques: [2, 10],
+  adductors: [4, 10], hip_flexors: [2, 8], tibialis: [4, 8], other: [4, 10],
+};
+
+// ─── Volume-adjusted growth — the core honesty fix ─────────────────────────
+// The old model assumed every muscle is trained optimally, so even a muscle
+// you never touch counted down at full speed. Real growth scales with actual
+// weekly effective sets against the RP volume landmarks (MEV floor, MRV cap):
+//   0 sets        → ×0.15 — near-zero growth, the countdown stretches brutally
+//   below MEV     → ×0.5  — suboptimal: some growth, half of potential
+//   MEV–MRV       → ×1.0  — the productive zone
+//   above MRV     → ×0.8  — junk volume / recovery-limited, flagged
+export type VolumeZone = "none" | "low" | "optimal" | "over" | "unknown";
+export function volumeZone(effSets: number | undefined, mev: number, mrv: number): VolumeZone {
+  if (effSets === undefined) return "unknown";
+  if (effSets < 0.5) return "none";
+  if (effSets < mev) return "low";
+  if (effSets > mrv) return "over";
+  return "optimal";
+}
+export function volumeMultiplier(zone: VolumeZone): number {
+  return zone === "none" ? 0.15 : zone === "low" ? 0.5 : zone === "over" ? 0.8 : 1.0;
+}
+
+// ─── Focus parts — concrete anatomy beats abstract sliders ─────────────────
+// "Which body parts matter most to you" is a question users can actually
+// answer; each pick bumps that region's muscles ×1.25 emphasis.
+export const FOCUS_PARTS: { key: string; label: string; muscles: string[] }[] = [
+  { key: "chest", label: "Chest", muscles: ["chest", "upper_chest", "lower_chest"] },
+  { key: "back", label: "Back width + thickness", muscles: ["lats", "mid_back", "rear_delts", "lower_traps"] },
+  { key: "shoulders", label: "Shoulders", muscles: ["side_delts", "front_delts", "rear_delts"] },
+  { key: "arms", label: "Arms", muscles: ["biceps", "triceps", "forearms"] },
+  { key: "legs", label: "Legs", muscles: ["quads", "hamstrings", "gastroc", "soleus"] },
+  { key: "glutes", label: "Glutes", muscles: ["glutes", "glute_med"] },
+  { key: "core", label: "Core", muscles: ["upper_abs", "lower_abs", "obliques"] },
+];
+export const FOCUS_EMPHASIS = 1.25;
+
 // ─── Projection core ────────────────────────────────────────────────────────
 export interface MuscleProjection {
   muscle: string;
@@ -313,14 +373,25 @@ export interface MuscleProjection {
   currentFrac: number;
   /** target fraction after archetype emphasis scaling */
   targetFrac: number;
-  /** monthly relative growth rate (fraction/month) */
+  /** monthly relative growth rate (fraction/month) — volume-adjusted */
   monthlyGrowth: number;
+  /** the unadjusted potential rate if volume were optimal (for reality-check deltas) */
+  potentialGrowth: number;
   /** simulated months to reach 97% of target — null if already there */
   monthsToPeak: number | null;
+  /** optimistic/pessimistic bounds (×0.7 / ×1.5) — kills false precision */
+  monthsLo: number | null;
+  monthsHi: number | null;
   /** true when the current level is a population fallback, not user data */
   estimated: boolean;
   /** the standard lift this muscle's progress is measured through */
   proxyLift: StandardLift;
+  /** training-volume zone vs RP landmarks — drives the growth multiplier */
+  volumeZone: VolumeZone;
+  /** actual weekly effective sets when known */
+  effSetsWeek?: number;
+  /** [MEV, MRV] landmark pair when known */
+  landmark?: [number, number];
 }
 
 /** Emphasis → target fraction. 1.0 = advanced standard (frac 1.0).
@@ -360,6 +431,8 @@ export interface ProjectionInput {
   trainingMonths: number;
   emphasis: Record<string, number>;
   muscles: string[];
+  /** muscle → actual weekly effective sets + landmarks, from the progress API */
+  volume?: Record<string, { effSets: number; mev: number; mrv: number }>;
 }
 
 export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
@@ -373,15 +446,28 @@ export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
     const currentFrac = measured ?? 0.35;
     const emph = input.emphasis[muscle] ?? 1.0;
     const target = targetFraction(emph);
-    const growth = input.liftGrowth[lift] ?? fallback;
+    const potential = input.liftGrowth[lift] ?? fallback;
+    // Volume honesty: growth scales with how the muscle is ACTUALLY trained.
+    // "unknown" (no volume data at all — e.g. no logs yet) keeps the full
+    // potential rate but stays flagged est. — anything else would fabricate.
+    const vol = input.volume?.[muscle];
+    const zone = volumeZone(vol?.effSets, vol?.mev ?? 4, vol?.mrv ?? 10);
+    const growth = potential * volumeMultiplier(zone);
+    const months = simulateMonths(currentFrac, target, growth);
     return {
       muscle,
       currentFrac,
       targetFrac: target,
       monthlyGrowth: growth,
-      monthsToPeak: simulateMonths(currentFrac, target, growth),
+      potentialGrowth: potential,
+      monthsToPeak: months,
+      monthsLo: months !== null ? Math.max(1, Math.round(months * 0.7)) : null,
+      monthsHi: months !== null ? Math.round(months * 1.5) : null,
       estimated,
       proxyLift: lift,
+      volumeZone: zone,
+      effSetsWeek: vol?.effSets,
+      landmark: vol ? [vol.mev, vol.mrv] : undefined,
     };
   });
 }
