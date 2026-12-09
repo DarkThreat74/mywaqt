@@ -90,7 +90,7 @@ export default function LoginForm() {
 
     // AbortController timeout — prevents the button from getting stuck if server is slow
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
 
     try {
       const res = await fetch("/api/auth/login", {
@@ -158,7 +158,7 @@ export default function LoginForm() {
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
 
     try {
       const res = await fetch("/api/auth/reset-password", {

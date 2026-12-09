@@ -17,17 +17,6 @@ export async function POST(request: NextRequest) {
   try {
   // ── Rate limit: 5/15min per IP (burst) + 3/hour per IP (slow burn) ──
   // Bots solving the captcha still can't mint accounts faster than this.
-  const ip = getClientIp(request.headers);
-  if (
-    !await checkRateLimitAsync("signup", ip, 5, 15 * 60 * 1000) ||
-    !await checkRateLimitAsync("signup-hourly", ip, 3, 60 * 60 * 1000)
-  ) {
-    return NextResponse.json(
-      { error: "Too many attempts. Please try again later." },
-      { status: 429 },
-    );
-  }
-
   // ── Parse body ──
   let body: unknown;
   try {
@@ -46,8 +35,21 @@ export async function POST(request: NextRequest) {
     renderedAt?: number;
   };
 
-  // ── Cloudflare Turnstile verification (server-side, authoritative) ──
-  const turnstileValid = await verifyTurnstileToken(turnstileToken, ip, "signup");
+  // ── Rate limit + Turnstile in parallel — they're independent network
+  // calls and the whole auth chain is latency-critical (mobile WebViews
+  // on cold lambdas already pay 1-2s before the first byte).
+  const ip = getClientIp(request.headers);
+  const [burstOk, hourlyOk, turnstileValid] = await Promise.all([
+    checkRateLimitAsync("signup", ip, 5, 15 * 60 * 1000),
+    checkRateLimitAsync("signup-hourly", ip, 10, 60 * 60 * 1000),
+    verifyTurnstileToken(turnstileToken, ip, "signup"),
+  ]);
+  if (!burstOk || !hourlyOk) {
+    return NextResponse.json(
+      { error: "Too many attempts. Please wait a few minutes and try again — or switch network (Wi-Fi/mobile data)." },
+      { status: 429 },
+    );
+  }
   if (!turnstileValid) {
     return NextResponse.json(
       { error: "Security verification failed. Please try again." },
@@ -120,8 +122,15 @@ export async function POST(request: NextRequest) {
   };
 
   // ── Per-email burn — the same address can't retry more than 3/hour,
-  // regardless of IP. Checked before any DB work. ──
-  if (!await checkRateLimitAsync(`signup-email:${normalizedEmail}`, normalizedEmail, 3, 60 * 60 * 1000)) {
+  // regardless of IP. VERIFY-MODE ONLY: it exists to stop email-bombing a
+  // victim's inbox. In instant-create mode it is pure UX harm — no email is
+  // sent (nothing to bomb) and the DB's unique email constraint already
+  // caps creation at one account per address — but a user retrying a
+  // broken signup flow gets a success-looking response while NO account is
+  // created, then can't log in. That silent-drop is exactly what this
+  // check caused in production. ──
+  if (emailVerificationEnabled &&
+      !await checkRateLimitAsync(`signup-email:${normalizedEmail}`, normalizedEmail, 3, 60 * 60 * 1000)) {
     return NextResponse.json(GENERIC_OK); // generic — don't leak the throttle exists
   }
 

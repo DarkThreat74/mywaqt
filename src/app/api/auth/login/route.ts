@@ -24,9 +24,13 @@ export async function POST(request: NextRequest) {
   try {
   // ── Rate limit: 5 login attempts per 15 min per IP ──
   const ip = getClientIp(request.headers);
-  if (!await checkRateLimitAsync("login", ip, 5, 15 * 60 * 1000)) {
+  // 10/15min per IP — the per-account DB lockout (10 failures/15min) is
+  // the real brute-force guard; the IP cap only needs to stop distributed
+  // spraying. 5/15min locked out real users on shared/carrier-NAT IPs and
+  // anyone retrying through a broken flow.
+  if (!await checkRateLimitAsync("login", ip, 10, 15 * 60 * 1000)) {
     return NextResponse.json(
-      { error: "Too many attempts. Please try again later." },
+      { error: "Too many attempts. Please wait a few minutes and try again — or switch network (Wi-Fi/mobile data)." },
       { status: 429 },
     );
   }

@@ -118,7 +118,7 @@ export default function SignupForm() {
 
     // ── Fetch with timeout — prevents the button from getting stuck ──
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
 
     try {
       const res = await fetch("/api/auth/signup", {

@@ -110,6 +110,9 @@ export async function checkRateLimitAsync(
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify([["INCR", redisKey], ["PEXPIRE", redisKey, String(windowMs), "NX"]]),
+      // No timeout here = one slow Redis edge stalls the whole auth request
+      // past the client's abort. 4s cap, then fall back to in-memory.
+      signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) return checkRateLimit(namespace, key, maxRequests, windowMs);
     const json = await res.json() as Array<{ result: number }>;
