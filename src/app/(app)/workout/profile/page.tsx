@@ -136,23 +136,37 @@ export default function WorkoutProfilePage() {
           : averageTier < 3 ? "strong"
           : "very strong";
         // Powerlifting total = squat + bench + deadlift e1RMs (the big three).
-        // get = real logged lifts only; getAny includes ratio-estimated fills.
-        const get = (n: string) => lifts.find((l) => l.name === n && !l.estimated)?.e1 || 0;
+        // Priority per lift: real logged > ratio-estimated from variants >
+        // population average for this bodyweight/sex (novice curve — the
+        // "average person who lifts" baseline). Nothing is ever silently 0,
+        // which is what hid Wilks/DOTS and broke totals before.
+        const BIG3: [keyof typeof LIFT_SLUGS, string][] = [["squat", "squat"], ["bench", "press"], ["deadlift", "deadlift"]];
+        const popAvg = (key: keyof typeof LIFT_SLUGS) => thresholdsFor(key, bwKg, sexKey)[1] || 0;
+        const fillKind = new Map<string, "real" | "est" | "pop">();
+        const liftVal = (n: string) => {
+          const key = BIG3.find(([, label]) => label === n)?.[0];
+          const real = lifts.find((l) => l.name === n && !l.estimated)?.e1 || 0;
+          if (real > 0) { fillKind.set(n, "real"); return real; }
+          const est = lifts.find((l) => l.name === n)?.e1 || 0;
+          if (est > 0) { fillKind.set(n, "est"); return est; }
+          if (key && bwKg > 0) { fillKind.set(n, "pop"); return popAvg(key); }
+          return 0;
+        };
         const getAny = (n: string) => lifts.find((l) => l.name === n)?.e1 || 0;
-        const totalReal = get("squat") + get("press") + get("deadlift");
-        const allThreeLogged = get("squat") > 0 && get("press") > 0 && get("deadlift") > 0;
-        // Estimated total/scores show when the big three are covered by
-        // variant history — always flagged "est." in the UI.
-        const totalEst = getAny("squat") + getAny("press") + getAny("deadlift");
-        const totalIsEst = !allThreeLogged && getAny("squat") > 0 && getAny("press") > 0 && getAny("deadlift") > 0;
+        const totalShown = bwKg > 0
+          ? liftVal("squat") + liftVal("press") + liftVal("deadlift")
+          : 0;
+        const popFills = ["squat", "press", "deadlift"].filter((n) => fillKind.get(n) === "pop").length;
+        const estFills = ["squat", "press", "deadlift"].filter((n) => fillKind.get(n) === "est").length;
+        const totalIsEst = bwKg > 0 && popFills + estFills > 0;
         setStats({
           tonnage: d.totalTonnage || 0, tonWeek: d.tonWeek || 0,
           prs: (d.progress || []).filter((x: { bestE1?: number }) => (x.bestE1 || 0) > 0).length,
           sessions: d.totalSessions || 0,
           lifts, score: lifts.length > 0 ? score : null, matchedLifts: lifts.filter((l) => !l.estimated).length, estimatedLifts: lifts.filter((l) => l.estimated).length,
-          total: allThreeLogged ? totalReal : totalEst, totalEst: totalIsEst,
-          wilks: bwKg > 0 && (allThreeLogged || totalIsEst) ? Math.round((allThreeLogged ? totalReal : totalEst) * wilks(bwKg, p?.sex === "f" ? "f" : "m")) : null,
-          dots: bwKg > 0 && (allThreeLogged || totalIsEst) ? dotsScore(allThreeLogged ? totalReal : totalEst, bwKg, p?.sex === "f" ? "f" : "m") : null,
+          total: totalShown, totalEst: totalIsEst,
+          wilks: bwKg > 0 && totalShown > 0 ? Math.round(totalShown * wilks(bwKg, p?.sex === "f" ? "f" : "m")) : null,
+          dots: bwKg > 0 && totalShown > 0 ? dotsScore(totalShown, bwKg, p?.sex === "f" ? "f" : "m") : null,
           muscleSets: ((d.muscles || []) as { muscle: string; effSetsWeek: number; avgSetsWeek?: number }[])
             .map((m) => ({ muscle: m.muscle, sets: m.effSetsWeek > 0 ? m.effSetsWeek : m.avgSetsWeek ?? 0, avg: m.effSetsWeek <= 0 }))
             .filter((m) => m.sets > 0)

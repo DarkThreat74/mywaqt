@@ -255,6 +255,14 @@ textarea {
   }
 }
 
+/* Desktop readability — bump the root size so every rem-based size scales up.
+   px-pinned text (text-[10px] etc.) is intentionally untouched. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 17px;
+  }
+}
+
 /* ── Player-aware layout ──
  * When the audio player is active (--player-active: 1), add extra bottom
  * padding to the main content so the mini bar doesn't cover content.

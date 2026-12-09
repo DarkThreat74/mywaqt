@@ -56,6 +56,20 @@ async function updatePrefs(request: NextRequest) {
   if (b.unitWeight === "kg" || b.unitWeight === "lb") patch.unitWeight = b.unitWeight;
   if (b.unitHeight === "cm" || b.unitHeight === "ft") patch.unitHeight = b.unitHeight;
   if (b.sex === "m" || b.sex === "f") patch.sex = b.sex;
+  // Peak-physique target: chosen archetype + per-muscle emphasis overrides.
+  const pt = b.physiqueTarget;
+  if (pt && typeof pt === "object") {
+    const t = pt as { archetype?: unknown; emphasis?: unknown; updatedAt?: unknown };
+    if (typeof t.archetype === "string" && t.archetype.length <= 40) {
+      const emphasis: Record<string, number> = {};
+      if (t.emphasis && typeof t.emphasis === "object") {
+        for (const [k, v] of Object.entries(t.emphasis as Record<string, unknown>)) {
+          if (typeof v === "number" && v >= 0.5 && v <= 2 && k.length <= 30) emphasis[k] = Math.round(v * 100) / 100;
+        }
+      }
+      patch.physiqueTarget = { archetype: t.archetype, emphasis, updatedAt: new Date().toISOString() };
+    }
+  }
   const qp = b.quranPosition;
   if (qp && typeof qp === "object") {
     const q = qp as { surah?: unknown; ayah?: unknown; w?: unknown };

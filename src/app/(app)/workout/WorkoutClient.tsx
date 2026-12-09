@@ -593,6 +593,8 @@ export default function WorkoutClient() {
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>Library</Link>
           <Link href="/workout/profile" className="rounded-full border px-3 py-1 text-[10px] font-medium"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>Profile</Link>
+          <Link href="/workout/peak" className="rounded-full border px-3 py-1 text-[10px] font-medium"
+            style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)" }}>Peak</Link>
         </div>
       </div>
 
