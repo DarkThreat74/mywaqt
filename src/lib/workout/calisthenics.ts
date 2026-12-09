@@ -110,9 +110,20 @@ export function bwCoeffFor(slug: string): BwCoeff | null {
  */
 export function effectiveBwLoadKg(slug: string, addedKg: number, bodyweightKg: number | null): number | null {
   if (!bodyweightKg || bodyweightKg <= 0) return null;
-  const c = bwCoeffFor(slug);
+  const c = bwCoeffAnywhere(slug);
   if (!c) return addedKg > 0 ? addedKg : null;
   return c.coeff * bodyweightKg + Math.max(0, addedKg);
+}
+
+/** Parse a skill-tree synth slug (`skill:treeKey:stepKey`) into tree + step. */
+export function stepFromSynth(slug: string): { tree: SkillTree; step: SkillStep; index: number } | null {
+  if (!slug.startsWith("skill:")) return null;
+  const [, treeKey, stepKey] = slug.split(":");
+  const tree = SKILL_TREES.find((t) => t.key === treeKey);
+  if (!tree) return null;
+  const index = tree.steps.findIndex((s) => s.key === stepKey);
+  if (index < 0) return null;
+  return { tree, step: tree.steps[index], index };
 }
 
 // ── 2. Skill progression trees ───────────────────────────────────────────

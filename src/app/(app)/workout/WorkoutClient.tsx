@@ -57,6 +57,10 @@ export default function WorkoutClient() {
   const [tonWeek, setTonWeek] = useState(0);
   const [tonPrevWeek, setTonPrevWeek] = useState(0);
   const [volumeSpike, setVolumeSpike] = useState(false);
+  const [skillProgress, setSkillProgress] = useState<Array<{
+    treeKey: string; treeName: string; stepIndex: number; stepName: string; tier: string;
+    totalSteps: number; verdict: string; reason: string; nextStepName: string | null;
+  }>>([]);
   const [bodyWeight, setBodyWeight] = useState("");
   const [heightCm, setHeightCm] = useState("");
   const [bodyfat, setBodyfat] = useState<number | null>(null);
@@ -121,6 +125,7 @@ export default function WorkoutClient() {
       setTonWeek(data.tonWeek || 0);
       setTonPrevWeek(data.tonPrevWeek || 0);
       setVolumeSpike(!!data.volumeSpike);
+      if (Array.isArray(data.skillProgress)) setSkillProgress(data.skillProgress);
     }
     if (prefs?.ok) {
       const { prefs: p } = await prefs.json();
@@ -686,6 +691,48 @@ export default function WorkoutClient() {
         <div className="mt-3 rounded-lg border px-3 py-2 text-[11px]"
           style={{ borderColor: "var(--color-warmth)", color: "var(--color-warmth)" }}>
           Volume spiked &gt;30% over last week — injury-risk territory. Consider holding this week&apos;s load.
+        </div>
+      )}
+
+      {/* Skill-tree progressions — where you are on each ladder and what the
+          advancement algorithm says next. */}
+      {skillProgress.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>
+            Calisthenics progressions
+          </p>
+          <div className="flex flex-col gap-1.5">
+            {skillProgress.map((sp) => (
+              <div key={sp.treeKey} className="rounded-xl border px-3 py-2"
+                style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold" style={{ color: "var(--color-ink)" }}>{sp.treeName}</span>
+                  <span className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+                    step {sp.stepIndex + 1}/{sp.totalSteps}
+                  </span>
+                </div>
+                {/* ladder progress rail */}
+                <div className="mt-1.5 flex gap-0.5">
+                  {Array.from({ length: sp.totalSteps }, (_, i) => (
+                    <span key={i} className="h-1 flex-1 rounded-full"
+                      style={{ backgroundColor: i <= sp.stepIndex ? "var(--color-accent)" : "var(--color-paper-3)" }} />
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
+                  <b style={{ color: "var(--color-ink)" }}>{sp.stepName}</b>
+                  {sp.verdict === "advance" && sp.nextStepName && (
+                    <span style={{ color: "var(--color-success)" }}> — ready: advance to {sp.nextStepName}</span>
+                  )}
+                  {sp.verdict === "regress" && sp.nextStepName && (
+                    <span style={{ color: "var(--color-warmth, var(--color-accent))" }}> — rebuild at {sp.nextStepName}</span>
+                  )}
+                  {(sp.verdict === "hold" || sp.verdict === "insufficient") && (
+                    <span> — {sp.reason}</span>
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {progress.length > 0 && (

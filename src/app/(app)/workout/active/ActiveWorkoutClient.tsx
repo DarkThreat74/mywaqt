@@ -42,6 +42,12 @@ function ActiveInner() {
   const handModeOf = (slug: string) => handModes[slug] ?? (isUni(slug) ? "one" : "both");
   const [prevSets, setPrevSets] = useState<Record<string, string[]>>({});
   const [bestE1, setBestE1] = useState<Map<string, number>>(new Map());
+  const [fatigueRatios, setFatigueRatios] = useState<Map<string, number>>(new Map());
+  const [skillProgress, setSkillProgress] = useState<Array<{
+    treeKey: string; treeName: string; stepIndex: number; stepKey: string; stepSlug: string;
+    stepName: string; tier: string; totalSteps: number; verdict: string; reason: string;
+    nextStepName: string | null; nextStepSlug: string | null;
+  }>>([]);
   const [recommendedKg, setRecommendedKg] = useState<Map<string, number>>(new Map());
   const [retained, setRetained] = useState<Map<string, { d: number; r: number }>>(new Map());
   const [lastPos, setLastPos] = useState<Map<string, number>>(new Map());
@@ -348,6 +354,10 @@ function ActiveInner() {
         // rollup so those exercises estimate from real logged work.
         setBestE1(new Map((d2.progress || []).map((p: { slug: string; bestE1?: number; inheritedBestE1?: number }) => [p.slug, p.inheritedBestE1 ?? p.bestE1 ?? 0])));
         setRecommendedKg(new Map((d2.progress || []).map((p: { slug: string; recommendedKg?: number | null }) => [p.slug, p.recommendedKg || 0])));
+        // Per-user fatigue signature — late-position performance vs fresh,
+        // measured from their own history (null until 2+2 exposures exist).
+        setFatigueRatios(new Map((d2.progress || []).filter((p: { fatigueRatio?: number | null }) => p.fatigueRatio != null).map((p: { slug: string; fatigueRatio?: number | null }) => [p.slug, p.fatigueRatio as number])));
+        if (Array.isArray(d2.skillProgress)) setSkillProgress(d2.skillProgress);
         const at = new Map<string, number>(), stall = new Set<string>(), ret = new Map<string, { d: number; r: number }>(), pos = new Map<string, number>();
         for (const p of d2.progress || []) {
           if (p.daysSince != null && p.retained != null) ret.set(p.slug, { d: p.daysSince, r: p.retained });
@@ -563,6 +573,18 @@ function ActiveInner() {
   };
   // Stored weights are canonical kg — convert for display when in lb mode.
   const dispW = (kg: number) => (units === "lb" ? Math.round(kg * 2.205) : Math.round(kg * 10) / 10);
+  // Position-fatigue discount for load estimates: exercises late in a session
+  // perform worse (Simão 2012 order-effect literature). The user's OWN
+  // measured ratio wins once it exists; the seeded prior is a gentle 5%/8%
+  // for positions 2/3+. Same-muscle pre-fatigue is what the user described —
+  // leg press after three quad exercises is not fresh leg press.
+  const fatigueDiscount = (slug: string, livePos?: number): number => {
+    const pos = livePos ?? lastPos.get(slug);
+    if (pos == null || pos <= 1) return 1;
+    const measured = fatigueRatios.get(slug);
+    if (measured != null) return measured;
+    return pos === 2 ? 0.95 : 0.92;
+  };
   const dispSet = (s: string) => {
     const [w, r] = s.split("×");
     const n = parseFloat(w);
@@ -736,6 +758,30 @@ function ActiveInner() {
     setSetCounts((counts) => ({ ...counts, [ex.slug]: 1 }));
     void persistOrder(next);
     setExercisePickerOpen(false);
+  };
+
+  // Swap an exercise mid-session — skill-step advancement/regression and
+  // implement switches both use this. Undone draft rows move with the new
+  // slug; rows already logged stay in history under the OLD slug, because
+  // they were genuinely that exercise. In practice the swap almost always
+  // happens before any sets are done, so everything carries over.
+  const swapExerciseSlug = (oldSlug: string, newSlug: string, newName: string) => {
+    const next = exercises.map((e) => e.slug === oldSlug ? { ...e, slug: newSlug, name: newName } : e);
+    setExercises(next);
+    setSetCounts((c) => {
+      const out = { ...c };
+      if (c[oldSlug] != null) { out[newSlug] = c[oldSlug]; delete out[oldSlug]; }
+      return out;
+    });
+    setSetRows((m) => {
+      const rows = m[oldSlug];
+      if (!rows) return m;
+      const out = { ...m };
+      out[newSlug] = rows.map((r) => (r && !r.done ? r : undefined)) as typeof rows;
+      delete out[oldSlug];
+      return out;
+    });
+    void persistOrder(next);
   };
 
   const addCustomExercise = () => {
@@ -1094,6 +1140,33 @@ function ActiveInner() {
                       {EQUIP_NOTES[x.slug]}
                     </p>
                   )}
+                  {/* Skill-tree verdict — the advancement algorithm speaking.
+                      advance = hit target 2 sessions straight; regress = missed
+                      minimums 3 straight. Tapping advance swaps to the next step. */}
+                  {(() => {
+                    const sp = skillProgress.find((q) => q.stepSlug === x.slug);
+                    if (!sp || (sp.verdict !== "advance" && sp.verdict !== "regress")) return null;
+                    const up = sp.verdict === "advance";
+                    return (
+                      <div className="mt-1 flex items-center gap-2 rounded-lg border px-2 py-1.5"
+                        style={{
+                          borderColor: up ? "var(--color-success)" : "var(--color-warmth, var(--color-accent))",
+                          backgroundColor: up ? "color-mix(in oklab, var(--color-success) 8%, transparent)" : "color-mix(in oklab, var(--color-accent) 6%, transparent)",
+                        }}>
+                        <span className="flex-1 text-[10px]" style={{ color: "var(--color-ink)" }}>
+                          {up ? "↑" : "↓"} {sp.treeName}: {sp.reason}
+                        </span>
+                        {sp.nextStepSlug && (
+                          <button type="button"
+                            onClick={() => void swapExerciseSlug(x.slug, sp.nextStepSlug!, sp.nextStepName!)}
+                            className="shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold"
+                            style={{ borderColor: up ? "var(--color-success)" : "var(--color-accent)", color: up ? "var(--color-success)" : "var(--color-accent)" }}>
+                            {up ? `advance → ${sp.nextStepName}` : `rebuild → ${sp.nextStepName}`}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {!prevSets[x.slug]?.filter(Boolean).length && (() => {
                     const est = estimateE1(x.slug, bestE1, lastAt, familyKeyFn ?? undefined);
                     if (!est) return null;
@@ -1104,7 +1177,7 @@ function ActiveInner() {
                     const from = exBySlug.get(baseSlug(est.from))?.name || est.from;
                     return (
                       <p className="mt-0.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }} title={`${est.why} — ~75% of estimated 1RM as a working weight`}>
-                        est. {dispW(est.e1 * 0.75 * recMult * varFactor)}{units}×8-10 <span style={{ opacity: 0.7 }}>(from {from}{est.personal ? ", calibrated" : ""})</span>
+                        est. {dispW(est.e1 * 0.75 * recMult * varFactor * fatigueDiscount(x.slug, xi))}{units}×8-10 <span style={{ opacity: 0.7 }}>(from {from}{est.personal ? ", calibrated" : ""}{fatigueDiscount(x.slug, xi) < 1 ? ` · ×${fatigueDiscount(x.slug, xi)} late-position` : ""})</span>
                       </p>
                     );
                   })()}

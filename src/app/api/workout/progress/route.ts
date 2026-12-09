@@ -7,7 +7,7 @@ import { estimateLoggedE1rm, estimateLoggedE1rmRange, recommendLoadKg } from "@/
 import { VARIATION_MEDIA } from "@/lib/workout/variation-media";
 import { buildAlgorithmSignals, forecastGrowth } from "@/lib/workout/forecast";
 import { isUnilateralExercise, exerciseFamilyKey, EXERCISES as EXERCISE_BANK } from "@/lib/workout/exercises";
-import { bwCoeffFor, effectiveBwLoadKg } from "@/lib/workout/calisthenics";
+import { bwCoeffAnywhere, effectiveBwLoadKg, stepFromSynth, findInTrees, evaluateProgression, SKILL_TREES, type StepPerformance } from "@/lib/workout/calisthenics";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +58,16 @@ export async function GET(request: NextRequest) {
       const old = parseFloat(String(metricRows[metricRows.length - 1].weightKg));
       return old > 0 ? Math.round((latestBw - old) * 10) / 10 : null;
     })();
+    // One conversion path for every loop below: bodyweight rows carry only
+    // ADDED weight in the weight column — convert through the force-plate
+    // coefficients so volume, tonnage and e1RM all see the real load.
+    // NaN = no usable load (never fabricate when bodyweight is unknown).
+    const effWeightOf = (slug: string, weightRaw: string | null): number => {
+      const w = parseFloat(weightRaw || "");
+      if (!bwCoeffAnywhere(slug)) return Number.isFinite(w) ? w : NaN;
+      const converted = effectiveBwLoadKg(slug, Number.isFinite(w) ? w : 0, latestBw);
+      return converted ?? NaN;
+    };
     // Group per slug → history points (best e1RM per session) + last-session detail
     type Exposure = { at: string; e1: number; weight: number; reps: number; rir: number | null };
     type SlugStats = {
@@ -91,18 +101,9 @@ export async function GET(request: NextRequest) {
     let totalTonnage = 0;
     for (const row of rows) {
       if (!row.done) continue;
-      let w = parseFloat(row.weight || "");
+      const w = effWeightOf(row.slug, row.weight);
       const r = row.reps || 0;
-      // Bodyweight conversion: calisthenics rows carry only ADDED weight
-      // (belt/plate, usually 0/blank). Convert through the force-plate
-      // coefficient table so a push-up or pull-up set is real load data in
-      // the same e1RM math as barbell work. When bodyweight is unknown the
-      // row stays excluded — honest, never fabricated.
-      if (!Number.isFinite(w) || bwCoeffFor(row.slug)) {
-        const converted = effectiveBwLoadKg(row.slug, Number.isFinite(w) ? w : 0, latestBw);
-        if (converted != null) w = converted;
-      }
-      if (!w || !(r > 0)) continue;
+      if (!w || !Number.isFinite(w) || !(r > 0)) continue;
       const e: SlugStats = bySlug.get(row.slug) || {
         points: [], last: null, sessionIds: new Set<string>(), tonnage: 0, best: 0,
         rirSum: 0, rirCount: 0, repSum: 0, repCount: 0, exposures: new Map(),
@@ -222,6 +223,18 @@ export async function GET(request: NextRequest) {
       // typical position, so "35lb preacher then 20lb bayesian" reads as
       // fatigue-from-order, not regression.
       lastPos: v.last?.pos ?? null,
+      // Per-user fatigue signature: same exercise, fresh (position 0-1) vs
+      // pre-fatigued (position 2+). The ratio IS the user's personal
+      // order-effect — replaces the literature prior once measured.
+      fatigueRatio: (() => {
+        const early = v.points.filter((p) => (p.pos ?? 0) <= 1).map((p) => p.e1);
+        const late = v.points.filter((p) => (p.pos ?? 0) >= 2).map((p) => p.e1);
+        if (early.length < 2 || late.length < 2) return null;
+        const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+        const r = avg(late) / avg(early);
+        if (!Number.isFinite(r) || r <= 0.5 || r > 1.2) return null;
+        return Math.round(r * 100) / 100;
+      })(),
       // Conservative next-load recommendation. RIR 3+ means hold; RIR 2
       // earns a small jump; RIR 0-1 earns a larger jump only when the set
       // was not already a late-session fatigue-affected effort.
@@ -428,29 +441,43 @@ export async function GET(request: NextRequest) {
     const eff4Week = new Map<string, number>();
     const directWeek = new Map<string, number>();
     const indirectWeek = new Map<string, number>();
+    // Skill-tree muscle resolution: synth slugs and tree-member slugs credit
+    // the tree's muscles (first = primary, rest = synergists) — a front-lever
+    // session costs the lats/abs real recovery, which was the whole point.
+    const treeOf = (slug: string) => {
+      const syn = stepFromSynth(slug);
+      if (syn) return syn;
+      const found = findInTrees(slug);
+      if (!found) return null;
+      return { tree: found.tree, step: found.tree.steps[found.index], index: found.index };
+    };
     for (const row of rows) {
       if (!row.done || row.weight === undefined) continue;
-      const w = parseFloat(row.weight || "");
-      if (!w || !row.reps) continue;
-      const muscle = muscleOf.get(row.slug) || "other";
+      const w = effWeightOf(row.slug, row.weight);
+      if (!w || !Number.isFinite(w) || !row.reps) continue;
+      const tref = treeOf(row.slug);
+      const muscle = muscleOf.get(row.slug) || tref?.tree.muscles[0] || "other";
       const age = nowMs - row.at.getTime();
-      const weight = rirWeight(row.rir, row.setType || "working");
+      // volumeMult: harder progression steps count more — a full-lever hold
+      // is not the same dose as a tuck hold.
+      const weight = rirWeight(row.rir, row.setType || "working") * (tref?.step.volumeMult ?? 1);
       // Future-dated/offline-clock sessions must not count as current volume
       // or keep a muscle in recovery forever.
       // Synergist credit: 0.5 for compounds, 0.25 for isolation — Pelland
       // 2026 meta-regression puts indirect-set hypertrophy near half of a
       // direct set; the old 0.30/0.15 undersold it.
       const synergy = compoundOf.get(row.slug) ? 0.5 : 0.25;
+      const synergists = [...new Set([...(SYN[muscle] || []), ...(tref?.tree.muscles.slice(1) ?? [])])];
       if (age >= 0 && age <= 4 * weekMs) {
         eff4Week.set(muscle, (eff4Week.get(muscle) || 0) + weight);
-        for (const m2 of SYN[muscle] || []) {
+        for (const m2 of synergists) {
           eff4Week.set(m2, (eff4Week.get(m2) || 0) + weight * synergy);
         }
       }
       if (age >= 0 && age <= weekMs) {
         effWeek.set(muscle, (effWeek.get(muscle) || 0) + weight);
         directWeek.set(muscle, (directWeek.get(muscle) || 0) + weight);
-        for (const m2 of SYN[muscle] || []) {
+        for (const m2 of synergists) {
           const indirect = weight * synergy;
           effWeek.set(m2, (effWeek.get(m2) || 0) + indirect);
           indirectWeek.set(m2, (indirectWeek.get(m2) || 0) + indirect);
@@ -460,7 +487,7 @@ export async function GET(request: NextRequest) {
     // e1RM slope per muscle (best point per week, linear over ≤8wks)
     const musclePoints = new Map<string, { t: number; e: number }[]>();
     for (const { slug, points } of out) {
-      const muscle = muscleOf.get(slug) || "other";
+      const muscle = muscleOf.get(slug) || treeOf(slug)?.tree.muscles[0] || "other";
       const arr = musclePoints.get(muscle) || [];
       arr.push(...points.map((p) => ({ t: new Date(p.at).getTime(), e: p.e1 })));
       musclePoints.set(muscle, arr);
@@ -468,7 +495,8 @@ export async function GET(request: NextRequest) {
     const lastTrained = new Map<string, { t: number; failure: boolean }>();
     for (const row of rows) {
       if (!row.done || row.at.getTime() > nowMs) continue;
-      const muscle = muscleOf.get(row.slug) || "other";
+      const ltTree = treeOf(row.slug);
+      const muscle = muscleOf.get(row.slug) || ltTree?.tree.muscles[0] || "other";
       const t = row.at.getTime();
       const failed = row.setType === "failure" || row.rir === 0;
       const credit = (m: string) => {
@@ -480,7 +508,7 @@ export async function GET(request: NextRequest) {
       };
       credit(muscle);
       // Indirect work still fatigues the synergist — rows count for traps.
-      for (const m2 of SYN[muscle] || []) credit(m2);
+      for (const m2 of [...new Set([...(SYN[muscle] || []), ...(ltTree?.tree.muscles.slice(1) ?? [])])]) credit(m2);
     }
     const muscles = [...new Set([...effWeek.keys(), ...musclePoints.keys()])].map((muscle) => {
       // One best observation per muscle-week prevents a high-volume workout
@@ -543,8 +571,8 @@ export async function GET(request: NextRequest) {
     let failureSets = 0, weightedSets = 0, restTotal = 0, restCount = 0, painSets = 0, rirTotal = 0, rirCount = 0;
     for (const row of rows) {
       if (!row.done || row.at.getTime() > nowMs) continue;
-      const w = parseFloat(row.weight || "");
-      if (!w || !row.reps) continue;
+      const w = effWeightOf(row.slug, row.weight);
+      if (!w || !Number.isFinite(w) || !row.reps) continue;
       const age = nowMs - row.at.getTime();
       const vol = w * row.reps;
       weightedSets++;
@@ -558,9 +586,71 @@ export async function GET(request: NextRequest) {
       else if (age > 3 * weekMs && age <= 4 * weekMs) tonWeek4 += vol;
     }
     const latestReadiness = rows.find((row) => row.readiness)?.readiness as { sleepHours?: number; soreness?: number; energy?: number; stress?: number } | null;
+    // ── Skill-tree advancement verdicts ──
+    // For each tree the user has touched: current step = highest step with
+    // logged sets; verdict from that step's own consecutive performances.
+    // Hold steps read seconds from the reps field (no duration column — the
+    // tree note tells the user to log hold seconds there).
+    const slugToStepKey = (slug: string) => {
+      const syn = stepFromSynth(slug);
+      if (syn) return { treeKey: syn.tree.key, stepKey: syn.step.key };
+      const found = findInTrees(slug);
+      if (found) return { treeKey: found.tree.key, stepKey: found.tree.steps[found.index].key };
+      return null;
+    };
+    // stepKey → performances grouped by session day (best reps that day)
+    const stepPerf = new Map<string, Map<string, StepPerformance & { treeKey: string }>>();
+    const stepMeta = new Map<string, string>(); // stepKey → treeKey
+    for (const row of rows) {
+      if (!row.done || !(row.reps && row.reps > 0)) continue;
+      const ref = slugToStepKey(row.slug);
+      if (!ref) continue;
+      stepMeta.set(ref.stepKey, ref.treeKey);
+      const day = row.at.toISOString().slice(0, 10);
+      const perfMap = stepPerf.get(ref.stepKey) || new Map();
+      const cur = perfMap.get(day);
+      if (!cur || row.reps > (cur.reps ?? 0)) {
+        perfMap.set(day, { at: row.at.toISOString(), reps: row.reps, rir: row.rir, treeKey: ref.treeKey });
+      }
+      stepPerf.set(ref.stepKey, perfMap);
+    }
+    const skillProgress = SKILL_TREES.map((tree) => {
+      // highest step index with any performance
+      let hiIdx = -1;
+      for (let i = tree.steps.length - 1; i >= 0; i--) {
+        if (stepPerf.has(tree.steps[i].key)) { hiIdx = i; break; }
+      }
+      if (hiIdx < 0) return null;
+      const step = tree.steps[hiIdx];
+      const perfMap = stepPerf.get(step.key)!;
+      const perf: StepPerformance[] = [...perfMap.values()].map((p) => ({
+        at: p.at,
+        reps: p.reps,
+        rir: p.rir,
+        // hold-target steps: the reps field carries seconds
+        holdSec: step.target.holdSec != null ? p.reps : undefined,
+      }));
+      const verdict = evaluateProgression(tree, hiIdx, perf);
+      return {
+        treeKey: tree.key,
+        treeName: tree.name,
+        stepIndex: hiIdx,
+        stepKey: step.key,
+        stepSlug: step.slug ?? `skill:${tree.key}:${step.key}`,
+        stepName: step.name,
+        tier: step.tier,
+        totalSteps: tree.steps.length,
+        verdict: verdict.verdict,
+        reason: verdict.reason,
+        nextStepName: verdict.nextStep?.name ?? null,
+        nextStepSlug: verdict.nextStep ? (verdict.nextStep.slug ?? `skill:${tree.key}:${verdict.nextStep.key}`) : null,
+      };
+    }).filter(Boolean);
+
     return NextResponse.json({
       progress: out, totalSessions: sessCount, muscles, totalTonnage: Math.round(totalTonnage),
-      workoutAlgorithmVersion: 5,
+      skillProgress,
+      workoutAlgorithmVersion: 6,
       tonWeek: Math.round(tonWeek), tonPrevWeek: Math.round(tonPrevWeek),
       // Uncoupled ACWR — acute (last 7d) vs chronic (mean of the 3 prior
       // weeks). >1.3 is the documented spike threshold; next week is the
