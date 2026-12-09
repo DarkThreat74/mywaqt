@@ -44,7 +44,7 @@ export default function PeakPage() {
   const [leanGain, setLeanGain] = useState<number | null>(null);
   const [trainingMonths, setTrainingMonths] = useState(0);
   const [liftE1, setLiftE1] = useState<Partial<Record<StandardLift, number>>>({});
-  const [skillPos, setSkillPos] = useState<Record<string, { stepIndex: number; totalSteps: number }>>({});
+  const [skillPos, setSkillPos] = useState<Record<string, { stepIndex: number; totalSteps: number; verdict: string; reason: string }>>({});
   const [bw, setBw] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -137,9 +137,9 @@ export default function PeakPage() {
       setLiftE1(e1s);
       // Skill-tree positions — milestone checkoffs read the highest step the
       // user has logged per tree (absent tree = not started = not done).
-      const pos: Record<string, { stepIndex: number; totalSteps: number }> = {};
-      for (const sp of (d?.skillProgress ?? []) as { treeKey: string; stepIndex: number; totalSteps: number }[]) {
-        pos[sp.treeKey] = { stepIndex: sp.stepIndex, totalSteps: sp.totalSteps };
+      const pos: Record<string, { stepIndex: number; totalSteps: number; verdict: string; reason: string }> = {};
+      for (const sp of (d?.skillProgress ?? []) as { treeKey: string; stepIndex: number; totalSteps: number; verdict: string; reason: string }[]) {
+        pos[sp.treeKey] = { stepIndex: sp.stepIndex, totalSteps: sp.totalSteps, verdict: sp.verdict, reason: sp.reason };
       }
       setSkillPos(pos);
       setLeanGain(remainingLeanGainKg(ageMonths, sexKey));
@@ -311,8 +311,14 @@ export default function PeakPage() {
                   const pos = skillPos[mst.skillTree];
                   if (tree && targetIdx >= 0) {
                     const at = pos?.stepIndex ?? -1;
-                    skillDone = at >= targetIdx;
+                    // Validated completion, not mere arrival: past the target
+                    // step, or AT it with the target hit 2 sessions running
+                    // ("advance") — top-of-tree steps report the own-it hold.
+                    skillDone = at > targetIdx
+                      || (at === targetIdx && pos?.verdict === "advance")
+                      || (at === targetIdx && (pos?.reason ?? "").startsWith("Top of the tree"));
                     skillPct = at >= 0 ? Math.min(100, Math.round(((at + 1) / (targetIdx + 1)) * 100)) : 0;
+                    if (skillDone) skillPct = 100;
                   }
                 }
                 const pct = current && targetKg ? Math.min(100, Math.round((current / targetKg) * 100)) : skillPct;
