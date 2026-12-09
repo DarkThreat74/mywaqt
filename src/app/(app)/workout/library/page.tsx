@@ -6,6 +6,7 @@ import { EXERCISES, MUSCLE_GROUP, GROUPS, exerciseFamilyKey, type Exercise } fro
 import { ExerciseMedia } from "@/lib/workout/diagrams";
 import { SCIENCE } from "@/lib/workout/science";
 import { tierColor } from "@/lib/workout/tiers";
+import { ArchetypePicker, type PickedExercise } from "@/components/workout/ArchetypePicker";
 
 const TIERS = ["all", "S", "A", "B", "C", "D", "F"] as const;
 
@@ -50,10 +51,11 @@ export default function LibraryPage() {
         <span className="ml-auto text-[10px]" style={{ color: "var(--color-ink-muted)" }}>{list.length}</span>
       </div>
 
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…"
+      <input id="library-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…"
         className="mt-3 w-full rounded-lg border px-3 py-2 text-xs outline-none"
         style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }} />
 
+      {search && (
       <div className="mt-2 flex gap-1">
         {TIERS.map((t) => (
           <button key={t} type="button" onClick={() => setTierFilter(t)}
@@ -63,7 +65,9 @@ export default function LibraryPage() {
           </button>
         ))}
       </div>
+      )}
 
+      {search && (
       <div className="relative mt-2">
         <button type="button" onClick={() => setOpen(!open)}
           className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs"
@@ -83,7 +87,8 @@ export default function LibraryPage() {
           </div>
         )}
       </div>
-      {groupFilter !== "all" && (
+      )}
+      {search && groupFilter !== "all" && (
         <div className="mt-2 flex flex-wrap gap-1">
           {[{ key: "all", label: "All" }, ...(GROUPS.find((g) => g.key === groupFilter)?.heads || [])].map((h) => (
             <button key={h.key} type="button" onClick={() => setHeadFilter(h.key)}
@@ -95,6 +100,25 @@ export default function LibraryPage() {
         </div>
       )}
 
+      {/* Browse = the drill-down configurator (idle) or flat results (typing).
+          Picking a card opens its detail sheet either way. */}
+      {!search && (
+        <div className="mt-3">
+          <ArchetypePicker
+            catalog={EXERCISES}
+            onPick={(picked: PickedExercise) => {
+              const target = EXERCISES.find((e) => e.slug === picked.slug)
+                ?? (picked.baseSlug ? EXERCISES.find((e) => e.slug === picked.baseSlug) : undefined);
+              if (target) setView(target);
+            }}
+            onSearchMode={() => {
+              const el = document.getElementById("library-search");
+              el?.focus();
+            }}
+          />
+        </div>
+      )}
+      {search && (
       <div className="mt-3 space-y-1.5">
         {groups.map(([x, ...variants]) => (
           <div key={x.slug}>
@@ -142,7 +166,8 @@ export default function LibraryPage() {
           </p>
         )}
       </div>
-      {!filtering && !showAll && allGroups.length > 60 && (
+      )}
+      {!filtering && search && !showAll && allGroups.length > 60 && (
         <button type="button" onClick={() => setShowAll(true)}
           className="mt-3 w-full rounded-lg border py-2.5 text-xs font-medium"
           style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
