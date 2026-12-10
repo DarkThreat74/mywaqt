@@ -366,6 +366,52 @@ export const FOCUS_PARTS: { key: string; label: string; muscles: string[] }[] = 
 ];
 export const FOCUS_EMPHASIS = 1.25;
 
+// ─── Realism layer ─────────────────────────────────────────────────────────
+// 1. NEURAL ADAPTATION: the first months of strength gain are mostly motor
+//    learning, not hypertrophy (documented since Moritani & deVries 1979 —
+//    neural factors dominate ~the first 8-10 weeks, hypertrophy only becomes
+//    the driver after). Projecting SIZE from an early strength slope without
+//    discounting is the single biggest inflation source for novices.
+//    Ramps 0.5 → 1.0 linearly across the first 9 training months.
+export function neuralSizeFactor(trainingMonths: number): number {
+  return Math.min(1, 0.5 + (Math.max(0, trainingMonths) / 9) * 0.5);
+}
+
+// 2. SLOPE EVIDENCE: a slope fitted on two or three noisy weeks is not a
+//    measurement — it's a guess. Blend it toward the population prior with
+//    weight proportional to evidence depth (full trust at 4+ months of logs).
+export function blendGrowth(measured: number | undefined, prior: number, evidenceMonths: number): number {
+  if (measured === undefined) return prior;
+  const w = Math.min(1, Math.max(0.2, evidenceMonths / 4));
+  return measured * w + prior * (1 - w);
+}
+
+// 3. TRAJECTORY: the month-by-month path matters more than the endpoint —
+//    showing the curve flatten is what makes the projection believable.
+export function simulateTrajectory(currentFrac: number, targetFrac: number, baseGrowth: number, months: number): number[] {
+  const out: number[] = [];
+  let frac = Math.max(currentFrac, 0.05);
+  for (let m = 0; m <= months; m++) {
+    out.push(Math.min(frac / targetFrac, 1));
+    const progress = Math.min(frac / targetFrac, 0.999);
+    const gain = frac * baseGrowth * Math.max(0.12, 1 - Math.pow(progress, 3));
+    frac += Math.max(gain, frac * baseGrowth * 0.02);
+  }
+  return out;
+}
+
+/** Weighted overall physique completion (0-1): emphasis-weighted mean of
+ *  per-muscle target completion. The single number the trajectory charts. */
+export function physiqueCompletion(projections: MuscleProjection[], emphasis: Record<string, number>): number {
+  let acc = 0, wSum = 0;
+  for (const p of projections) {
+    const w = emphasis[p.muscle] ?? 1;
+    acc += Math.min(p.currentFrac / p.targetFrac, 1) * w;
+    wSum += w;
+  }
+  return wSum > 0 ? acc / wSum : 0;
+}
+
 // ─── Projection core ────────────────────────────────────────────────────────
 export interface MuscleProjection {
   muscle: string;
@@ -437,10 +483,18 @@ export interface ProjectionInput {
   muscles: string[];
   /** muscle → actual weekly effective sets + landmarks, from the progress API */
   volume?: Record<string, { effSets: number; mev: number; mrv: number }>;
+  /** depth of logged history in months — the evidence weight for measured
+   *  slopes. Distinct from trainingMonths (stated experience): an advanced
+   *  lifter with two weeks of logs still has noisy slopes. */
+  evidenceMonths?: number;
 }
 
 export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
-  const fallback = fallbackMonthlyGrowth(input.trainingMonths);
+  // Adherence reality: population rates assume perfect programming executed
+  // perfectly. Even consistent trainees miss ~15% of sessions to life —
+  // illness, travel, motivation dips. Measured slopes already contain the
+  // user's real adherence; the fallback prior must price it in explicitly.
+  const fallback = fallbackMonthlyGrowth(input.trainingMonths) * 0.85;
   return input.muscles.map((muscle) => {
     const lift = MUSCLE_PROXY[muscle] ?? "squat";
     const measured = input.liftFrac[lift];
@@ -451,7 +505,10 @@ export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
     const emph = input.emphasis[muscle] ?? 1.0;
     const target = targetFraction(emph);
     const measuredSlope = input.liftGrowth[lift];
-    const potential = measuredSlope ?? fallback;
+    // Blend noisy measured slopes toward the population prior, then discount
+    // for neural adaptation — early strength gain is motor learning, not size.
+    const blended = blendGrowth(measuredSlope, fallback, input.evidenceMonths ?? input.trainingMonths);
+    const potential = blended * neuralSizeFactor(input.trainingMonths);
     // Volume honesty: growth scales with how the muscle is ACTUALLY trained.
     // Full strength on the fallback rate (which assumes optimal training);
     // sqrt-softened on measured slopes — a slope derived from real logs

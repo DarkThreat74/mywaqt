@@ -7,6 +7,7 @@ import {
   projectPhysique, overallMonths, fractionOfAdvanced,
   remainingLeanGainKg, simulateMonths, targetFraction,
   EXPERIENCE_LEVELS, FOCUS_PARTS, FOCUS_EMPHASIS, VOLUME_LANDMARKS,
+  simulateTrajectory,
   type MuscleProjection, type StandardLift, type ExperienceKey,
 } from "@/lib/workout/projection";
 import { MUSCLES } from "@/lib/workout/exercises-meta";
@@ -207,7 +208,7 @@ export default function PeakPage() {
       setLeanGain(remainingLeanGainKg(ageMonths, sexKey));
 
       const muscles = MUSCLES.map((m) => m.key as string).filter((k) => k !== "abs" && k !== "fingers" && k !== "hip_flexors" && k !== "tibialis");
-      setProjections(projectPhysique({ liftFrac, liftGrowth, trainingMonths: ageMonths, emphasis: {}, muscles, volume: vol }));
+      setProjections(projectPhysique({ liftFrac, liftGrowth, trainingMonths: ageMonths, evidenceMonths: inferredMonths, emphasis: {}, muscles, volume: vol }));
       setNowMs(Date.now());
       setLoaded(true);
     })();
@@ -230,6 +231,35 @@ export default function PeakPage() {
   }, [projections, target]);
 
   const overall = live && target ? overallMonths(live, effectiveEmphasis(target)) : live ? overallMonths(live) : null;
+
+  // ── Trajectory: the month-by-month path of overall physique completion.
+  // Seeing the curve flatten is what makes the projection believable — a bare
+  // number reads as arbitrary, a curve reads as physics. 24-month window.
+  const trajectory = useMemo(() => {
+    if (!live || !target) return null;
+    const eff = effectiveEmphasis(target);
+    const MONTHS = 24;
+    // per-muscle simulated paths, then emphasis-weighted mean per month
+    const paths = live.map((p) => ({
+      w: eff[p.muscle] ?? 1,
+      path: simulateTrajectory(p.currentFrac, p.targetFrac, p.monthlyGrowth, MONTHS),
+    }));
+    const wSum = paths.reduce((a, b) => a + b.w, 0) || 1;
+    const curve: number[] = [];
+    for (let m = 0; m <= MONTHS; m++) {
+      curve.push(paths.reduce((acc, pp) => acc + pp.path[m] * pp.w, 0) / wSum);
+    }
+    const now = curve[0];
+    // visible-change threshold: ~8 points of overall completion is the honest
+    // "people notice" delta — a novice gains it in months, advanced in a year+
+    const visIdx = curve.findIndex((v) => v >= now + 0.08);
+    return {
+      curve,
+      now,
+      at6: curve[6], at12: curve[12], at24: curve[24],
+      visibleMonths: visIdx > 0 ? visIdx : null,
+    };
+  }, [live, target]);
   const targetDate = overall && nowMs ? new Date(nowMs + overall * 2592000000) : null;
   const pickedGoals = (target?.goals ?? []).map((k) => PHYSIQUE_GOALS.find((g) => g.key === k)).filter((g): g is NonNullable<typeof g> => !!g);
 
@@ -459,6 +489,49 @@ export default function PeakPage() {
           </p>
         )}
       </div>
+
+      {/* Trajectory — the shape of the next two years, not just the endpoint */}
+      {!editingGoals && trajectory && trajectory.now < 0.98 && (
+        <div className="mt-4 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>The path, month by month</h2>
+            <span className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+              {Math.round(trajectory.now * 100)}% there
+            </span>
+          </div>
+          <svg viewBox="0 0 300 80" className="mt-2 w-full" style={{ display: "block" }} aria-hidden="true">
+            {/* gridlines at 25/50/75% */}
+            {[0.25, 0.5, 0.75].map((g) => (
+              <line key={g} x1="0" x2="300" y1={72 - g * 64} y2={72 - g * 64}
+                stroke="var(--color-paper-2)" strokeWidth="1" />
+            ))}
+            <polyline
+              fill="none"
+              stroke="var(--color-ink)"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              points={trajectory.curve.map((v, i) => `${(i / 24) * 300},${72 - Math.min(v, 1) * 64}`).join(" ")}
+            />
+            {/* checkpoint dots at 6/12/24 months */}
+            {[6, 12, 24].map((m) => (
+              <circle key={m} cx={(m / 24) * 300} cy={72 - Math.min(trajectory.curve[m], 1) * 64}
+                r="2.5" fill="var(--color-accent)" />
+            ))}
+          </svg>
+          <div className="mt-1 flex justify-between text-[9px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+            <span>now</span><span>6 mo · {Math.round(trajectory.at6 * 100)}%</span>
+            <span>1 y · {Math.round(trajectory.at12 * 100)}%</span><span>2 y · {Math.round(trajectory.at24 * 100)}%</span>
+          </div>
+          {trajectory.visibleMonths !== null && (
+            <p className="mt-2.5 border-t pt-2.5 text-xs leading-relaxed" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
+              Visible difference — the point where people who know you start commenting —
+              in about <b style={{ color: "var(--color-ink)" }}>{fmtMonths(trajectory.visibleMonths)}</b> at
+              your current pattern. The curve flattens because it must: adaptation is
+              logarithmic, and the last 10% costs more than the first 90%.
+            </p>
+          )}
+        </div>
+      )}
 
       {editingGoals && goalPicker(commitGoals)}
 
