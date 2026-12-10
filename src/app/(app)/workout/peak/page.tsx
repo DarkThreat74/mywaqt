@@ -7,7 +7,8 @@ import {
   projectPhysique, overallMonths, fractionOfAdvanced,
   remainingLeanGainKg, simulateMonths, targetFraction,
   EXPERIENCE_LEVELS, FOCUS_PARTS, FOCUS_EMPHASIS, VOLUME_LANDMARKS,
-  simulateTrajectory,
+  simulateTrajectory, NUTRITION_PHASES, PROTEIN_LEVELS, caseyButtCeilingKg,
+  type NutritionPhaseKey, type ProteinKey,
   type MuscleProjection, type StandardLift, type ExperienceKey,
 } from "@/lib/workout/projection";
 import { MUSCLES } from "@/lib/workout/exercises-meta";
@@ -21,6 +22,11 @@ type Target = {
   experience?: ExperienceKey;
   sessionsPerWeek?: number;
   focus?: string[];
+  nutrition?: NutritionPhaseKey;
+  protein?: ProteinKey;
+  returning?: boolean;
+  wristCm?: number;
+  ankleCm?: number;
 };
 
 const REGION_ORDER: [string, string[]][] = [
@@ -61,12 +67,20 @@ export default function PeakPage() {
   const [draftExp, setDraftExp] = useState<ExperienceKey | null>(null);
   const [draftFreq, setDraftFreq] = useState<number | null>(null);
   const [draftFocus, setDraftFocus] = useState<string[]>([]);
+  const [draftNutrition, setDraftNutrition] = useState<NutritionPhaseKey | null>(null);
+  const [draftProtein, setDraftProtein] = useState<ProteinKey | null>(null);
+  const [draftReturning, setDraftReturning] = useState(false);
   const [projections, setProjections] = useState<MuscleProjection[] | null>(null);
   const [leanGain, setLeanGain] = useState<number | null>(null);
   const [trainingMonths, setTrainingMonths] = useState(0);
   const [liftE1, setLiftE1] = useState<Partial<Record<StandardLift, number>>>({});
   const [skillPos, setSkillPos] = useState<Record<string, { stepIndex: number; totalSteps: number; verdict: string; reason: string }>>({});
   const [bw, setBw] = useState(0);
+  const [bodyfatPct, setBodyfatPct] = useState<number | null>(null);
+  const [heightCm, setHeightCm] = useState<number | null>(null);
+  const [wristIn, setWristIn] = useState("");
+  const [ankleIn, setAnkleIn] = useState("");
+  const [frameOpen, setFrameOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [customizing, setCustomizing] = useState(false);
@@ -101,6 +115,11 @@ export default function PeakPage() {
       experience: draftExp ?? target?.experience,
       sessionsPerWeek: draftFreq ?? target?.sessionsPerWeek,
       focus: draftFocus.length ? draftFocus : target?.focus,
+      nutrition: draftNutrition ?? target?.nutrition,
+      protein: draftProtein ?? target?.protein,
+      returning: draftReturning || target?.returning,
+      wristCm: target?.wristCm,
+      ankleCm: target?.ankleCm,
     };
     setTarget(t);
     setEditingGoals(false);
@@ -148,6 +167,11 @@ export default function PeakPage() {
           if (typeof pt.experience === "string") setDraftExp(pt.experience as ExperienceKey);
           if (typeof pt.sessionsPerWeek === "number") setDraftFreq(pt.sessionsPerWeek);
           if (Array.isArray(pt.focus)) setDraftFocus(pt.focus);
+          if (typeof pt.nutrition === "string") setDraftNutrition(pt.nutrition as NutritionPhaseKey);
+          if (typeof pt.protein === "string") setDraftProtein(pt.protein as ProteinKey);
+          if (pt.returning === true) setDraftReturning(true);
+          if (typeof pt.wristCm === "number") setWristIn(String(pt.wristCm));
+          if (typeof pt.ankleCm === "number") setAnkleIn(String(pt.ankleCm));
         }
       }
 
@@ -208,7 +232,17 @@ export default function PeakPage() {
       setLeanGain(remainingLeanGainKg(ageMonths, sexKey));
 
       const muscles = MUSCLES.map((m) => m.key as string).filter((k) => k !== "abs" && k !== "fingers" && k !== "hip_flexors" && k !== "tibialis");
-      setProjections(projectPhysique({ liftFrac, liftGrowth, trainingMonths: ageMonths, evidenceMonths: inferredMonths, emphasis: {}, muscles, volume: vol }));
+      const pt0 = prefs?.physiqueTarget ?? {};
+      setBodyfatPct(typeof prefs?.bodyfatPct === "number" && prefs.bodyfatPct > 3 && prefs.bodyfatPct < 60 ? prefs.bodyfatPct : null);
+      setHeightCm(typeof prefs?.heightCm === "number" ? prefs.heightCm : null);
+      setProjections(projectPhysique({
+        liftFrac, liftGrowth, trainingMonths: ageMonths, evidenceMonths: inferredMonths,
+        emphasis: {}, muscles, volume: vol,
+        nutrition: typeof pt0.nutrition === "string" ? pt0.nutrition : undefined,
+        protein: typeof pt0.protein === "string" ? pt0.protein : undefined,
+        birthYear: typeof prefs?.birthYear === "number" ? prefs.birthYear : undefined,
+        returning: pt0.returning === true,
+      }));
       setNowMs(Date.now());
       setLoaded(true);
     })();
@@ -316,11 +350,12 @@ export default function PeakPage() {
   // no decorative questions. experience sets the base rate, frequency anchors
   // feasibility, goals shape targets, focus parts concentrate emphasis. ──
   if (!target) {
-    const STEPS = ["experience", "frequency", "goals", "focus"] as const;
-    const cur = STEPS[Math.min(step, 3)];
+    const STEPS = ["experience", "frequency", "nutrition", "goals", "focus"] as const;
+    const cur = STEPS[Math.min(step, 4)];
     const canNext =
       cur === "experience" ? draftExp !== null :
       cur === "frequency" ? draftFreq !== null :
+      cur === "nutrition" ? draftNutrition !== null && draftProtein !== null :
       cur === "goals" ? draft.length > 0 :
       true;
     const last = cur === "focus";
@@ -361,6 +396,20 @@ export default function PeakPage() {
                 </button>
               ))}
             </div>
+            <button type="button" onClick={() => setDraftReturning((v) => !v)}
+              className="mt-3 flex w-full items-center gap-2.5 rounded-xl border p-3 text-left transition-colors hover:bg-[var(--color-paper-2)]"
+              style={card(draftReturning)}>
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px]"
+                style={{ borderColor: "var(--color-ink)", backgroundColor: draftReturning ? "var(--color-ink)" : "transparent", color: "var(--color-paper)" }}>
+                {draftReturning ? "✓" : ""}
+              </span>
+              <span>
+                <span className="block text-sm font-medium" style={{ color: "var(--color-ink)" }}>I&apos;m returning after a long break</span>
+                <span className="block text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                  Muscle memory is real — regaining what you had is much faster than building it
+                </span>
+              </span>
+            </button>
           </div>
         )}
 
@@ -378,6 +427,37 @@ export default function PeakPage() {
                   style={card(draftFreq === n)}>
                   <span className="block text-xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{n}{n === 5 ? "+" : ""}</span>
                   <span className="block text-[10px]" style={{ color: "var(--color-ink-muted)" }}>days</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {cur === "nutrition" && (
+          <div className="mt-5">
+            <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>How are you eating?</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+              Muscle is built in the kitchen as much as the gym — a deficit nearly halts
+              growth once you&apos;re past the novice stage.
+            </p>
+            <div className="mt-3 space-y-2">
+              {NUTRITION_PHASES.map((n) => (
+                <button key={n.key} type="button" onClick={() => setDraftNutrition(n.key)}
+                  className="block w-full rounded-xl border p-3.5 text-left transition-colors hover:bg-[var(--color-paper-2)]"
+                  style={card(draftNutrition === n.key)}>
+                  <span className="block text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{n.label}</span>
+                  <span className="mt-0.5 block text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{n.hint}</span>
+                </button>
+              ))}
+            </div>
+            <h3 className="mt-5 text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Do you hit your protein target?</h3>
+            <div className="mt-2 space-y-2">
+              {PROTEIN_LEVELS.map((pl) => (
+                <button key={pl.key} type="button" onClick={() => setDraftProtein(pl.key)}
+                  className="block w-full rounded-xl border p-3 text-left transition-colors hover:bg-[var(--color-paper-2)]"
+                  style={card(draftProtein === pl.key)}>
+                  <span className="block text-sm font-medium" style={{ color: "var(--color-ink)" }}>{pl.label}</span>
+                  <span className="block text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{pl.hint}</span>
                 </button>
               ))}
             </div>
@@ -529,6 +609,75 @@ export default function PeakPage() {
               your current pattern. The curve flattens because it must: adaptation is
               logarithmic, and the last 10% costs more than the first 90%.
             </p>
+          )}
+        </div>
+      )}
+
+      {/* Frame ceiling — the skeletal reality anchor. Optional: without wrist/
+          ankle the generic McDonald budget is all we know; with them the
+          ceiling personalizes. */}
+      {!editingGoals && heightCm && (
+        <div className="mt-4 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+          <button type="button" onClick={() => setFrameOpen((v) => !v)}
+            className="flex w-full items-center justify-between text-left">
+            <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Your frame&apos;s natural ceiling</h2>
+            <span className="text-xs" style={{ color: "var(--color-ink-muted)" }}>{frameOpen ? "−" : "+"}</span>
+          </button>
+          {frameOpen && (
+            <div className="mt-2">
+              <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+                Casey Butt&apos;s formula, derived from ~300 drug-free champions: skeleton size
+                bounds how much muscle you can ever carry. Measure wrist below the bony lump,
+                ankle at its smallest point.
+              </p>
+              <div className="mt-2.5 flex gap-2">
+                <label className="flex-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                  Wrist cm
+                  <input inputMode="decimal" value={wristIn} onChange={(e) => setWristIn(e.target.value)}
+                    className="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm tabular-nums"
+                    style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)", backgroundColor: "var(--color-paper)" }} />
+                </label>
+                <label className="flex-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                  Ankle cm
+                  <input inputMode="decimal" value={ankleIn} onChange={(e) => setAnkleIn(e.target.value)}
+                    className="mt-1 w-full rounded-lg border px-2 py-1.5 text-sm tabular-nums"
+                    style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)", backgroundColor: "var(--color-paper)" }} />
+                </label>
+                <button type="button"
+                  disabled={saving || !(parseFloat(wristIn) > 10 && parseFloat(ankleIn) > 15)}
+                  onClick={() => {
+                    const t: Target = { ...target, wristCm: parseFloat(wristIn), ankleCm: parseFloat(ankleIn) };
+                    setTarget(t);
+                    void persist(t);
+                  }}
+                  className="self-end rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+                  style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
+                  Save
+                </button>
+              </div>
+              {target.wristCm != null && target.ankleCm != null && (() => {
+                const bf = bodyfatPct ?? 10;
+                const ceiling = caseyButtCeilingKg(heightCm, target.wristCm, target.ankleCm, bf);
+                const realistic = Math.round(ceiling * 0.95 * 10) / 10;
+                const leanNow = bw > 0 ? Math.round(bw * (1 - (bodyfatPct ?? 15) / 100) * 10) / 10 : null;
+                return (
+                  <div className="mt-3 border-t pt-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
+                    <p className="text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+                      Maximum lean mass your frame can carry naturally:{" "}
+                      <b style={{ color: "var(--color-ink)" }}>~{ceiling} kg</b> at {bodyfatPct ?? 10}% body fat
+                      (realistically achievable: ~{realistic} kg).
+                      {leanGain !== null && leanGain > 0 && (
+                        <> The career budget model says you have <b style={{ color: "var(--color-ink)" }}>~{leanGain} kg</b> of
+                        growth left — where the two disagree, the smaller number is the truth.</>
+                      )}
+                      {leanNow !== null && (
+                        <> Your current lean mass is roughly {leanNow} kg{bodyfatPct === null ? " (assuming ~15% bf — set body fat in your profile to sharpen this)" : ""}.</>
+                      )}
+                    </p>
+                  </div>
+                );
+              })()}
+            </div>
           )}
         </div>
       )}

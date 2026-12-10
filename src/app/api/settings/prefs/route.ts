@@ -72,13 +72,19 @@ async function updatePrefs(request: NextRequest) {
       }
       // Questionnaire fields: experience level sets progression rates, weekly
       // frequency anchors feasibility, focus parts concentrate emphasis.
-      const tt = t as { experience?: unknown; sessionsPerWeek?: unknown; focus?: unknown };
+      const tt = t as { experience?: unknown; sessionsPerWeek?: unknown; focus?: unknown; nutrition?: unknown; protein?: unknown; returning?: unknown };
       const experience = typeof tt.experience === "string" && tt.experience.length <= 20 ? tt.experience : undefined;
       const sessionsPerWeek = typeof tt.sessionsPerWeek === "number" && tt.sessionsPerWeek >= 1 && tt.sessionsPerWeek <= 7
         ? Math.round(tt.sessionsPerWeek) : undefined;
       const focus = Array.isArray(tt.focus)
         ? tt.focus.filter((f): f is string => typeof f === "string" && f.length <= 20).slice(0, 3) : undefined;
-      patch.physiqueTarget = { goals: validGoals, emphasis, experience, sessionsPerWeek, focus, updatedAt: new Date().toISOString() };
+      const nutrition = typeof tt.nutrition === "string" && tt.nutrition.length <= 20 ? tt.nutrition : undefined;
+      const protein = typeof tt.protein === "string" && tt.protein.length <= 20 ? tt.protein : undefined;
+      const returning = tt.returning === true ? true : undefined;
+      const tt2 = tt as { wristCm?: unknown; ankleCm?: unknown };
+      const wristCm = typeof tt2.wristCm === "number" && tt2.wristCm >= 10 && tt2.wristCm <= 30 ? Math.round(tt2.wristCm * 10) / 10 : undefined;
+      const ankleCm = typeof tt2.ankleCm === "number" && tt2.ankleCm >= 15 && tt2.ankleCm <= 40 ? Math.round(tt2.ankleCm * 10) / 10 : undefined;
+      patch.physiqueTarget = { goals: validGoals, emphasis, experience, sessionsPerWeek, focus, nutrition, protein, returning, wristCm, ankleCm, updatedAt: new Date().toISOString() };
     } else if (typeof t.archetype === "string" && t.archetype.length <= 40) {
       const emphasis: Record<string, number> = {};
       if (t.emphasis && typeof t.emphasis === "object") {

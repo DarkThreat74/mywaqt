@@ -352,6 +352,27 @@ export function volumeMultiplier(zone: VolumeZone): number {
   return zone === "none" ? 0.15 : zone === "low" ? 0.5 : zone === "over" ? 0.8 : 1.0;
 }
 
+/** Smooth dose-response: hypertrophy vs weekly volume is a diminishing-returns
+ *  curve, not a step — control points interpolated piecewise-linearly:
+ *  0 sets -> 0.1, MEV -> 0.7 (the growth floor is ~70% of best), MAV midpoint
+ *  -> 1.0, MRV -> 0.95, beyond MRV junk volume decays the return. */
+export function volumeDoseResponse(effSets: number | undefined, mev: number, mrv: number): number {
+  if (effSets === undefined) return 1.0; // unknown — no evidence to adjust
+  const mav = (mev + mrv) / 2;
+  const pts: [number, number][] = [
+    [0, 0.1], [mev * 0.5, 0.4], [mev, 0.7], [mav, 1.0], [mrv, 0.95], [mrv * 1.4, 0.7], [mrv * 2, 0.55],
+  ];
+  if (effSets <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (effSets <= pts[i][0]) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      return y0 + ((effSets - x0) / (x1 - x0)) * (y1 - y0);
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+
 // ─── Focus parts — concrete anatomy beats abstract sliders ─────────────────
 // "Which body parts matter most to you" is a question users can actually
 // answer; each pick bumps that region's muscles ×1.25 emphasis.
@@ -365,6 +386,61 @@ export const FOCUS_PARTS: { key: string; label: string; muscles: string[] }[] = 
   { key: "core", label: "Core", muscles: ["upper_abs", "lower_abs", "obliques"] },
 ];
 export const FOCUS_EMPHASIS = 1.25;
+
+// ─── Nutrition, protein, age, frame — the rest of the evidence base ────────
+// MUSCLE GAIN IS COUPLED TO ENERGY BALANCE — the biggest realistic scenario
+// the engine was blind to. Evidence anchors: novice recomposition in a
+// deficit is documented (beginners gain lean while losing fat); trained
+// lifters in a deficit mostly maintain at best (Garthe 2011).
+export const NUTRITION_PHASES = [
+  { key: "bulk", label: "Eating to gain", hint: "small surplus — fastest muscle gain, some fat comes along", mult: 1.15 },
+  { key: "recomp", label: "Maintaining / recomp", hint: "eating at roughly maintenance — slow steady gain", mult: 1.0 },
+  { key: "cut", label: "Eating to lose fat", hint: "deficit — muscle gain nearly stalls once past novice stage", mult: 1.0 },
+] as const;
+export type NutritionPhaseKey = (typeof NUTRITION_PHASES)[number]["key"];
+export function nutritionMultiplier(phase: NutritionPhaseKey | undefined, trainingMonths: number): number {
+  if (phase === "bulk") return 1.15;
+  if (phase === "cut") return trainingMonths < 12 ? 0.55 : 0.25; // novice recomp is real; trained is not
+  return 1.0; // recomp or unspecified — never punish for not answering
+}
+
+// PROTEIN is the rate-limiting nutrient for hypertrophy — meta-analytic
+// consensus ~1.6g/kg/day as the response ceiling, meaningful shortfall below
+// ~1.2g/kg. Inconsistent intake caps the response roughly 10-20%.
+export const PROTEIN_LEVELS = [
+  { key: "hit", label: "Mostly yes", hint: "roughly bodyweight x 1.6g+ most days", mult: 1.0 },
+  { key: "inconsistent", label: "Inconsistent", hint: "some days yes, some days nowhere near", mult: 0.9 },
+  { key: "rarely", label: "Rarely think about it", hint: "no deliberate protein intake", mult: 0.78 },
+] as const;
+export type ProteinKey = (typeof PROTEIN_LEVELS)[number]["key"];
+export function proteinMultiplier(key: ProteinKey | undefined): number {
+  return PROTEIN_LEVELS.find((p) => p.key === key)?.mult ?? 1.0;
+}
+
+// ANABOLIC RESISTANCE — muscle protein synthesis response blunts with age
+// from the 40s onward; recovery capacity declines in parallel.
+export function ageMultiplier(birthYear: number | undefined, nowYear: number): number {
+  if (!birthYear) return 1.0;
+  const age = nowYear - birthYear;
+  if (age < 40) return 1.0;
+  if (age < 50) return 0.85;
+  if (age < 60) return 0.7;
+  return 0.55;
+}
+
+// FRAME CEILING — Casey Butt's maximum muscular potential, derived from ~300
+// drug-free champions 1947-2010: M = H^1.5 (sqrt(W)/322.4 + sqrt(A)/241.9)
+// (F/224 + 1), kg with cm inputs. 95% of max = realistically achievable.
+export function caseyButtCeilingKg(heightCm: number, wristCm: number, ankleCm: number, bfPct = 10): number {
+  const m = Math.pow(heightCm, 1.5) * (Math.sqrt(wristCm) / 322.4 + Math.sqrt(ankleCm) / 241.9) * (bfPct / 224 + 1);
+  return Math.round(m * 10) / 10;
+}
+
+// MUSCLE MEMORY — myonuclei acquired during prior training persist for
+// years; regaining lost muscle is dramatically faster than building it the
+// first time. Returning trainees: first 12 simulation months at 1.5x.
+export const RETRAIN_BOOST = 1.5;
+export const RETRAIN_MONTHS = 12;
 
 // ─── Realism layer ─────────────────────────────────────────────────────────
 // 1. NEURAL ADAPTATION: the first months of strength gain are mostly motor
@@ -456,7 +532,7 @@ export function targetFraction(emphasis: number): number {
  * 30 years at the current pattern is the honest way of saying "never —
  *  change the pattern" (the volume reality-check shows how).
  */
-export function simulateMonths(currentFrac: number, targetFrac: number, baseGrowth: number): number | null {
+export function simulateMonths(currentFrac: number, targetFrac: number, baseGrowth: number, retrainBoost = false): number | null {
   if (currentFrac >= targetFrac * 0.97) return null;
   let frac = Math.max(currentFrac, 0.05);
   let months = 0;
@@ -465,7 +541,10 @@ export function simulateMonths(currentFrac: number, targetFrac: number, baseGrow
     // Cubic decay: nearly full speed below 60% of target, half speed at 80%,
     // grinding crawl in the last stretch — matches how adaptation actually
     // decays (linear-ish novice gains, hard slowdown near the ceiling).
-    const gain = frac * baseGrowth * Math.max(0.12, 1 - Math.pow(progress, 3));
+    // Muscle memory: returning trainees regain at boosted speed for the
+    // first year (myonuclei persist — retraining is not training).
+    const boost = retrainBoost && months < RETRAIN_MONTHS ? RETRAIN_BOOST : 1;
+    const gain = frac * baseGrowth * boost * Math.max(0.12, 1 - Math.pow(progress, 3));
     frac += Math.max(gain, frac * baseGrowth * 0.02); // floor — never fully stalls
     months++;
     if (frac >= targetFrac * 0.97) return months;
@@ -487,6 +566,13 @@ export interface ProjectionInput {
    *  slopes. Distinct from trainingMonths (stated experience): an advanced
    *  lifter with two weeks of logs still has noisy slopes. */
   evidenceMonths?: number;
+  /** the rest of the evidence base — all optional, all defaulting neutral */
+  nutrition?: NutritionPhaseKey;
+  protein?: ProteinKey;
+  birthYear?: number;
+  /** true when the user is returning after a long layoff — muscle memory boost */
+  returning?: boolean;
+  nowYear?: number;
 }
 
 export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
@@ -517,9 +603,15 @@ export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
     // muscles that lag their proxy lift's prime movers (side delts vs bench).
     const vol = input.volume?.[muscle];
     const zone = volumeZone(vol?.effSets, vol?.mev ?? 4, vol?.mrv ?? 10);
-    const mult = volumeMultiplier(zone);
-    const growth = potential * (measuredSlope !== undefined ? Math.sqrt(mult) : mult);
-    const months = simulateMonths(currentFrac, target, growth);
+    // Smooth dose-response curve — step functions misprice the middle ground.
+    const mult = volumeDoseResponse(vol?.effSets, vol?.mev ?? 4, vol?.mrv ?? 10);
+    // The rest of the evidence base, multiplicative: energy balance, protein,
+    // age. All default to 1.0 when unanswered — never punish a skip.
+    const life = nutritionMultiplier(input.nutrition, input.trainingMonths)
+      * proteinMultiplier(input.protein)
+      * ageMultiplier(input.birthYear, input.nowYear ?? new Date().getFullYear());
+    const growth = potential * (measuredSlope !== undefined ? Math.sqrt(mult) : mult) * life;
+    const months = simulateMonths(currentFrac, target, growth, input.returning === true);
     return {
       muscle,
       currentFrac,
