@@ -404,7 +404,11 @@ export function targetFraction(emphasis: number): number {
  * Month-by-month simulation with diminishing returns:
  * effective monthly gain scales with (1 - progress)^1.5 — as you close in on
  * the target the same effort yields less, matching adaptation curves.
- * Returns months to reach 97% of target (asymptote-safe), capped at 360.
+ * Returns months to reach 97% of target, null when already there.
+ * Hitting the 360-month cap returns 360 — NOT null: null means "achieved",
+ * and rendering an unreachable muscle as achieved inverts the meaning.
+ * 30 years at the current pattern is the honest way of saying "never —
+ *  change the pattern" (the volume reality-check shows how).
  */
 export function simulateMonths(currentFrac: number, targetFrac: number, baseGrowth: number): number | null {
   if (currentFrac >= targetFrac * 0.97) return null;
@@ -420,7 +424,7 @@ export function simulateMonths(currentFrac: number, targetFrac: number, baseGrow
     months++;
     if (frac >= targetFrac * 0.97) return months;
   }
-  return null;
+  return 360;
 }
 
 export interface ProjectionInput {
@@ -446,13 +450,18 @@ export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
     const currentFrac = measured ?? 0.35;
     const emph = input.emphasis[muscle] ?? 1.0;
     const target = targetFraction(emph);
-    const potential = input.liftGrowth[lift] ?? fallback;
+    const measuredSlope = input.liftGrowth[lift];
+    const potential = measuredSlope ?? fallback;
     // Volume honesty: growth scales with how the muscle is ACTUALLY trained.
-    // "unknown" (no volume data at all — e.g. no logs yet) keeps the full
-    // potential rate but stays flagged est. — anything else would fabricate.
+    // Full strength on the fallback rate (which assumes optimal training);
+    // sqrt-softened on measured slopes — a slope derived from real logs
+    // already prices in the real volume, so applying the full multiplier
+    // would punish the same cause twice. The residual correction covers
+    // muscles that lag their proxy lift's prime movers (side delts vs bench).
     const vol = input.volume?.[muscle];
     const zone = volumeZone(vol?.effSets, vol?.mev ?? 4, vol?.mrv ?? 10);
-    const growth = potential * volumeMultiplier(zone);
+    const mult = volumeMultiplier(zone);
+    const growth = potential * (measuredSlope !== undefined ? Math.sqrt(mult) : mult);
     const months = simulateMonths(currentFrac, target, growth);
     return {
       muscle,
@@ -472,9 +481,19 @@ export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
   });
 }
 
-/** Overall countdown — the slowest muscle defines peak-physique arrival. */
-export function overallMonths(projections: MuscleProjection[]): number | null {
-  const pending = projections.map((p) => p.monthsToPeak).filter((m): m is number => m !== null);
+/** Overall countdown — the slowest RELEVANT muscle defines peak-physique
+ *  arrival. Relevant = goal-emphasized (the physique the user actually defined)
+ *  or actually trained. A muscle the user neither trains nor cares about —
+ *  neck, tibialis, adductors for most — must not drag the headline into
+ *  decades; it sits in its own row where the honest number still shows. */
+export function overallMonths(projections: MuscleProjection[], emphasis?: Record<string, number>): number | null {
+  const relevant = projections.filter((p) =>
+    (emphasis?.[p.muscle] ?? 1) > 1.02 ||
+    p.volumeZone === undefined ||          // legacy callers without volume data
+    p.volumeZone === "low" || p.volumeZone === "optimal" || p.volumeZone === "over"
+  );
+  const pool = relevant.length ? relevant : projections;
+  const pending = pool.map((p) => p.monthsToPeak).filter((m): m is number => m !== null);
   if (!pending.length) return null;
   return Math.max(...pending);
 }

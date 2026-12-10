@@ -35,6 +35,7 @@ function muscleLabel(key: string) {
 
 function fmtMonths(m: number | null): string {
   if (m === null) return "there";
+  if (m >= 300) return "25y+"; // simulation cap region — honest "not at this pattern"
   if (m < 1) return "<1 mo";
   if (m < 24) return `${m} mo`;
   return `${Math.floor(m / 12)}y ${m % 12 ? `${m % 12}mo` : ""}`.trim();
@@ -228,7 +229,7 @@ export default function PeakPage() {
     });
   }, [projections, target]);
 
-  const overall = live ? overallMonths(live) : null;
+  const overall = live && target ? overallMonths(live, effectiveEmphasis(target)) : live ? overallMonths(live) : null;
   const targetDate = overall && nowMs ? new Date(nowMs + overall * 2592000000) : null;
   const pickedGoals = (target?.goals ?? []).map((k) => PHYSIQUE_GOALS.find((g) => g.key === k)).filter((g): g is NonNullable<typeof g> => !!g);
 
