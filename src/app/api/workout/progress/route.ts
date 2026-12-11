@@ -419,11 +419,16 @@ export async function GET(request: NextRequest) {
       forearms: 36, grip: 36, fingers: 36, neck: 36,
       upper_abs: 36, lower_abs: 36, abs: 36, obliques: 36, tibialis: 36, wrist: 36,
     };
+    // Continuous failure-proximity dose-response — Robinson et al 2024
+    // (Sports Med, 55 studies): hypertrophy scales smoothly with closeness
+    // to failure (~9% less growth per rep left in reserve, shallow), NOT in
+    // the harsh steps the old weights used. RIR 2-4 training — the common
+    // sustainable style — was being undercounted by up to half.
     const rirWeight = (rir: number | null, t: string) => {
       if (t === "failure") return 1;
       if (t === "warmup") return 0;
       if (rir === null) return 0.75;
-      return rir <= 1 ? 1 : rir === 2 ? 0.8 : rir === 3 ? 0.5 : 0.25;
+      return Math.max(0.6, 1 - rir * 0.09);
     };
     const weekMs = 7 * 86400000;
     // Synergist credit (~0.3): pulldowns/rows also grow biceps/traps, presses

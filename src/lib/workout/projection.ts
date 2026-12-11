@@ -363,8 +363,15 @@ export function volumeMultiplier(zone: VolumeZone): number {
 export function volumeDoseResponse(effSets: number | undefined, mev: number, mrv: number): number {
   if (effSets === undefined) return 1.0; // unknown — no evidence to adjust
   const mav = (mev + mrv) / 2;
+  // 2025 weekly-volume meta-regressions (Pelland et al, Sports Med; Hamaide
+  // MSSE): growth keeps increasing with weekly volume — no cap found even
+  // past 40 fractional sets/week. Returns diminish per-set, but total growth
+  // never reverses — the old decay-to-0.55 contradicted the evidence.
+  // (Inefficiency is real but is a per-SESSION phenomenon — handled by the
+  // junk-volume ceiling — and a recovery/fatigue cost, which the freshness
+  // model prices separately.)
   const pts: [number, number][] = [
-    [0, 0.1], [mev * 0.5, 0.4], [mev, 0.7], [mav, 1.0], [mrv, 0.95], [mrv * 1.4, 0.7], [mrv * 2, 0.55],
+    [0, 0.1], [mev * 0.5, 0.4], [mev, 0.7], [mav, 1.0], [mrv, 1.0], [mrv * 2, 1.0],
   ];
   if (effSets <= pts[0][0]) return pts[0][1];
   for (let i = 1; i < pts.length; i++) {
