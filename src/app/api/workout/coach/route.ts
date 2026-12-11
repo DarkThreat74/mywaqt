@@ -156,13 +156,22 @@ export async function GET(request: NextRequest) {
     }
     const vols = [...weekVol.values()];
     const avgVol = vols.length ? vols.reduce((a, b) => a + b, 0) / vols.length : 0;
+    // Deload-week detection: a true deload is a deliberate dip, not a gap.
+    // Signature: volume in the 15-60% band of average AND the week before it
+ // was a full training week — distinguishing "easier on purpose" from life
+    // interruption (zero volume) or a slow fade (already declining).
+    const isDeloadWk = (wk: number) => {
+      const v = weekVol.get(wk) || 0;
+      const prev = weekVol.get(wk + 1) || 0;
+      return v > avgVol * 0.15 && v < avgVol * 0.6 && prev >= avgVol * 0.8;
+    };
     let weeksAccumulating = 0;
     for (let wk = 0; wk <= 30; wk++) {
       const v = weekVol.get(wk) || 0;
       if (wk === 0 && v === 0) continue; // current partial week doesn't break the streak
+      if (isDeloadWk(wk)) break; // deliberate reduction — accumulation resets behind it
       if (v > 0 && v >= avgVol * 0.4) weeksAccumulating++;
-      else if (v > 0 && v < avgVol * 0.4) break; // deload week — streak resets behind it
-      else break; // untrained week ends accumulation
+      else break; // untrained or collapsed week ends accumulation
     }
     const deload = deloadCheck({ weeksAccumulating, portfolioTrend, failureRate });
     const deloadInsights = deload.reason ? [{
@@ -207,13 +216,21 @@ export async function GET(request: NextRequest) {
       forearms: 36, grip: 36, fingers: 36, neck: 36,
       upper_abs: 36, lower_abs: 36, abs: 36, obliques: 36, tibialis: 36, wrist: 36,
     };
+    // Synergist-credited freshness — a biceps session is also 2 days after
+    // the pull session that hit them indirectly. Same synergy map as the
+    // progress pipeline; indirect loading resets the clock at the same
+    // weight the pipeline uses (half credit for compounds).
+    const SYN: Record<string, string[]> = { lats: ["biceps", "forearms", "upper_traps"], mid_back: ["biceps", "rear_delts", "forearms", "upper_traps"], rear_delts: ["upper_traps"], chest: ["triceps", "front_delts"], upper_chest: ["front_delts", "triceps"], lower_chest: ["triceps"], quads: ["glutes", "adductors"], hamstrings: ["glutes"], front_delts: ["triceps", "side_delts"], side_delts: ["upper_traps"], glutes: ["hamstrings"], biceps: ["forearms"], back: ["biceps"] };
     const muscleLastAt = new Map<string, number>();
+    const touch = (m: string, at: number) => { if (at > (muscleLastAt.get(m) || 0)) muscleLastAt.set(m, at); };
     for (const r of sets) {
       if (!r.done || r.setType === "warmup" || !(r.reps && r.reps > 0)) continue;
-      const m = EXERCISES.find((e) => e.slug === r.slug)?.muscle;
+      const ex = EXERCISES.find((e) => e.slug === r.slug);
+      const m = ex?.muscle;
       const at = sessionAt.get(r.sessionId);
       if (!m || !at) continue;
-      if (at > (muscleLastAt.get(m) || 0)) muscleLastAt.set(m, at);
+      touch(m, at);
+      if (ex?.compound) for (const syn of SYN[m] || []) touch(syn, at);
     }
     const recommendations: Record<string, ReturnType<typeof recommendForMuscle>> = {};
     const trainedMuscles = [...new Set(sets.filter((r) => r.done).map((r) => EXERCISES.find((e) => e.slug === r.slug)?.muscle).filter((m): m is string => !!m))];

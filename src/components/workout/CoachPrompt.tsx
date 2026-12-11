@@ -49,18 +49,18 @@ export default function CoachPrompt({
 
   return (
     <div key={id} className="fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-4 pointer-events-none">
-      <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-xl">
+      <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-[var(--color-accent-faint)] bg-[var(--color-paper)] p-4 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <p className="text-sm font-medium leading-snug">{question}</p>
           <button
             aria-label="Dismiss"
             onClick={() => { if (!done.current) { done.current = true; onClose(); } }}
-            className="shrink-0 rounded-full px-2 py-0.5 text-[var(--color-muted)] hover:bg-[var(--color-bg)]"
+            className="shrink-0 rounded-full px-2 py-0.5 text-[var(--color-ink-muted)] hover:bg-[var(--color-background)]"
           >
             ✕
           </button>
         </div>
-        {hint && <p className="mt-1 text-xs text-[var(--color-muted)]">{hint}</p>}
+        {hint && <p className="mt-1 text-xs text-[var(--color-ink-muted)]">{hint}</p>}
         {input && (
           <form
             className="mt-3 flex gap-2"
@@ -71,7 +71,7 @@ export default function CoachPrompt({
             }}
           >
             <input name="v" type="number" step="0.1" min="30" max="300" required placeholder={input.placeholder}
-              className="w-24 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-1.5 text-sm" />
+              className="w-24 rounded-lg border border-[var(--color-accent-faint)] bg-[var(--color-background)] px-3 py-1.5 text-sm" />
             <button type="submit" className="rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-sm text-white">Save {input.unit}</button>
           </form>
         )}
@@ -80,13 +80,13 @@ export default function CoachPrompt({
             <button
               key={o.key}
               onClick={() => pick(o.key)}
-              className="rounded-full border border-[var(--color-border)] px-3 py-1.5 text-sm hover:bg-[var(--color-bg)]"
+              className="rounded-full border border-[var(--color-accent-faint)] px-3 py-1.5 text-sm hover:bg-[var(--color-background)]"
             >
               {o.label}
             </button>
           ))}
         </div>
-        <div className="mt-3 h-0.5 w-full overflow-hidden rounded bg-[var(--color-bg)]">
+        <div className="mt-3 h-0.5 w-full overflow-hidden rounded bg-[var(--color-background)]">
           <div
             className="h-full bg-[var(--color-accent)] transition-[width] duration-1000 ease-linear"
             style={{ width: `${(left / timeoutSec) * 100}%` }}

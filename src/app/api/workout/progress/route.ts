@@ -461,6 +461,19 @@ export async function GET(request: NextRequest) {
       if (rir === null) return 0.75;
       return Math.max(0.6, 1 - rir * 0.09);
     };
+    // Subjective volume-response channel — the 2-tap feedback, consumed
+    // quantitatively. Consistent "too much" suppresses volume-increase
+    // advice (adding sets to an already-overreaching athlete is the classic
+    // coach error); consistent "too easy" raises the suggested increment.
+    // Thresholds mirror the coach endpoint: min 3 answers, 2 agreeing.
+    const feelPerSess = new Map<string, string>();
+    for (const row of rows) {
+      const f = (row.readiness as { feel?: string } | null)?.feel;
+      if (f && !feelPerSess.has(row.sessionId)) feelPerSess.set(row.sessionId, f);
+    }
+    const feels = [...feelPerSess.values()].slice(0, 5);
+    const feelMuch = feels.length >= 3 && feels.filter((f) => f === "much").length >= 2;
+    const feelEasy = feels.length >= 3 && feels.filter((f) => f === "easy").length >= 2;
     const weekMs = 7 * 86400000;
     // Synergist credit (~0.3): pulldowns/rows also grow biceps/traps, presses
     // grow triceps/front delts — RP fractional-volume model. Hoisted so
@@ -592,6 +605,7 @@ export async function GET(request: NextRequest) {
       // Tendon ramp guard: collagen adapts 2-3 weeks slower than muscle, so a
       // sharp volume spike is a tendon-injury setup even when muscles feel
       // fine — the classic pattern is elbow pain at week 4-6 of a ramp.
+      // feelSignal is hoisted below
       const eff4 = (eff4Week.get(muscle) || 0) / 4;
       const rampCaution = eff4 >= 2 && eff > eff4 * 1.3 && eff > lo * 0.5;
       const status =
@@ -606,6 +620,8 @@ export async function GET(request: NextRequest) {
         rampCaution ? "tendon caution — volume jumped >30% (research cap ~20%); collagen adapts 2-3wk behind muscle" :
         junkVolume ? "split it — past ~11 sets in one session returns are marginal; move sets to another day" :
         eff < lo * 0.5 ? "below maintenance" :
+        eff < lo && feelMuch ? "hold — recent sessions felt heavy" :
+        eff < lo && feelEasy ? `+${Math.ceil(lo - eff) + 2} sets (headroom — sessions feel easy)` :
         eff < lo ? `+${Math.ceil(lo - eff)} sets` :
         eff > hi ? "deload" :
         status === "stalling" ? "vary it" : null;
