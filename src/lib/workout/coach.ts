@@ -512,9 +512,9 @@ export interface SplitIssue {
 const PATTERN_GROUPS: { key: string; label: string; test: (pattern: string) => boolean }[] = [
   { key: "hinge", label: "a hip hinge (RDL/deadlift family)", test: (p) => /hinge|deadlift|rdl/.test(p) },
   { key: "squat", label: "a squat pattern", test: (p) => /squat|leg-press|lunge|split/.test(p) },
-  { key: "hpush", label: "a horizontal push", test: (p) => /horizontal-push|bench/.test(p) && !/overhead|vertical/.test(p) },
-  { key: "hpull", label: "a horizontal pull (row family)", test: (p) => /row/.test(p) },
-  { key: "vpull", label: "a vertical pull (pulldown/pull-up)", test: (p) => /pulldown|pull-up|pullup|vertical-pull/.test(p) },
+  { key: "hpush", label: "a horizontal push", test: (p) => /horizontal_push|incline_push/.test(p) },
+  { key: "hpull", label: "a horizontal pull (row family)", test: (p) => /horizontal_pull|scap_retraction/.test(p) },
+  { key: "vpull", label: "a vertical pull (pulldown/pull-up)", test: (p) => /vertical_pull|scap_depression/.test(p) },
 ];
 
 const COLLIDERS: Record<string, string[]> = {

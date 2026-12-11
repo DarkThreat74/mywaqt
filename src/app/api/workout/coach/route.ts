@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
         id: schema.workoutSessions.id,
         startedAt: schema.workoutSessions.startedAt,
         endedAt: schema.workoutSessions.endedAt,
+        readiness: schema.workoutSessions.readiness,
       })
       .from(schema.workoutSessions)
       .where(and(eq(schema.workoutSessions.userId, session.userId), isNotNull(schema.workoutSessions.endedAt)))
@@ -55,6 +56,37 @@ export async function GET(request: NextRequest) {
       startedAt: new Date(new Date(s.startedAt).getTime() + shift),
       endedAt: s.endedAt ? new Date(new Date(s.endedAt).getTime() + shift) : null,
     }));
+    // Subjective volume-response channel: the 2-tap post-session feedback,
+    // now consumed. Two or more "too much" in the last five answered
+    // sessions = volume is outpacing recovery; two or more "too easy" =
+    // headroom. Single answers never move the needle — one noisy day is
+    // noise, a repeated answer is a pattern.
+    const feels = sessionRows
+      .map((s) => (s.readiness as { feel?: string } | null)?.feel)
+      .filter((f): f is string => f === "easy" || f === "right" || f === "much")
+      .slice(0, 5);
+    const muchN = feels.filter((f) => f === "much").length;
+    const easyN = feels.filter((f) => f === "easy").length;
+    const feedbackInsights = [];
+    if (feels.length >= 3 && muchN >= 2) {
+      feedbackInsights.push({
+        key: "feedback-much",
+        priority: 15,
+        kind: "attention" as const,
+        title: "Your sessions keep feeling like too much",
+        body: `${muchN} of your last ${feels.length} answered sessions felt like too much. That's the subjective half of the volume picture — either trim a set or two per muscle, or look at what recovery is doing outside the gym. Sustained too-much is how stalls start.`,
+        evidence: `from your last ${feels.length} feedback answers`,
+      });
+    } else if (feels.length >= 3 && easyN >= 2) {
+      feedbackInsights.push({
+        key: "feedback-easy",
+        priority: 42,
+        kind: "guidance" as const,
+        title: "You have headroom",
+        body: `${easyN} of your last ${feels.length} answered sessions felt too easy — recovery is comfortably ahead of the work. A set more per muscle, or one notch closer to failure, is cheap growth right now.`,
+        evidence: `from your last ${feels.length} feedback answers`,
+      });
+    }
     const sessionAt = new Map(sessions.map((s) => [s.sessionId, s.startedAt.getTime()]));
     const sets = rows.map((r) => ({
       sessionId: r.sessionId,
@@ -151,6 +183,7 @@ export async function GET(request: NextRequest) {
     }));
 
     const insights = [
+      ...feedbackInsights,
       ...deloadInsights,
       ...splitInsights,
       ...divergenceInsights(trends, nameOf),
