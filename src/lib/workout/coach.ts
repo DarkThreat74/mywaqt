@@ -492,3 +492,169 @@ export function divergenceInsights(trends: LiftTrend[], nameOf: (slug: string) =
   }
   return out;
 }
+
+// ─── Split analysis — diagnose the plan itself ──────────────────────────────
+// Reads the athlete's PLANNED days (not logs) and finds structural problems:
+// junk volume inside a day, coverage gaps across the week, synergist
+// collisions between days, missing movement patterns.
+export interface SplitDay {
+  name: string;
+  exercises: { slug: string; sets: number | null }[];
+}
+
+export interface SplitIssue {
+  key: string;
+  severity: "warn" | "info";
+  title: string;
+  body: string;
+}
+
+const PATTERN_GROUPS: { key: string; label: string; test: (pattern: string) => boolean }[] = [
+  { key: "hinge", label: "a hip hinge (RDL/deadlift family)", test: (p) => /hinge|deadlift|rdl/.test(p) },
+  { key: "squat", label: "a squat pattern", test: (p) => /squat|leg-press|lunge|split/.test(p) },
+  { key: "hpush", label: "a horizontal push", test: (p) => /horizontal-push|bench/.test(p) && !/overhead|vertical/.test(p) },
+  { key: "hpull", label: "a horizontal pull (row family)", test: (p) => /row/.test(p) },
+  { key: "vpull", label: "a vertical pull (pulldown/pull-up)", test: (p) => /pulldown|pull-up|pullup|vertical-pull/.test(p) },
+];
+
+const COLLIDERS: Record<string, string[]> = {
+  chest: ["triceps", "front_delts"],
+  upper_chest: ["front_delts", "triceps"],
+  front_delts: ["triceps"],
+  lats: ["biceps", "forearms"],
+  mid_back: ["biceps", "rear_delts"],
+};
+
+export function analyzeSplit(input: {
+  days: SplitDay[];
+  muscleOf: (slug: string) => string | undefined;
+  patternOf: (slug: string) => string | undefined;
+}): SplitIssue[] {
+  const out: SplitIssue[] = [];
+  const { days, muscleOf, patternOf } = input;
+  if (!days.length) return out;
+
+  // 1. Per-day junk volume: >11 direct sets for one muscle in a single day —
+  //    the 2025 per-session ceiling.
+  for (const day of days) {
+    const perMuscle = new Map<string, number>();
+    for (const x of day.exercises) {
+      const m = muscleOf(x.slug);
+      if (!m) continue;
+      perMuscle.set(m, (perMuscle.get(m) || 0) + (x.sets ?? 3));
+    }
+    for (const [m, n] of perMuscle) {
+      if (n > 11) {
+        out.push({
+          key: `junk-${day.name}-${m}`,
+          severity: "warn",
+          title: `${day.name}: ${n} sets of ${m.replace(/_/g, " ")} in one day`,
+          body: `Past ~11 sets in a single session the returns are marginal — the 2025 dose-response meta is unambiguous. Moving ${n - 10}+ of those sets to another day grows the same muscle for free.`,
+        });
+      }
+    }
+  }
+
+  // 2. Coverage gaps: major muscles absent from the ENTIRE split.
+  const covered = new Set<string>();
+  for (const day of days) for (const x of day.exercises) {
+    const m = muscleOf(x.slug);
+    if (m) covered.add(m);
+  }
+  const majorGaps: string[] = [];
+  for (const [m, label] of [["quads", "quads"], ["hamstrings", "hamstrings"], ["chest", "chest"], ["lats", "lats"], ["side_delts", "side delts"], ["glutes", "glutes"]] as const) {
+    if (!covered.has(m)) majorGaps.push(label);
+  }
+  const totalEx = days.reduce((a, d) => a + d.exercises.length, 0);
+  if (majorGaps.length && (days.length >= 4 || totalEx >= 12)) {
+    out.push({
+      key: "coverage-gaps",
+      severity: "warn",
+      title: `No direct work for ${majorGaps.slice(0, 3).join(", ")}`,
+      body: `Across all ${days.length} days there is no direct ${majorGaps[0]} work at all. Compounds cover some of it indirectly — but indirect volume is roughly half credit, and zero direct sets usually means the muscle falls behind.`,
+    });
+  }
+
+  // 3. Synergist collisions between separate days.
+  const dayMuscles = days.map((d) => {
+    const ms = new Set<string>();
+    for (const x of d.exercises) {
+      const m = muscleOf(x.slug);
+      if (m) {
+        ms.add(m);
+        for (const syn of COLLIDERS[m] || []) ms.add(syn);
+      }
+    }
+    return ms;
+  });
+  const collisions: SplitIssue[] = [];
+  const directSets = days.map((d) => {
+    const ms = new Set<string>();
+    for (const x of d.exercises) { const m = muscleOf(x.slug); if (m) ms.add(m); }
+    return ms;
+  });
+  for (let i = 0; i < days.length; i++) {
+    for (let j = i + 1; j < days.length; j++) {
+      const shared = [...dayMuscles[i]].filter((m) => dayMuscles[j].has(m) && COLLIDERS_FLAT.includes(m) && !directSets[i].has(m) && !directSets[j].has(m));
+      if (shared.length) collisions.push({
+        key: `collision-${i}-${j}`,
+        severity: "info",
+        title: `${days[i].name} + ${days[j].name} both tax ${shared[0].replace(/_/g, " ")}`,
+        body: `Both days load the same helper muscles indirectly. Fine with 48h+ between them — costly back-to-back.`,
+      });
+    }
+  }
+
+  // 4. Missing movement patterns across the whole split.
+  const allPatterns = days.flatMap((d) => d.exercises.map((x) => patternOf(x.slug) || ""));
+  const missing = PATTERN_GROUPS.filter((g) => !allPatterns.some((p) => g.test(p)));
+  if (missing.length && totalEx >= 8) {
+    out.push({
+      key: "pattern-gaps",
+      severity: "info",
+      title: `No ${missing[0].label} anywhere`,
+      body: `Movement patterns, not just muscles, need coverage — a week without ${missing[0].label} leaves strength and muscle on the table no matter how the volume math looks.`,
+    });
+  }
+
+  const warns = out.filter((i) => i.severity === "warn");
+  const infos = [...out.filter((i) => i.severity === "info"), ...collisions].slice(0, 3);
+  return [...warns, ...infos];
+}
+
+export const COLLIDERS_UNUSED = null; const COLLIDERS_FLAT = [...new Set(Object.values(COLLIDERS).flat())];
+
+// ─── Periodization — deload timing from pure data ───────────────────────────
+export interface DeloadSignal {
+  due: boolean;
+  overdue: boolean;
+  reason: string | null;
+  weeksAccumulating: number;
+}
+
+export function deloadCheck(input: {
+  weeksAccumulating: number;
+  portfolioTrend: "rising" | "flat" | "falling" | "unknown";
+  failureRate: number | null;
+}): DeloadSignal {
+  const { weeksAccumulating, portfolioTrend, failureRate } = input;
+  if (weeksAccumulating >= 4 && portfolioTrend === "falling") {
+    return {
+      due: true, overdue: weeksAccumulating >= 8, weeksAccumulating,
+      reason: `${weeksAccumulating} weeks of accumulation and performance is falling across most lifts — fatigue is outpacing fitness. A deload week (half the sets, same weights, no failure work) usually restores both within 7 days.`,
+    };
+  }
+  if (weeksAccumulating >= 7) {
+    return {
+      due: true, overdue: weeksAccumulating >= 9, weeksAccumulating,
+      reason: `${weeksAccumulating} weeks without a deload. Muscle adapts in weeks; tendons and central fatigue lag — scheduled easier weeks are what let the next block start higher than the last.`,
+    };
+  }
+  if (weeksAccumulating >= 5 && failureRate != null && failureRate > 0.3) {
+    return {
+      due: false, overdue: false, weeksAccumulating,
+      reason: `Over 30% of working sets are going to failure ${weeksAccumulating} weeks in — that's the grinding pattern that forces unplanned deloads. Keep most sets 1-2 reps shy.`,
+    };
+  }
+  return { due: false, overdue: false, reason: null, weeksAccumulating };
+}
