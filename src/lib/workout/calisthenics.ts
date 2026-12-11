@@ -461,8 +461,12 @@ export function evaluateProgression(tree: SkillTree, stepIndex: number, perf: St
     return false;
   };
   const missed = (p: StepPerformance) => {
+    // Hold steps: clearly-below-target holds (under half the target) count as
+    // misses — the old holdSec===0 test could never fire because hold seconds
+    // live in the reps field and are always positive once logged.
+    if (step.target.holdSec != null) return (p.holdSec ?? 0) < step.target.holdSec * 0.5;
     if (step.minReps == null) return false;
-    return (p.reps ?? 0) < step.minReps && (p.holdSec ?? 0) === 0;
+    return (p.reps ?? 0) < step.minReps;
   };
   // Regression first — safety beats advancement
   if (ordered.length >= 3 && ordered.slice(0, 3).every(missed) && stepIndex > 0) {

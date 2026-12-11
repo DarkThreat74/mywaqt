@@ -619,31 +619,35 @@ export async function GET(request: NextRequest) {
       if (found) return { treeKey: found.tree.key, stepKey: found.tree.steps[found.index].key };
       return null;
     };
-    // stepKey → performances grouped by session day (best reps that day)
+    // tree:step composite key → performances grouped by SESSION (best reps
+    // that session). Step keys collide across trees ('full' exists in 5) —
+    // keying by step alone merged performances across trees and phantom-
+    // advanced trees the user never touched. Grouping by session (not
+    // calendar day) because the progression rule is "2 consecutive SESSIONS"
+    // — two sessions on one calendar day are two sessions, and UTC-date
+    // slicing misfiles late-evening training.
     const stepPerf = new Map<string, Map<string, StepPerformance & { treeKey: string }>>();
-    const stepMeta = new Map<string, string>(); // stepKey → treeKey
     for (const row of rows) {
       if (!row.done || !(row.reps && row.reps > 0)) continue;
       const ref = slugToStepKey(row.slug);
       if (!ref) continue;
-      stepMeta.set(ref.stepKey, ref.treeKey);
-      const day = row.at.toISOString().slice(0, 10);
-      const perfMap = stepPerf.get(ref.stepKey) || new Map();
-      const cur = perfMap.get(day);
+      const composite = `${ref.treeKey}:${ref.stepKey}`;
+      const perfMap = stepPerf.get(composite) || new Map();
+      const cur = perfMap.get(row.sessionId);
       if (!cur || row.reps > (cur.reps ?? 0)) {
-        perfMap.set(day, { at: row.at.toISOString(), reps: row.reps, rir: row.rir, treeKey: ref.treeKey });
+        perfMap.set(row.sessionId, { at: row.at.toISOString(), reps: row.reps, rir: row.rir, treeKey: ref.treeKey });
       }
-      stepPerf.set(ref.stepKey, perfMap);
+      stepPerf.set(composite, perfMap);
     }
     const skillProgress = SKILL_TREES.map((tree) => {
       // highest step index with any performance
       let hiIdx = -1;
       for (let i = tree.steps.length - 1; i >= 0; i--) {
-        if (stepPerf.has(tree.steps[i].key)) { hiIdx = i; break; }
+        if (stepPerf.has(`${tree.key}:${tree.steps[i].key}`)) { hiIdx = i; break; }
       }
       if (hiIdx < 0) return null;
       const step = tree.steps[hiIdx];
-      const perfMap = stepPerf.get(step.key)!;
+      const perfMap = stepPerf.get(`${tree.key}:${step.key}`)!;
       const perf: StepPerformance[] = [...perfMap.values()].map((p) => ({
         at: p.at,
         reps: p.reps,

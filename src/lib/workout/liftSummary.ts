@@ -48,7 +48,7 @@ export function resolveLift(
     const g = bestRow?.growthForecast?.monthlyE1rmChangePct;
     return {
       e1: best, kind: "real",
-      monthlyGrowth: typeof g === "number" && g > 0 ? Math.min(g / 100, 0.12) : undefined,
+      monthlyGrowth: typeof g === "number" ? Math.max(-0.06, Math.min(g / 100, 0.12)) : undefined,
     };
   }
 
@@ -69,7 +69,7 @@ export function resolveLift(
   const g = growRow?.growthForecast?.monthlyE1rmChangePct;
   return {
     e1: est.e1, kind: "est", from: est.from,
-    monthlyGrowth: typeof g === "number" && g > 0 ? Math.min(g / 100, 0.12) : undefined,
+    monthlyGrowth: typeof g === "number" ? Math.max(-0.06, Math.min(g / 100, 0.12)) : undefined,
   };
 }
 
