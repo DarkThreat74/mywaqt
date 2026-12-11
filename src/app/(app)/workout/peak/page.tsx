@@ -197,7 +197,7 @@ export default function PeakPage() {
           if (res) {
             liftFrac[lift] = fractionOfAdvanced(lift, res.e1, bwKg, sexKey);
             e1s[lift] = res.e1;
-            if (res.monthlyGrowth) liftGrowth[lift] = res.monthlyGrowth;
+            if (res.monthlyGrowth != null) liftGrowth[lift] = res.monthlyGrowth;
           }
         }
       }
@@ -221,7 +221,7 @@ export default function PeakPage() {
       // The API only returns muscles the user has trained — absent means ZERO
       // volume, which is exactly what the honesty fix needs. But only once any
       // history exists; a brand-new user stays "unknown" rather than despair.
-      if (rows.length) {
+      if (rows.length || (d?.totalSessions ?? 0) > 0) {
         for (const key of MUSCLES.map((m) => m.key as string)) {
           if (!vol[key]) {
             const lm = VOLUME_LANDMARKS[key] ?? [4, 10];
