@@ -622,7 +622,7 @@ export function analyzeSplit(input: {
   return [...warns, ...infos];
 }
 
-export const COLLIDERS_UNUSED = null; const COLLIDERS_FLAT = [...new Set(Object.values(COLLIDERS).flat())];
+const COLLIDERS_FLAT = [...new Set(Object.values(COLLIDERS).flat())];
 
 // ─── Periodization — deload timing from pure data ───────────────────────────
 export interface DeloadSignal {
