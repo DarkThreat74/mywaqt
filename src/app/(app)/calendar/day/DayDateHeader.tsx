@@ -55,7 +55,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
           day: "numeric",
           month: "long",
           year: "numeric",
-        }).format(dateObj) + " AH";
+        }).format(dateObj).replace(/\s*AH\s*$/, "") + " AH";
         setHijriDate(hijri);
       } catch {
         setHijriDate(null);

@@ -1392,7 +1392,7 @@ export default function PrayerDashboard() {
                             day: "numeric",
                             month: "long",
                             year: "numeric",
-                          }).format(currentTime) + " AH";
+                          }).format(currentTime).replace(/\s*AH\s*$/, "") + " AH";
                         } catch {
                           return null;
                         }
