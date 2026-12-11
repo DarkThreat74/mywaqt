@@ -53,12 +53,11 @@ export function forecastGrowth(points: Point[]): GrowthForecast {
   const mx = xs.reduce((s, x) => s + x, 0) / xs.length;
   const my = ys.reduce((s, y) => s + y, 0) / ys.length;
   const varX = xs.reduce((s, x) => s + (x - mx) ** 2, 0) || 1;
-  let b = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / varX;
+  const b = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / varX;
   const a = my - b * mx;
-  // Training-age damping: observed span as a proxy — longer consistent
-  // history means slower expected slope (strength-lab adaption model).
-  const damp = weeks <= 26 ? 1.0 : weeks <= 78 ? 0.85 : weeks <= 156 ? 0.7 : 0.55;
-  b *= damp;
+  // No post-hoc slope damping: the log-curve fit already decays forward —
+  // a veteran's flat history produces a small b on its own. Damping after
+  // the fact would price the same diminishing returns twice.
   // Anchor "current" to the 90-day best, not just the last point — a deload
   // or rough week shouldn't drag the level down with it.
   const max90 = Math.max(...ordered.filter((p) => lastAt - Date.parse(p.at) <= 90 * 86400000).map((p) => p.e1));

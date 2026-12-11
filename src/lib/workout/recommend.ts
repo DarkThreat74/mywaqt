@@ -64,7 +64,15 @@ export function recommendLoadKg(
   // Same when the smallest real increment is a >10% jump (light dumbbells)
   // — a rep is the safer progression either way.
   const jumpPct = inc / weightKg;
-  if ((reps != null && reps < top && jumpPct > 0.05) || (jumpPct > 0.10 && (reps == null || reps < top))) {
+  // Below the rep-range top the next progression is ALWAYS a rep — that is
+  // the definition of double progression. (The jumpPct conditions previously
+  // let heavy-barbell cases jump weight mid-range — a hole in the scheme.)
+  if (reps != null && reps < top) {
+    return { kg: weightKg, reason: "add-reps" };
+  }
+  // At the top but the smallest real increment is a >10% jump — a rep range
+  // extension is safer than a weight jump the lifter can't absorb.
+  if (jumpPct > 0.10) {
     return { kg: weightKg, reason: "add-reps" };
   }
   const raw = weightKg * (rir === 2 ? 1.025 : 1.05);
