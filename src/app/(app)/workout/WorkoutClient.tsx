@@ -57,6 +57,10 @@ export default function WorkoutClient() {
   const [tonWeek, setTonWeek] = useState(0);
   const [tonPrevWeek, setTonPrevWeek] = useState(0);
   const [volumeSpike, setVolumeSpike] = useState(false);
+  const [coachCards, setCoachCards] = useState<Array<{
+    key: string; priority: number; kind: string; title: string; body: string; evidence: string;
+  }>>([]);
+  const [coachDismissed, setCoachDismissed] = useState<Set<string>>(new Set());
   const [skillProgress, setSkillProgress] = useState<Array<{
     treeKey: string; treeName: string; stepIndex: number; stepName: string; tier: string;
     totalSteps: number; verdict: string; reason: string; nextStepName: string | null;
@@ -108,11 +112,16 @@ export default function WorkoutClient() {
   const exName = (slug: string) => catalog?.find((e) => e.slug === slug)?.name || slug.replace(/-/g, " ");
 
   async function load() {
-    const [res, pr, prefs] = await Promise.all([
+    const [res, pr, prefs, cr] = await Promise.all([
       fetch("/api/workout/days").catch(() => null),
       fetch("/api/workout/progress").catch(() => null),
       fetch("/api/settings/prefs").catch(() => null),
+      fetch(`/api/workout/coach?tz=${new Date().getTimezoneOffset()}`).catch(() => null),
     ]);
+    if (cr?.ok) {
+      const data = await cr.json();
+      if (Array.isArray(data.insights)) setCoachCards(data.insights);
+    }
     if (res?.ok) {
       const data = await res.json();
       setDays(data.days || []);
@@ -601,6 +610,34 @@ export default function WorkoutClient() {
 
 
 
+
+      {(() => {
+        const visible = coachCards.filter((c) => !coachDismissed.has(c.key)).slice(0, 3);
+        if (!visible.length) return null;
+        return (
+          <div className="mt-4 space-y-2">
+            {visible.map((c) => (
+              <div key={c.key} className="rounded-xl border p-3.5"
+                style={{
+                  borderColor: c.priority < 30 ? "color-mix(in oklab, var(--color-accent) 45%, var(--color-paper-3))" : "var(--color-paper-3)",
+                  backgroundColor: c.priority < 30 ? "color-mix(in oklab, var(--color-accent) 7%, var(--color-paper))" : "var(--color-paper)",
+                }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium leading-snug" style={{ color: "var(--color-ink)" }}>{c.title}</p>
+                    <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>{c.body}</p>
+                    <p className="mt-1.5 text-[9px]" style={{ color: "var(--color-ink-faint)" }}>{c.evidence}</p>
+                  </div>
+                  <button type="button" aria-label="Dismiss"
+                    onClick={() => setCoachDismissed((prev) => new Set([...prev, c.key]))}
+                    className="shrink-0 rounded-full px-1.5 text-sm leading-none"
+                    style={{ color: "var(--color-ink-faint)" }}>×</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {insights.hasData && (
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
