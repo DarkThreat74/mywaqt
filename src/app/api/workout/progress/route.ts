@@ -239,9 +239,24 @@ export async function GET(request: NextRequest) {
       // earns a small jump; RIR 0-1 earns a larger jump only when the set
       // was not already a late-session fatigue-affected effort.
       recommendedKg: v.last ? (() => {
-        const recent = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
+        const exposures = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at));
+        const recent = exposures.slice(-3);
         const flat = recent.length >= 3 && Math.max(...recent.map((x) => x.e1)) <= Math.min(...recent.map((x) => x.e1)) * 1.02;
         const isDb = comparisonMultiplier(slug) === 2;
+        // FAILED-JUMP LEARNING: weight went up last session and reps collapsed
+        // below the working floor — the increment was too big to absorb for
+        // THIS exercise. Roll back to halfway between the weights; the data
+        // has spoken about the increment even though it can't speak in units
+        // smaller than the equipment allows.
+        if (exposures.length >= 2) {
+          const prev = exposures[exposures.length - 2];
+          const cur = exposures[exposures.length - 1];
+          if (cur.weight > prev.weight && cur.reps <= 5 && prev.reps >= cur.reps + 3) {
+            const halfway = Math.round(((prev.weight + cur.weight) / 2) * 4) / 4; // 0.25kg resolution
+            if (halfway < cur.weight) return halfway;
+            return Math.round(prev.weight * 10) / 10;
+          }
+        }
         const base = recommendLoadKg(v.last!.w, v.last!.rir, v.last!.pos ?? 0, {
           reps: v.last!.r,
           repRangeTop: 12,
@@ -255,8 +270,24 @@ export async function GET(request: NextRequest) {
         return Math.round(base.kg * readiness * 10) / 10;
       })() : null,
       recommendationReason: v.last ? (() => {
-        const recent = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
+        const exposures = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at));
+        const recent = exposures.slice(-3);
         const flat = recent.length >= 3 && Math.max(...recent.map((x) => x.e1)) <= Math.min(...recent.map((x) => x.e1)) * 1.02;
+        // Failed-jump narrative — say exactly what the data showed.
+        if (exposures.length >= 2) {
+          const prev = exposures[exposures.length - 2];
+          const cur = exposures[exposures.length - 1];
+          if (cur.weight > prev.weight && cur.reps <= 5 && prev.reps >= cur.reps + 3) {
+            return `the jump to ${Math.round(cur.weight * 10) / 10}kg cost you ${prev.reps - cur.reps} reps — too big for this lift; split it`;
+          }
+          // Noise discounting: a single declining session says nothing;
+          // two declining sessions is a trend worth acting on.
+          if (exposures.length >= 3) {
+            const e = exposures.slice(-3).map((x) => x.e1);
+            const twoDown = e[2] < e[1] * 0.985 && e[1] < e[0] * 0.985;
+            if (twoDown) return "performance declining 2 sessions straight — hold the weight and check sleep, food, and stress before pushing";
+          }
+        }
         const base = recommendLoadKg(v.last!.w, v.last!.rir, v.last!.pos ?? 0, { reps: v.last!.r, repRangeTop: 12, incrementKg: 2.5 });
         const readiness = readinessFactor(v.last!.readiness);
         return `${flat ? "hold and change rep range or variation" : base.reason === "add-reps" ? "same weight, +1 rep — rep-range top not reached" : base.reason}${readiness !== 1 ? ` · readiness ×${readiness}` : ""}`;

@@ -3,7 +3,7 @@ import { eq, and, desc, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { logError } from "@/lib/logError";
-import { learnRhythm, learnAffinities, learnShape, coachInsights, recommendForMuscle } from "@/lib/workout/coach";
+import { learnRhythm, learnAffinities, learnShape, coachInsights, recommendForMuscle, liftTrends, divergenceInsights } from "@/lib/workout/coach";
 import { exerciseFamilyKey, EXERCISES } from "@/lib/workout/exercises";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +71,10 @@ export async function GET(request: NextRequest) {
     const { affinities, abandoned } = learnAffinities(sets, exerciseFamilyKey, nowMs, sessionAt);
     const shape = learnShape(sessions, sets);
     const nameOf = (slug: string) => EXERCISES.find((e) => e.slug === slug)?.name ?? slug.replace(/-/g, " ");
-    const insights = coachInsights({ rhythm, affinities, abandoned, shape, nowMs, nameOf });
+    const insights = [
+      ...divergenceInsights(liftTrends(sets, sessionAt, nowMs), nameOf),
+      ...coachInsights({ rhythm, affinities, abandoned, shape, nowMs, nameOf }),
+    ].sort((a, b) => a.priority - b.priority);
 
     // Split-builder recommendations — per muscle the user trains, the proven
     // exercises ranked. Freshness: hours since the muscle last saw a working

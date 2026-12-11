@@ -391,3 +391,104 @@ export function recommendForMuscle(input: {
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 4);
 }
+
+// ─── Progression-signal divergence — pure set-data intelligence ─────────────
+// The single most useful thing a coach can see in logs: WHICH lifts are
+// climbing and which are stuck. When most exercises rise while one stalls,
+// the problem is local (technique, exercise fit, or volume) — not systemic
+// recovery. When everything stalls together, it IS systemic (food, sleep,
+// stress). Same data, opposite prescriptions — and the coach can tell them
+// apart without asking anything.
+export interface LiftTrend {
+  slug: string;
+  /** fractional change in best-e1 over the window, e.g. 0.06 */
+  changePct: number;
+  sessions: number;
+  spanDays: number;
+}
+
+export function liftTrends(rows: CoachSetRow[], sessionAt: Map<string, number>, nowMs: number, windowDays = 70): LiftTrend[] {
+  // Best e1 per slug per session, then compare the best of the first third
+  // of the window to the best of the last third — robust to single-day noise.
+  const cutoff = nowMs - windowDays * 86400000;
+  const perSlugSession = new Map<string, Map<string, { e1: number; at: number }>>();
+  for (const row of rows) {
+    if (!row.done || row.setType === "warmup" || !(row.reps && row.reps > 0) || row.reps > 20) continue;
+    const at = sessionAt.get(row.sessionId);
+    if (!at || at < cutoff) continue;
+    const w = parseFloat(row.weight || "0") || 0;
+    if (!(w > 0)) continue;
+    const e1 = w * (1 + Math.min(row.reps, 12) / 30);
+    const inner = perSlugSession.get(row.slug) || new Map();
+    const cur = inner.get(row.sessionId);
+    if (!cur || e1 > cur.e1) inner.set(row.sessionId, { e1, at });
+    perSlugSession.set(row.slug, inner);
+  }
+  const out: LiftTrend[] = [];
+  const mid = cutoff + (windowDays * 86400000) / 2;
+  for (const [slug, inner] of perSlugSession) {
+    const pts = [...inner.values()].sort((a, b) => a.at - b.at);
+    if (pts.length < 3) continue;
+    const early = pts.filter((p) => p.at < mid).map((p) => p.e1);
+    const late = pts.filter((p) => p.at >= mid).map((p) => p.e1);
+    if (!early.length || !late.length) continue;
+    const eBest = Math.max(...early), lBest = Math.max(...late);
+    if (!(eBest > 0)) continue;
+    out.push({
+      slug,
+      changePct: Math.round(((lBest - eBest) / eBest) * 1000) / 10,
+      sessions: pts.length,
+      spanDays: Math.round((pts[pts.length - 1].at - pts[0].at) / 86400000),
+    });
+  }
+  return out.sort((a, b) => b.changePct - a.changePct);
+}
+
+/** Divergence insights: one stalling lift among climbers, or systemic stall. */
+export function divergenceInsights(trends: LiftTrend[], nameOf: (slug: string) => string): CoachInsight[] {
+  const out: CoachInsight[] = [];
+  // Need a meaningful portfolio before divergence means anything.
+  const valid = trends.filter((t) => t.sessions >= 3 && t.spanDays >= 28);
+  if (valid.length < 4) return out;
+  const climbing = valid.filter((t) => t.changePct > 1);
+  const stalled = valid.filter((t) => t.changePct <= 0.5 && t.changePct >= -3);
+  const declining = valid.filter((t) => t.changePct < -3);
+  // Systemic stall: most of the portfolio flat or worse — the honest message
+  // is about recovery inputs, not any single exercise.
+  if (valid.length >= 5 && stalled.length + declining.length >= Math.ceil(valid.length * 0.7)) {
+    out.push({
+      key: "divergence-systemic",
+      priority: 12,
+      kind: "pattern",
+      title: "Everything is flat at once",
+      body: `${stalled.length + declining.length} of ${valid.length} tracked lifts have gone nowhere for weeks. When it's one lift, it's the lift — when it's all of them, it's recovery: food, sleep, stress, or a body asking for a lighter week. The data can't tell which, but it's pointing at the pattern.`,
+      evidence: `${valid.length} lifts tracked over 4+ weeks`,
+    });
+    return out;
+  }
+  // Local stall: portfolio climbing, one lift stuck — isolate the variable.
+  if (climbing.length >= 3 && stalled.length >= 1) {
+    const worst = stalled.sort((a, b) => a.changePct - b.changePct)[0];
+    out.push({
+      key: `divergence-local-${worst.slug}`,
+      priority: 18,
+      kind: "pattern",
+      title: `${nameOf(worst.slug)} is stuck while everything else climbs`,
+      body: `${climbing.length} of your lifts are progressing — recovery is fine. When one movement stalls in isolation, the cause is usually local: the exercise fit, the technique, or the volume it gets. The cheapest experiment: swap the variation for 3-4 weeks and watch what the numbers do.`,
+      evidence: `${worst.changePct}% over ${worst.spanDays}d while others rose`,
+    });
+  }
+  // Positive reinforcement from data — the cheapest motivation there is.
+  const best = climbing[0];
+  if (best && best.changePct >= 5) {
+    out.push({
+      key: `divergence-win-${best.slug}`,
+      priority: 65,
+      kind: "pattern",
+      title: `${nameOf(best.slug)}: +${best.changePct}% — whatever you're doing, keep doing it`,
+      body: `Fastest-climbing lift in your log right now. Progress this clean usually means the volume and frequency are right for it — that's a pattern worth copying, not just celebrating.`,
+      evidence: `best-of-window comparison, ${best.spanDays}d`,
+    });
+  }
+  return out;
+}
