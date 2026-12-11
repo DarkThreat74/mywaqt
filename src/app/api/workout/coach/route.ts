@@ -3,7 +3,7 @@ import { eq, and, desc, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { logError } from "@/lib/logError";
-import { learnRhythm, learnAffinities, learnShape, coachInsights } from "@/lib/workout/coach";
+import { learnRhythm, learnAffinities, learnShape, coachInsights, recommendForMuscle } from "@/lib/workout/coach";
 import { exerciseFamilyKey, EXERCISES } from "@/lib/workout/exercises";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +73,33 @@ export async function GET(request: NextRequest) {
     const nameOf = (slug: string) => EXERCISES.find((e) => e.slug === slug)?.name ?? slug.replace(/-/g, " ");
     const insights = coachInsights({ rhythm, affinities, abandoned, shape, nowMs, nameOf });
 
+    // Split-builder recommendations — per muscle the user trains, the proven
+    // exercises ranked. Freshness: hours since the muscle last saw a working
+    // set (simple version — the full freshness model lives in the progress
+    // pipeline; the coach only needs enough to avoid headlining a muscle
+    // trained yesterday).
+    const muscleLastAt = new Map<string, number>();
+    for (const r of sets) {
+      if (!r.done || r.setType === "warmup" || !(r.reps && r.reps > 0)) continue;
+      const m = EXERCISES.find((e) => e.slug === r.slug)?.muscle;
+      const at = sessionAt.get(r.sessionId);
+      if (!m || !at) continue;
+      if (at > (muscleLastAt.get(m) || 0)) muscleLastAt.set(m, at);
+    }
+    const recommendations: Record<string, ReturnType<typeof recommendForMuscle>> = {};
+    const trainedMuscles = [...new Set(sets.filter((r) => r.done).map((r) => EXERCISES.find((e) => e.slug === r.slug)?.muscle).filter((m): m is string => !!m))];
+    for (const muscle of trainedMuscles) {
+      const lastAt = muscleLastAt.get(muscle);
+      recommendations[muscle] = recommendForMuscle({
+        muscle, rows: sets, sessionAt, nowMs,
+        catalogMuscle: (slug) => EXERCISES.find((e) => e.slug === slug)?.muscle,
+        catalogTier: (slug) => EXERCISES.find((e) => e.slug === slug)?.tier,
+        catalogCompound: (slug) => EXERCISES.find((e) => e.slug === slug)?.compound === true,
+        nameOf,
+        hoursSinceMuscle: lastAt ? (nowMs - lastAt) / 3600000 : null,
+      });
+    }
+
     return NextResponse.json({
       insights,
       rhythm: rhythm ? {
@@ -83,7 +110,8 @@ export async function GET(request: NextRequest) {
         todayIsTrainingDay: rhythm.todayIsTrainingDay,
       } : null,
       affinities: affinities.slice(0, 5),
-      coachVersion: 1,
+      recommendations,
+      coachVersion: 2,
     });
   } catch (e) {
     logError(e, { route: "workout/coach GET" });

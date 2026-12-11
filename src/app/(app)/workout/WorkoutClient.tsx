@@ -61,6 +61,8 @@ export default function WorkoutClient() {
     key: string; priority: number; kind: string; title: string; body: string; evidence: string;
   }>>([]);
   const [coachDismissed, setCoachDismissed] = useState<Set<string>>(new Set());
+  const [exRecs, setExRecs] = useState<Record<string, Array<{ slug: string; reason: string; score: number; kind: string }>>>({});
+  const [recDismissed, setRecDismissed] = useState<Set<string>>(new Set());
   const [skillProgress, setSkillProgress] = useState<Array<{
     treeKey: string; treeName: string; stepIndex: number; stepName: string; tier: string;
     totalSteps: number; verdict: string; reason: string; nextStepName: string | null;
@@ -121,6 +123,7 @@ export default function WorkoutClient() {
     if (cr?.ok) {
       const data = await cr.json();
       if (Array.isArray(data.insights)) setCoachCards(data.insights);
+      if (data.recommendations && typeof data.recommendations === "object") setExRecs(data.recommendations);
     }
     if (res?.ok) {
       const data = await res.json();
@@ -533,6 +536,45 @@ export default function WorkoutClient() {
             ))}
           </div>
         )}
+
+        {groupFilter !== "all" && (() => {
+          const recs = Object.entries(exRecs)
+            .filter(([m]) => (MUSCLE_GROUP as Record<string, string>)[m] === groupFilter)
+            .flatMap(([, rs]) => rs)
+            .filter((r) => !recDismissed.has(r.slug) && !picked.some((pk) => pk.slug === r.slug))
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 4);
+          if (!recs.length) return null;
+          return (
+            <div className="mt-3 rounded-xl border p-2.5" style={{ borderColor: "color-mix(in oklab, var(--color-accent) 40%, var(--color-paper-3))", backgroundColor: "color-mix(in oklab, var(--color-accent) 5%, var(--color-paper))" }}>
+              <p className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-accent)" }}>Proven for you</p>
+              <div className="mt-1.5 space-y-1">
+                {recs.map((r) => {
+                  const ex = catalog?.find((e) => e.slug === r.slug);
+                  if (!ex) return null;
+                  return (
+                    <div key={r.slug} className="flex items-center gap-2">
+                      <button type="button"
+                        onClick={() => { if (!picked.some((pk) => pk.slug === ex.slug)) setPicked((prev) => [...prev, { slug: ex.slug, name: ex.name, sets: 1, reps: "8-12", supersetGroup: null }]); }}
+                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-colors hover:bg-[var(--color-paper-2)]"
+                        style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+                        <span className="min-w-0">
+                          <span className="block truncate text-[11px] font-medium" style={{ color: "var(--color-ink)" }}>{ex.name}</span>
+                          <span className="block truncate text-[9px]" style={{ color: "var(--color-ink-faint)" }}>{r.reason}</span>
+                        </span>
+                        {ex.tier && <span className="shrink-0 rounded px-1 py-0.5 text-[8px] font-bold" style={{ backgroundColor: tierColor(ex.tier), color: "#fff" }}>{ex.tier}</span>}
+                        <span className="ml-auto shrink-0 text-[10px] font-medium" style={{ color: "var(--color-accent)" }}>+ add</span>
+                      </button>
+                      <button type="button" aria-label="Dismiss suggestion"
+                        onClick={() => setRecDismissed((prev) => new Set([...prev, r.slug]))}
+                        className="shrink-0 px-1 text-xs" style={{ color: "var(--color-ink-faint)" }}>×</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="mt-3 max-h-96 space-y-2 overflow-y-auto">
           {(pickerAll ? filtered : filtered.slice(0, 120)).map((x) => (

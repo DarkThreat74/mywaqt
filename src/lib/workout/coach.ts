@@ -320,3 +320,74 @@ export function coachInsights(input: {
 
   return out.sort((a, b) => a.priority - b.priority);
 }
+
+// ─── Split-builder exercise recommendations ─────────────────────────────────
+// When the athlete builds a day around a muscle, the coach should already
+// know their proven options. Ranking: recency-weighted usage share (what you
+// actually gravitate to) + progression signal (it's still going up) +
+// catalog science tier + freshness fit. Alternatives always ship — a
+// recommendation you can't reject or swap is a prescription, not coaching.
+export interface ExerciseRec {
+  slug: string;
+  reason: string;
+  /** 0-1 composite — for the client to sort/trim, never displayed raw */
+  score: number;
+  kind: "proven" | "science" | "variety";
+}
+
+const TIER_BONUS: Record<string, number> = { "S+": 0.25, S: 0.22, A: 0.15, B: 0.08, C: 0.02 };
+
+export function recommendForMuscle(input: {
+  muscle: string;
+  rows: CoachSetRow[];
+  sessionAt: Map<string, number>;
+  nowMs: number;
+  catalogMuscle: (slug: string) => string | undefined;
+  catalogTier: (slug: string) => string | undefined;
+  catalogCompound: (slug: string) => boolean;
+  nameOf: (slug: string) => string;
+  /** hours since this muscle was last trained — for freshness fit */
+  hoursSinceMuscle: number | null;
+}): ExerciseRec[] {
+  const { muscle, rows, sessionAt, nowMs } = input;
+  // Recency-weighted working-set counts per slug hitting this muscle.
+  const useW = new Map<string, number>();
+  const firstLast = new Map<string, { first: number; last: number; firstAt: number; lastAt: number }>();
+  for (const row of rows) {
+    if (!row.done || row.setType === "warmup" || !(row.reps && row.reps > 0)) continue;
+    if (input.catalogMuscle(row.slug) !== muscle) continue;
+    const at = sessionAt.get(row.sessionId);
+    if (!at) continue;
+    const recencyW = nowMs - at <= 30 * 86400000 ? 2 : 1;
+    useW.set(row.slug, (useW.get(row.slug) || 0) + recencyW);
+    const w = parseFloat(row.weight || "0") || 0;
+    const e1 = w * (1 + Math.min(row.reps, 12) / 30);
+    const fl = firstLast.get(row.slug);
+    if (!fl) firstLast.set(row.slug, { first: e1, last: e1, firstAt: at, lastAt: at });
+    else {
+      if (at < fl.firstAt) { fl.firstAt = at; fl.first = e1; }
+      if (at > fl.lastAt) { fl.lastAt = at; fl.last = e1; }
+    }
+  }
+  const totalW = [...useW.values()].reduce((a, b) => a + b, 0);
+  const out: ExerciseRec[] = [];
+  // Freshness fit: a muscle trained <36h ago dampens everything — the athlete
+  // CAN still pick it, but the coach shouldn't headline it.
+  const freshFit = input.hoursSinceMuscle == null ? 1 : input.hoursSinceMuscle >= 48 ? 1 : input.hoursSinceMuscle >= 24 ? 0.85 : 0.6;
+  for (const [slug, w] of [...useW.entries()].sort((a, b) => b[1] - a[1])) {
+    const share = totalW > 0 ? w / totalW : 0;
+    const fl = firstLast.get(slug)!;
+    const spanDays = (fl.lastAt - fl.firstAt) / 86400000;
+    const growing = spanDays > 21 && fl.first > 0 && fl.last > fl.first * 1.02;
+    const tier = input.catalogTier(slug);
+    const score = (share * 0.55 + (growing ? 0.2 : 0.05) + (TIER_BONUS[tier ?? ""] ?? 0.05) + (input.catalogCompound(slug) ? 0.05 : 0)) * freshFit;
+    const pct = Math.round(share * 100);
+    out.push({
+      slug, score: Math.round(score * 100) / 100, kind: "proven",
+      reason: growing
+        ? `${pct}% of your recent ${muscle.replace(/_/g, " ")} work — and still progressing`
+        : `${pct}% of your recent ${muscle.replace(/_/g, " ")} work`,
+    });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 4);
+}
