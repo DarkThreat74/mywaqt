@@ -1388,7 +1388,7 @@ export default function PrayerDashboard() {
                     >
                       {(() => {
                         try {
-                          return new Intl.DateTimeFormat("en-US-u-ca-islamic", {
+                          return new Intl.DateTimeFormat("en-US-u-ca-islamic-umalqura", {
                             day: "numeric",
                             month: "long",
                             year: "numeric",

@@ -51,7 +51,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
 
       // Hijri date — computed client-side via Intl.DateTimeFormat (islamic calendar)
       try {
-        const hijri = new Intl.DateTimeFormat("en-US-u-ca-islamic", {
+        const hijri = new Intl.DateTimeFormat("en-US-u-ca-islamic-umalqura", {
           day: "numeric",
           month: "long",
           year: "numeric",
