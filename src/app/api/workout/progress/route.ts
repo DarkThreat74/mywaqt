@@ -179,7 +179,7 @@ export async function GET(request: NextRequest) {
       // warmups so the "try X" hint suggests a real working weight.
       if (row.setType !== "warmup") {
         if (!e.last) e.last = { w, r, rir: row.rir, at: row.at.toISOString(), pos, sessionId: row.sessionId, readiness: row.readiness };
-        else if (row.sessionId === e.last.sessionId && (r > 10 || val > estimateLoggedE1rm(e.last.w, e.last.r, e.last.rir))) {
+        else if (row.sessionId === e.last.sessionId && val > estimateLoggedE1rm(e.last.w, e.last.r, e.last.rir)) {
           e.last = { w, r, rir: row.rir, at: row.at.toISOString(), pos, sessionId: row.sessionId, readiness: row.readiness };
         }
       }
@@ -248,7 +248,11 @@ export async function GET(request: NextRequest) {
           incrementKg: isDb ? 2.5 : 2.5, // DB steps are per-hand, same floor
         });
         const readiness = readinessFactor(v.last!.readiness);
-        return Math.round((flat || base.reason === "add-reps" ? v.last!.w : base.kg) * readiness * 10) / 10;
+        // Hold verdicts mean the same weight literally — scaling them by
+        // readiness would contradict the reason shown to the user. Only
+        // genuine load progressions get readiness-adjusted.
+        if (flat || base.reason === "add-reps") return Math.round(v.last!.w * 10) / 10;
+        return Math.round(base.kg * readiness * 10) / 10;
       })() : null,
       recommendationReason: v.last ? (() => {
         const recent = [...v.exposures.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-3);
@@ -454,7 +458,14 @@ export async function GET(request: NextRequest) {
     for (const row of rows) {
       if (!row.done || row.weight === undefined) continue;
       const w = effWeightOf(row.slug, row.weight);
-      if (!w || !Number.isFinite(w) || !row.reps) continue;
+      // Bodyweight exercises count toward volume even when bodyweight is
+      // unknown — the load exists in reality, we just can't quantify it,
+      // and set-counting needs no kilograms. Non-bodyweight rows without
+      // any usable load are still excluded (a weightless bench set is a
+      // data error, not a stimulus).
+      const loadless = !w || !Number.isFinite(w);
+      if (loadless && !bwCoeffAnywhere(row.slug)) continue;
+      if (!row.reps) continue;
       const tref = treeOf(row.slug);
       const muscle = muscleOf.get(row.slug) || tref?.tree.muscles[0] || "other";
       const age = nowMs - row.at.getTime();
