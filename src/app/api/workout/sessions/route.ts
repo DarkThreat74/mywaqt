@@ -188,10 +188,10 @@ export async function PATCH(request: NextRequest) {
   const session = await getSessionFromRequest(request);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const { id, end, endAt, readiness, exerciseOrder, startedAt } = await request.json() as { id?: string; end?: boolean; endAt?: string; readiness?: { sleepHours?: number; energy?: number; soreness?: number; stress?: number }; exerciseOrder?: Record<string, number>; startedAt?: string };
+    const { id, end, endAt, readiness, exerciseOrder, startedAt } = await request.json() as { id?: string; end?: boolean; endAt?: string; readiness?: { sleepHours?: number; energy?: number; soreness?: number; stress?: number; feel?: string }; exerciseOrder?: Record<string, number>; startedAt?: string };
     if (!id) return NextResponse.json({ error: "id required." }, { status: 400 });
     const endDate = endAt && !Number.isNaN(Date.parse(endAt)) ? new Date(endAt) : new Date();
-    const [owned] = await db.select({ id: schema.workoutSessions.id })
+    const [owned] = await db.select({ id: schema.workoutSessions.id, readiness: schema.workoutSessions.readiness })
       .from(schema.workoutSessions)
       .where(and(eq(schema.workoutSessions.id, id), eq(schema.workoutSessions.userId, session.userId)))
       .limit(1);
@@ -199,7 +199,7 @@ export async function PATCH(request: NextRequest) {
     await db.update(schema.workoutSessions)
       .set({
         ...(end ? { endedAt: endDate, endedReason: "completed" } : {}),
-        ...(readiness && typeof readiness === "object" ? { readiness } : {}),
+        ...(readiness && typeof readiness === "object" ? { readiness: { ...(owned.readiness || {}), ...readiness } } : {}),
         ...(exerciseOrder && typeof exerciseOrder === "object" ? { exerciseOrder } : {}),
         ...(startedAt && !Number.isNaN(Date.parse(startedAt)) ? { startedAt: new Date(startedAt) } : {}),
       })

@@ -3,7 +3,7 @@ import { eq, and, desc, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { logError } from "@/lib/logError";
-import { learnRhythm, learnAffinities, learnShape, coachInsights, recommendForMuscle, liftTrends, divergenceInsights } from "@/lib/workout/coach";
+import { learnRhythm, learnAffinities, learnShape, coachInsights, recommendForMuscle, liftTrends, divergenceInsights, analyzeSplit, deloadCheck } from "@/lib/workout/coach";
 import { exerciseFamilyKey, EXERCISES } from "@/lib/workout/exercises";
 
 export const dynamic = "force-dynamic";
@@ -67,20 +67,113 @@ export async function GET(request: NextRequest) {
       setType: r.setType,
     }));
 
+    // Planned split — the diagnostic input for split analysis.
+    const dayRows = await db
+      .select({
+        dayId: schema.workoutDayExercises.dayId,
+        dayName: schema.workoutDays.name,
+        slug: schema.workoutDayExercises.slug,
+        sets: schema.workoutDayExercises.sets,
+      })
+      .from(schema.workoutDayExercises)
+      .innerJoin(schema.workoutDays, eq(schema.workoutDayExercises.dayId, schema.workoutDays.id))
+      .where(eq(schema.workoutDays.userId, session.userId));
+    const dayMap = new Map<string, { name: string; exercises: { slug: string; sets: number | null }[] }>();
+    for (const d of dayRows) {
+      const cur = dayMap.get(d.dayId) || { name: d.dayName, exercises: [] };
+      cur.exercises.push({ slug: d.slug, sets: d.sets });
+      dayMap.set(d.dayId, cur);
+    }
+    const splitIssues = analyzeSplit({
+      days: [...dayMap.values()],
+      muscleOf: (slug) => EXERCISES.find((e) => e.slug === slug)?.muscle,
+      patternOf: (slug) => EXERCISES.find((e) => e.slug === slug)?.pattern,
+    });
+
     const rhythm = learnRhythm(sessions, nowMs);
     const { affinities, abandoned } = learnAffinities(sets, exerciseFamilyKey, nowMs, sessionAt);
     const shape = learnShape(sessions, sets);
     const nameOf = (slug: string) => EXERCISES.find((e) => e.slug === slug)?.name ?? slug.replace(/-/g, " ");
+    const trends = liftTrends(sets, sessionAt, nowMs);
+    const validTrends = trends.filter((t) => t.sessions >= 3 && t.spanDays >= 28);
+    const decliningN = validTrends.filter((t) => t.changePct < -3).length;
+    const climbingN = validTrends.filter((t) => t.changePct > 1).length;
+    const portfolioTrend = validTrends.length < 4 ? "unknown" as const
+      : decliningN >= Math.ceil(validTrends.length * 0.6) ? "falling" as const
+      : climbingN >= Math.ceil(validTrends.length * 0.5) ? "rising" as const
+      : "flat" as const;
+    // Failure rate over the last 3 weeks — RIR 0 working sets share.
+    const failCut = nowMs - 21 * 86400000;
+    let failN = 0, workN = 0;
+    for (const r of sets) {
+      if (!r.done || r.setType === "warmup") continue;
+      const at = sessionAt.get(r.sessionId);
+      if (!at || at < failCut) continue;
+      workN++;
+      if (r.rir === 0) failN++;
+    }
+    const failureRate = workN >= 15 ? failN / workN : null;
+    // Weeks accumulating: consecutive trained weeks, resetting on any week
+    // under 40% of the trailing average volume — the deload-week signature.
+    const weekVol = new Map<number, number>();
+    for (const sess of sessions) {
+      const wk = Math.floor((nowMs - sess.startedAt.getTime()) / (7 * 86400000));
+      if (wk > 30) continue;
+      const vol = sets.filter((r) => r.sessionId === sess.sessionId && r.done && r.setType !== "warmup").length;
+      weekVol.set(wk, (weekVol.get(wk) || 0) + vol);
+    }
+    const vols = [...weekVol.values()];
+    const avgVol = vols.length ? vols.reduce((a, b) => a + b, 0) / vols.length : 0;
+    let weeksAccumulating = 0;
+    for (let wk = 0; wk <= 30; wk++) {
+      const v = weekVol.get(wk) || 0;
+      if (wk === 0 && v === 0) continue; // current partial week doesn't break the streak
+      if (v > 0 && v >= avgVol * 0.4) weeksAccumulating++;
+      else if (v > 0 && v < avgVol * 0.4) break; // deload week — streak resets behind it
+      else break; // untrained week ends accumulation
+    }
+    const deload = deloadCheck({ weeksAccumulating, portfolioTrend, failureRate });
+    const deloadInsights = deload.reason ? [{
+      key: "deload",
+      priority: deload.due ? 8 : 40,
+      kind: deload.due ? "attention" as const : "guidance" as const,
+      title: deload.due ? (deload.overdue ? "Deload overdue" : "Time for a deload week") : "Grinding pattern forming",
+      body: deload.reason,
+      evidence: `${weeksAccumulating} weeks accumulating · portfolio ${portfolioTrend}${failureRate != null ? ` · ${Math.round(failureRate * 100)}% to failure` : ""}`,
+    }] : [];
+    const splitInsights = splitIssues.map((i) => ({
+      key: `split-${i.key}`,
+      priority: i.severity === "warn" ? 20 : 45,
+      kind: i.severity === "warn" ? "attention" as const : "guidance" as const,
+      title: i.title,
+      body: i.body,
+      evidence: "from your planned days",
+    }));
+
     const insights = [
-      ...divergenceInsights(liftTrends(sets, sessionAt, nowMs), nameOf),
+      ...deloadInsights,
+      ...splitInsights,
+      ...divergenceInsights(trends, nameOf),
       ...coachInsights({ rhythm, affinities, abandoned, shape, nowMs, nameOf }),
-    ].sort((a, b) => a.priority - b.priority);
+    ].sort((a, b) => a.priority - b.priority).slice(0, 8);
 
     // Split-builder recommendations — per muscle the user trains, the proven
     // exercises ranked. Freshness: hours since the muscle last saw a working
     // set (simple version — the full freshness model lives in the progress
     // pipeline; the coach only needs enough to avoid headlining a muscle
     // trained yesterday).
+    // Per-muscle recovery windows (hours) — same SRA-curve model the
+    // progress pipeline uses: large lower/back ~72h, most upper ~48h,
+    // forearms/abs ~36h. Freshness is hours-since normalized by the window:
+    // 36h since a quad session is HALF recovered, not "nearly there" the way
+    // a flat clock reads it. Synergist loading still untracked here (the
+    // progress pipeline owns that richer model).
+    const RECOVERY_H: Record<string, number> = {
+      lats: 72, mid_back: 72, back: 72, erectors: 72, quads: 72, hamstrings: 72,
+      glutes: 72, glute_med: 60, adductors: 60,
+      forearms: 36, grip: 36, fingers: 36, neck: 36,
+      upper_abs: 36, lower_abs: 36, abs: 36, obliques: 36, tibialis: 36, wrist: 36,
+    };
     const muscleLastAt = new Map<string, number>();
     for (const r of sets) {
       if (!r.done || r.setType === "warmup" || !(r.reps && r.reps > 0)) continue;
@@ -99,7 +192,7 @@ export async function GET(request: NextRequest) {
         catalogTier: (slug) => EXERCISES.find((e) => e.slug === slug)?.tier,
         catalogCompound: (slug) => EXERCISES.find((e) => e.slug === slug)?.compound === true,
         nameOf,
-        hoursSinceMuscle: lastAt ? (nowMs - lastAt) / 3600000 : null,
+        hoursSinceMuscle: lastAt ? ((nowMs - lastAt) / 3600000) / (RECOVERY_H[muscle] || 48) * 48 : null,
       });
     }
 

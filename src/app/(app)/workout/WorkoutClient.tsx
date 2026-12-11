@@ -11,6 +11,7 @@ import { syncPendingWorkouts } from "@/lib/workout/sync";
 import { recommendLoadKg } from "@/lib/workout/recommend";
 import { LIFT_SLUGS } from "@/lib/workout/standards";
 import { tierColor } from "@/lib/workout/tiers";
+import CoachPrompt, { promptSnoozed, snoozePrompt } from "@/components/workout/CoachPrompt";
 
 interface DayExercise { slug: string; name: string; sets: number; reps: string; supersetGroup?: number | null; }
 interface WDay { id: string; weekday: number | null; name: string; exercises: DayExercise[]; }
@@ -63,6 +64,13 @@ export default function WorkoutClient() {
   const [coachDismissed, setCoachDismissed] = useState<Set<string>>(new Set());
   const [exRecs, setExRecs] = useState<Record<string, Array<{ slug: string; reason: string; score: number; kind: string }>>>({});
   const [recDismissed, setRecDismissed] = useState<Set<string>>(new Set());
+  // Timed coach prompts: post-session 2-tap feedback and the bodyweight
+  // clarification question. One at a time, never a nuisance.
+  const [prompt, setPrompt] = useState<
+    | { kind: "feel"; sessionId: string; dayName: string }
+    | { kind: "bw" }
+    | null
+  >(null);
   const [skillProgress, setSkillProgress] = useState<Array<{
     treeKey: string; treeName: string; stepIndex: number; stepName: string; tier: string;
     totalSteps: number; verdict: string; reason: string; nextStepName: string | null;
@@ -98,6 +106,28 @@ export default function WorkoutClient() {
   }>>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [historyShown, setHistoryShown] = useState(10);
+
+  // Decide which prompt (if any) the coach asks right now. Priority:
+  // session feedback first (it's perishable — memory of how it felt fades),
+  // then the bodyweight clarification (it unlocks calisthenics tracking).
+  useEffect(() => {
+    if (prompt) return;
+    // Deferred so the prompt decision never renders synchronously inside the
+    // effect pass (react-hooks/set-state-in-effect) — and so the hub paints
+    // first; the coach speaks second, never blocking the UI.
+    const t = setTimeout(() => {
+      const recent = history.find((h) => h.endedAt && Date.now() - new Date(h.endedAt).getTime() < 48 * 3600000);
+      if (recent && !promptSnoozed(`feel:${recent.id}`)) {
+        setPrompt({ kind: "feel", sessionId: recent.id, dayName: recent.dayName });
+        return;
+      }
+      if (!bodyWeight && !promptSnoozed("bw-ask")) {
+        setPrompt({ kind: "bw" });
+      }
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [history, bodyWeight, prompt]);
+
   const [dayName, setDayName] = useState("");
   const [groupFilter, setGroupFilter] = useState<string>("all");
   const [headFilter, setHeadFilter] = useState<string>("all");
@@ -1248,6 +1278,53 @@ export default function WorkoutClient() {
         </div>
       )}
       {detailOverlay}
-    </div>
+    {prompt?.kind === "feel" && (
+        <CoachPrompt
+          id={`feel:${prompt.sessionId}`}
+          question={`How did ${prompt.dayName} feel overall?`}
+          hint="Two taps — the coach uses this to tune volume, nothing else."
+          timeoutSec={10}
+          options={[
+            { key: "easy", label: "Too easy" },
+            { key: "right", label: "About right" },
+            { key: "much", label: "Too much" },
+          ]}
+          onAnswer={(key) => {
+            snoozePrompt(`feel:${prompt.sessionId}`, 3650);
+            setPrompt(null);
+            fetch("/api/workout/sessions", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: prompt.sessionId, readiness: { feel: key } }),
+            }).catch(() => {});
+          }}
+          onClose={() => { snoozePrompt(`feel:${prompt.sessionId}`, 30); setPrompt(null); }}
+        />
+      )}
+      {prompt?.kind === "bw" && (
+        <CoachPrompt
+          id="bw-ask"
+          question="Your bodyweight unlocks pull-up & dip tracking — what do you weigh?"
+          hint="Stored once, editable anytime. Used only for load math."
+          timeoutSec={15}
+          input={{ placeholder: units === "lb" ? "lb" : "kg", unit: units }}
+          options={[]}
+          onAnswer={(val) => {
+            snoozePrompt("bw-ask", 3650);
+            setPrompt(null);
+            const kg = units === "lb" ? Math.round(parseFloat(val) / 2.205 * 10) / 10 : parseFloat(val);
+            if (Number.isFinite(kg) && kg > 30 && kg < 300) {
+              setBodyWeight(String(kg));
+              fetch("/api/settings/prefs", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ bodyWeightKg: kg, weightUpdatedAt: new Date().toISOString() }),
+              }).catch(() => {});
+            }
+          }}
+          onClose={() => { snoozePrompt("bw-ask", 30); setPrompt(null); }}
+        />
+      )}
+      </div>
   );
 }

@@ -1560,7 +1560,7 @@ export const workoutSessions = pgTable('workout_sessions', {
   startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
   endedAt: timestamp('ended_at', { withTimezone: true }),
   exerciseOrder: jsonb('exercise_order').$type<Record<string, number>>(),
-  readiness: jsonb('readiness').$type<{ sleepHours?: number; energy?: number; soreness?: number; stress?: number }>(),
+  readiness: jsonb('readiness').$type<{ sleepHours?: number; energy?: number; soreness?: number; stress?: number; feel?: string }>(),
   pausedSec: integer('paused_sec').default(0).notNull(),
   endedReason: text('ended_reason'), // completed | abandoned | backfilled
 });
