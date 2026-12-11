@@ -428,6 +428,17 @@ export async function GET(request: NextRequest) {
     const SYN: Record<string, string[]> = { lats: ["biceps", "forearms", "upper_traps"], mid_back: ["biceps", "rear_delts", "forearms", "upper_traps"], rear_delts: ["upper_traps"], chest: ["triceps", "front_delts"], upper_chest: ["front_delts", "triceps"], lower_chest: ["triceps"], quads: ["glutes", "adductors"], hamstrings: ["glutes"], front_delts: ["triceps", "side_delts"], side_delts: ["upper_traps"], glutes: ["hamstrings"], biceps: ["forearms"], back: ["biceps"] };
     const effWeek = new Map<string, number>();
     const eff4Week = new Map<string, number>();
+    // Per-session per-muscle fractional volume — sessionId → muscle → sets.
+    // The 2025 per-session meta (Remmert/Pelland/Robinson/Zourdos, 67 studies)
+    // puts the point of undetectable outcome superiority at ~11 fractional
+    // sets per muscle per session, with steeply diminishing returns well
+    // before that — junk volume is a per-SESSION phenomenon, not weekly.
+    const sessMuscle = new Map<string, Map<string, number>>();
+    const creditSess = (sid: string, m: string, sets: number) => {
+      const inner = sessMuscle.get(sid) || new Map<string, number>();
+      inner.set(m, (inner.get(m) || 0) + sets);
+      sessMuscle.set(sid, inner);
+    };
     const directWeek = new Map<string, number>();
     const indirectWeek = new Map<string, number>();
     // Skill-tree muscle resolution: synth slugs and tree-member slugs credit
@@ -459,8 +470,10 @@ export async function GET(request: NextRequest) {
       const synergists = [...new Set([...(SYN[muscle] || []), ...(tref?.tree.muscles.slice(1) ?? [])])];
       if (age >= 0 && age <= 4 * weekMs) {
         eff4Week.set(muscle, (eff4Week.get(muscle) || 0) + weight);
+        creditSess(row.sessionId, muscle, weight);
         for (const m2 of synergists) {
           eff4Week.set(m2, (eff4Week.get(m2) || 0) + weight * synergy);
+          creditSess(row.sessionId, m2, weight * synergy);
         }
       }
       if (age >= 0 && age <= weekMs) {
@@ -518,6 +531,16 @@ export async function GET(request: NextRequest) {
         slope = first > 0 ? ((lastAvg - first) / first) * 100 / span : 0;
       }
       const eff = effWeek.get(muscle) || 0;
+      // Junk-volume detection: largest single-session dose for this muscle
+      // in the last 4 weeks, and how many sessions exceeded the ceiling.
+      let maxSessionSets = 0;
+      let sessionsOverCeiling = 0;
+      for (const inner of sessMuscle.values()) {
+        const v = inner.get(muscle) || 0;
+        if (v > maxSessionSets) maxSessionSets = v;
+        if (v > 11) sessionsOverCeiling++;
+      }
+      const junkVolume = maxSessionSets > 11;
       const [lo, hi] = LANDMARKS[muscle] || [4, 10];
       // Tendon ramp guard: collagen adapts 2-3 weeks slower than muscle, so a
       // sharp volume spike is a tendon-injury setup even when muscles feel
@@ -534,6 +557,7 @@ export async function GET(request: NextRequest) {
       // MRV is the ramp zone, beyond MRV recovery fails → deload.
       const advice =
         rampCaution ? "tendon caution — volume jumped >30% (research cap ~20%); collagen adapts 2-3wk behind muscle" :
+        junkVolume ? "split it — past ~11 sets in one session returns are marginal; move sets to another day" :
         eff < lo * 0.5 ? "below maintenance" :
         eff < lo ? `+${Math.ceil(lo - eff)} sets` :
         eff > hi ? "deload" :
@@ -555,6 +579,8 @@ export async function GET(request: NextRequest) {
         directSetsWeek: Math.round((directWeek.get(muscle) || 0) * 10) / 10,
         indirectSetsWeek: Math.round((indirectWeek.get(muscle) || 0) * 10) / 10,
         landmark: [lo, hi],
+        maxSessionSets: Math.round(maxSessionSets * 10) / 10,
+        sessionsOverCeiling,
         slopePct: Math.round(slope * 10) / 10,
         status,
         freshness,
