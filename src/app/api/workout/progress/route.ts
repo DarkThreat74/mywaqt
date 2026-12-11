@@ -519,6 +519,11 @@ export async function GET(request: NextRequest) {
       }
       const eff = effWeek.get(muscle) || 0;
       const [lo, hi] = LANDMARKS[muscle] || [4, 10];
+      // Tendon ramp guard: collagen adapts 2-3 weeks slower than muscle, so a
+      // sharp volume spike is a tendon-injury setup even when muscles feel
+      // fine — the classic pattern is elbow pain at week 4-6 of a ramp.
+      const eff4 = (eff4Week.get(muscle) || 0) / 4;
+      const rampCaution = eff4 >= 2 && eff > eff4 * 1.4 && eff > lo * 0.5;
       const status =
         eff < lo * 0.5 ? "under" :
         eff < lo ? "low" :
@@ -528,6 +533,7 @@ export async function GET(request: NextRequest) {
       // RP mesocycle advice: MV (~6) maintains, MEV is the growth floor, MAV→
       // MRV is the ramp zone, beyond MRV recovery fails → deload.
       const advice =
+        rampCaution ? "tendon caution — volume spiked faster than collagen adapts (2-3wk lag)" :
         eff < lo * 0.5 ? "below maintenance" :
         eff < lo ? `+${Math.ceil(lo - eff)} sets` :
         eff > hi ? "deload" :

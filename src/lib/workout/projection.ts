@@ -184,7 +184,9 @@ export const PHYSIQUE_GOALS: PhysiqueGoal[] = [
       quads: 0.8, gastroc: 0.8, chest: 0.9,
     },
     milestones: [
+      { label: "One-arm hang 15s", skillTree: "grip-tree", skillStep: "one-arm-hang" },
       { label: "Archer pull-up (one-arm progression)", skillTree: "pullup-tree", skillStep: "archer" },
+      { label: "Hangboard max hangs — the finger-strength protocol", skillTree: "grip-tree", skillStep: "max-hangs" },
       { label: "Row 1.1× bodyweight", lift: "row", timesBw: 1.1 },
     ],
     leanMatters: true,
@@ -201,6 +203,8 @@ export const PHYSIQUE_GOALS: PhysiqueGoal[] = [
     },
     milestones: [
       { label: "Squat 1.5× bodyweight (force base)", lift: "squat", timesBw: 1.5 },
+      { label: "Tuck jumps — clean and quiet", skillTree: "jump-tree", skillStep: "tuck-jump" },
+      { label: "Depth jumps — the shock method", skillTree: "jump-tree", skillStep: "depth-jump" },
       { label: "Squat 2× bodyweight (elite jumper)", lift: "squat", timesBw: 2.0 },
     ],
     leanMatters: true,

@@ -212,7 +212,7 @@ export function ArchetypePicker({
           <span>
             <span className="block text-sm font-semibold" style={{ color: ink }}>Calisthenics skill trees</span>
             <span className="block text-[10px]" style={{ color: mut }}>
-              {SKILL_TREES.length} progressions — levers, planche, muscle-up, flags · difficulty tiers · advancement tracking
+              {SKILL_TREES.length} progressions — levers, planche, muscle-up, flags, vertical power, grip · difficulty tiers · advancement tracking
             </span>
           </span>
           <ChevronRight className="h-4 w-4" style={{ color: mut }} />

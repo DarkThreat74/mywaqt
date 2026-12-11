@@ -145,6 +145,16 @@ export const STEP_MEDIA: Record<string, string> = {
   "pullup-tree:typewriter": "typewriter-pullup",
   "pushup-tree:one-arm": "one-arm-push-up",
   "backlever-tree:skin-cat": "skin-the-cat",
+  // jump tree — real catalog gifs
+  "jump-tree:jump-rope": "fast-skipping",
+  "jump-tree:tuck-jump": "knee-tuck-jump",
+  "jump-tree:bounding": "alternate-leg-diagonal-bound",
+  "jump-tree:box-jump": "box-jumps",
+  "jump-tree:depth-jump": "depth-jump-leap",
+  // grip tree — real catalog gifs
+  "grip-tree:dead-hang": "dead-hang",
+  "grip-tree:active-hang": "active-hang",
+  "grip-tree:farmers": "farmers-carry",
   // pull-up tree
   "pullup-tree:scap-pull": "scapular-pullup",
   "pullup-tree:weighted": "weighted-pullup",
@@ -240,7 +250,7 @@ export const SKILL_TREES: SkillTree[] = [
       { key: "eccentric", slug: "eccentric-pullup", name: "Eccentric pull-up", target: { reps: 8 }, minReps: 3, tier: "foundation", volumeMult: 0.8, coeff: 0.95, cue: "Jump to the top, lower 5 seconds — the negative builds the positive" },
       { key: "band", slug: "band-assisted-pullup", name: "Band-assisted pull-up", target: { reps: 10 }, minReps: 4, tier: "foundation", volumeMult: 0.8, coeff: 0.75, cue: "Full ROM, chest to bar — thin band beats thick band with half reps" },
       { key: "pullup", slug: "pull-up", name: "Pull-up", target: { reps: 12 }, minReps: 4, tier: "intermediate", volumeMult: 1.0, coeff: 0.95, cue: "Dead hang to chest-to-bar, no kip — this is the base everything stands on" },
-      { key: "weighted", name: "Weighted pull-up", target: { reps: 8 }, minReps: 3, tier: "advanced", volumeMult: 1.1, coeff: 0.95, cue: "+25% BW belt weight is the strongest predictor of one-arm readiness" },
+      { key: "weighted", name: "Weighted pull-up", target: { reps: 8 }, minReps: 3, tier: "advanced", volumeMult: 1.1, coeff: 0.95, cue: "the strongest one-arm predictor: 3RM at +60% BW (elite athlete data) — build the belt number" },
       { key: "archer", name: "Archer pull-up", target: { reps: 6 }, minReps: 2, tier: "advanced", volumeMult: 1.1, coeff: 0.95, cue: "One arm pulls, other stays straight — shift more weight each month" },
       { key: "typewriter", name: "Typewriter pull-up", target: { reps: 5 }, minReps: 2, tier: "advanced", volumeMult: 1.15, coeff: 0.95, cue: "Stay at the top, travel side to side — brutal time under tension" },
       { key: "one-arm-ecc", name: "One-arm eccentric", target: { reps: 5 }, minReps: 2, tier: "elite", volumeMult: 1.2, coeff: 0.97, cue: "Both arms up, one arm down 8+ seconds — the final stepping stone" },
@@ -348,6 +358,43 @@ export const SKILL_TREES: SkillTree[] = [
       { key: "decline", slug: "push-ups-with-feet-elevated", name: "Feet-elevated push-up", target: { reps: 15 }, minReps: 5, tier: "intermediate", volumeMult: 0.95, coeff: 0.74, cue: "74% BW — the plateau-buster for push-up specialists" },
       { key: "archer", name: "Archer push-up", target: { reps: 6 }, minReps: 2, tier: "advanced", volumeMult: 1.1, coeff: 0.8, cue: "One arm bends, other straight — shift the weight over months" },
       { key: "one-arm", name: "One-arm push-up", target: { reps: 3 }, tier: "elite", volumeMult: 1.3, coeff: 0.95, cue: "Feet wide, body rigid — no twisting hips" },
+    ],
+  },
+  // ── Vertical power — plyometric progression, NSCA/Markovic evidence base ──
+  // Volume is measured in FOOT CONTACTS, not reps-with-weight: beginner
+  // 80-100/session, intermediate 100-120, advanced 120-140 — high-intensity
+  // work (depth jumps) capped at 40-60 (Chmielewski/NSCA). Plyometrics improve
+  // CMJ +8.7% over 4-12wk (Markovic 2007 meta) and squat+jump combined beats
+  // either alone (ES 1.02-1.11, Ulloa-Sanchez 2025) — this tree is the jump
+  // half, the squat is the strength half. reps = contacts where applicable.
+  {
+    key: "jump-tree", name: "Vertical power", muscles: ["quads", "glutes", "gastroc", "soleus"],
+    note: "Power is quality, not fatigue — full recovery between sets (2-3 min), stop when jump height drops. After heavy squats wait 4-7 min before jumping: potentiated but not fatigued (PAPE meta, Dobbs 2019).",
+    steps: [
+      { key: "jump-rope", slug: "fast-skipping", name: "Jump rope rhythm", target: { holdSec: 60 }, minReps: 1, tier: "foundation", volumeMult: 0.4, cue: "60s continuous — the ankle-stiffness and rhythm base everything elastic is built on" },
+      { key: "pogo", name: "Pogo hops", target: { reps: 20 }, minReps: 8, tier: "foundation", volumeMult: 0.5, cue: "Stiff ankles, almost no knee bend — short ground contact IS the adaptation, not height" },
+      { key: "squat-jump", name: "Squat jump", target: { reps: 10 }, minReps: 4, tier: "intermediate", volumeMult: 0.9, cue: "Full countermovement, max height every rep — log height mentally, stop when it drops" },
+      { key: "tuck-jump", slug: "knee-tuck-jump", name: "Tuck jump", target: { reps: 8 }, minReps: 3, tier: "intermediate", volumeMult: 1.0, cue: "Knees to chest, land quiet — quiet landings mean controlled force absorption" },
+      { key: "bounding", slug: "alternate-leg-diagonal-bound", name: "Bounding", target: { reps: 20 }, minReps: 8, tier: "advanced", volumeMult: 1.1, cue: "30m stretches building toward 100m/session — horizontal power, single-leg stiffness" },
+      { key: "box-jump", slug: "box-jumps", name: "Box jump", target: { reps: 8 }, minReps: 3, tier: "advanced", volumeMult: 1.0, cue: "Step down, never jump down — the jump down is where Achilles injuries live" },
+      { key: "depth-jump", slug: "depth-jump-leap", name: "Depth jump", target: { reps: 5 }, minReps: 2, tier: "elite", volumeMult: 1.3, cue: "40-60cm box, explode up on contact — the shock method. Prerequisite: squat ~1.5x BW, max 60 contacts/session" },
+    ],
+  },
+  // ── Grip & finger strength — climbing research base ──────────────────────
+  // Tendons adapt 2-3 weeks SLOWER than muscle — finger strength progression
+  // is paced in months, not weeks. Hangboard evidence (Lopez-Rivera 2019 RCT):
+  // repeaters beat max hangs for endurance (+45% vs +34%), max hangs drive
+  // peak force. 18mm+ edges, 13s hangs with a 3s margin, 3min rests.
+  {
+    key: "grip-tree", name: "Grip & finger strength", muscles: ["forearms", "grip", "fingers"],
+    note: "Tendons adapt 2-3 weeks slower than muscle — ramp volume gradually or the elbow pain arrives at week 4-6. Never train fingers fatigued.",
+    steps: [
+      { key: "dead-hang", slug: "dead-hang", name: "Dead hang", target: { holdSec: 30 }, minReps: 1, tier: "foundation", volumeMult: 0.4, cue: "The support-grip base — shoulders engaged, breathe behind the shield" },
+      { key: "active-hang", slug: "active-hang", name: "Active hang", target: { holdSec: 20 }, minReps: 1, tier: "foundation", volumeMult: 0.5, cue: "Shoulders pulled down and in — the scapular position all pulling stands on" },
+      { key: "farmers", slug: "farmers-carry", name: "Farmer's carry", target: { holdSec: 40 }, minReps: 1, tier: "intermediate", volumeMult: 1.0, cue: "Heavy bells, tall chest, 40m at a time — support grip under real load" },
+      { key: "one-arm-hang", slug: "one-arm-dead-hang", name: "One-arm hang", target: { holdSec: 15 }, minReps: 1, tier: "advanced", volumeMult: 1.1, coeff: 0.97, cue: "Each side — the gateway drug to one-arm pulling strength" },
+      { key: "max-hangs", name: "Hangboard max hangs", target: { holdSec: 13 }, minReps: 1, tier: "elite", volumeMult: 1.2, cue: "18mm+ edge, 13s hangs with 3s in reserve, rest 3min — the Lopez protocol, 4-8 week cycles" },
+      { key: "repeaters", name: "Hangboard repeaters", target: { reps: 6 }, minReps: 3, tier: "elite", volumeMult: 1.2, cue: "7s on / 3s off x6 per set — beat max hangs for endurance (+45% vs +34%, Lopez-Rivera 2019)" },
     ],
   },
 ];
