@@ -140,9 +140,9 @@ async function isSessionActive(payload: SessionPayload): Promise<boolean> {
     const issuedAtMs = typeof payload.iat === 'number' ? payload.iat * 1000 : 0;
     return issuedAtMs >= validAfter;
   } catch {
-    // DB unreachable — treat the cryptographically-valid token as active
-    // rather than logging every user out on a transient error.
-    return true;
+    // Fail closed: a DB outage must not let revoked sessions or deleted
+    // accounts keep acting on a still-valid JWT.
+    return false;
   }
 }
 
