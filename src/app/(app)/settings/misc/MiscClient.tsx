@@ -571,7 +571,7 @@ function SalahGuardPanel() {
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2.5">
                 {restrictedOn ? (
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: "#7fbf6b" }}>
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: "var(--color-success)" }}>
                     <Check className="h-3 w-3" style={{ color: "var(--color-paper)" }} />
                   </span>
                 ) : (
@@ -633,13 +633,13 @@ function SalahGuardPanel() {
         )}
         {accOn && (
           <div className="mt-2 flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5" style={{ color: "#7fbf6b" }} />
-            <p className="text-[11px]" style={{ color: "#7fbf6b" }}>All set</p>
+            <Check className="h-3.5 w-3.5" style={{ color: "var(--color-success)" }} />
+            <p className="text-[11px]" style={{ color: "var(--color-success)" }}>All set</p>
           </div>
         )}
       </div>
       {grantFailed && (
-        <p className="rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed" style={{ borderColor: "#c96b45", color: "#c96b45" }}>
+        <p className="rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed" style={{ borderColor: "var(--color-error)", color: "var(--color-error)" }}>
           Couldn&rsquo;t open the setting automatically — open it by hand:
           Settings → Accessibility → Installed apps → Waqt → On.
           If Waqt isn&rsquo;t listed there, this build is older than the guard —

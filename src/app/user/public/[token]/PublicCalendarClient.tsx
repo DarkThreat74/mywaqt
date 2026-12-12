@@ -293,7 +293,10 @@ function PublicDayView({ token, date, minDate, maxDate, onNavigateToMonth, onDat
         } else if (eventsRes.status === 404) {
           if (!cancelled) setError("Calendar not found.");
         } else {
-          if (!cancelled) setEvents([]);
+          if (!cancelled) {
+            setEvents([]);
+            setError("Couldn't load calendar.");
+          }
         }
 
         if (prayerRes?.ok) {
@@ -303,7 +306,9 @@ function PublicDayView({ token, date, minDate, maxDate, onNavigateToMonth, onDat
           if (!cancelled) setPrayerTimes(null);
         }
 
-        if (!cancelled) setError(null);
+        // Only a real events response clears an earlier error -- don't let a
+        // later prayer-times success erase a 404/500 from the calendar feed.
+        if (!cancelled && eventsRes.ok) setError(null);
       } catch {
         if (!cancelled) setError("Failed to load calendar.");
       } finally {
