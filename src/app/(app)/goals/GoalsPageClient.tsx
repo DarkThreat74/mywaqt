@@ -67,6 +67,18 @@ function resolveHash(hash: string): TabId {
   return LEGACY_TAB[hash] ?? "today";
 }
 
+function resolveTabParam(value: string | null): TabId {
+  return value && TABS.some((t) => t.id === value) ? (value as TabId) : "today";
+}
+
+function resolveHorizonParam(value: string | null): GoalHorizon {
+  return value && GOAL_HORIZONS.some((x) => x.key === value) ? (value as GoalHorizon) : "week";
+}
+
+function resolveHomeworkSort(value: string | null): "soonest" | "latest" | "type" {
+  return value === "latest" || value === "type" || value === "soonest" ? value : "soonest";
+}
+
 export default function GoalsPageClient({
   initialGoals,
   initialHomework,
@@ -75,6 +87,11 @@ export default function GoalsPageClient({
   initialHabitLogs,
   initialChores,
   loadFailed = false,
+  initialTabParam = null,
+  initialHorizonParam = null,
+  initialHomeworkSortParam = null,
+  initialHomeworkKindParam = null,
+  serverLoadedAt,
 }: {
   initialGoals: Goal[];
   initialHomework: Homework[];
@@ -84,22 +101,16 @@ export default function GoalsPageClient({
   initialChores: Chore[];
   /** Server-side fetch failed — the empty lists below are missing data, not real empties. */
   loadFailed?: boolean;
+  initialTabParam?: string | null;
+  initialHorizonParam?: string | null;
+  initialHomeworkSortParam?: string | null;
+  initialHomeworkKindParam?: string | null;
+  /** Render timestamp embedded in this HTML/RSC payload. The SW can serve the
+   * payload later; its age — not mount alone — decides whether to revalidate. */
+  serverLoadedAt: number;
 }) {
-  const [activeTab, setActiveTab] = useState<TabId>(() => {
-    if (typeof window !== "undefined") {
-      const hash = window.location.hash.slice(1);
-      if (hash) return resolveHash(hash);
-    }
-    return "today";
-  });
-  const [goalHorizon, setGoalHorizon] = useState<GoalHorizon>(() => {
-    if (typeof window !== "undefined") {
-      if (window.location.hash.slice(1) === "habits") return "habits";
-      const h = new URLSearchParams(window.location.search).get("h");
-      if (h && GOAL_HORIZONS.some((x) => x.key === h)) return h as GoalHorizon;
-    }
-    return "week";
-  });
+  const [activeTab, setActiveTab] = useState<TabId>(() => resolveTabParam(initialTabParam));
+  const [goalHorizon, setGoalHorizon] = useState<GoalHorizon>(() => resolveHorizonParam(initialHorizonParam));
   const [goals, setGoals] = useState<Goal[]>(initialGoals);
   const [homework, setHomework] = useState<Homework[]>(initialHomework);
   const [classes, setClasses] = useState<Class[]>(initialClasses);
@@ -129,32 +140,33 @@ export default function GoalsPageClient({
       (mountNow - new Date(c.lastDoneAt).getTime()) / 86400000 >= c.frequencyDays * 0.8;
   });
 
-  // ── Update URL hash when tab changes ──
+  // Legacy #tab links are applied after hydration. Hashes never reach the
+  // server, so making them initial state produces the #418 mismatch: server
+  // paints Today while the first client render paints another tab.
+  useEffect(() => {
+    const applyHash = () => {
+      const hash = window.location.hash.slice(1);
+      if (!hash) return;
+      setActiveTab(resolveHash(hash));
+      if (hash === "habits") setGoalHorizon("habits");
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, []);
+
+  // Canonical tab state lives in the query string, which the server can see —
+  // deep links paint the right tab on the first frame instead of hydrating the
+  // wrong one and regenerating the tree.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    // The goal horizon lives in ?h= so a deep-link survives share/reload.
+    if (activeTab === "today") params.delete("tab");
+    else params.set("tab", activeTab);
     if (activeTab === "goals" && goalHorizon !== "week") params.set("h", goalHorizon);
     else params.delete("h");
     const qs = params.toString();
-    window.history.replaceState(
-      null, "",
-      `${window.location.pathname}${qs ? `?${qs}` : ""}${activeTab === "today" ? "" : `#${activeTab}`}`,
-    );
+    window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
   }, [activeTab, goalHorizon]);
-
-  // ── Sync tab from URL on back/forward navigation ──
-  useEffect(() => {
-    const onHashChange = () => {
-      const hash = window.location.hash.slice(1);
-      if (hash) {
-        setActiveTab(resolveHash(hash));
-      } else {
-        setActiveTab("today");
-      }
-    };
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, []);
 
   // ── Cache initial data in IndexedDB for offline use ──
   useEffect(() => {
@@ -273,22 +285,28 @@ export default function GoalsPageClient({
     // Module-level so the cooldown survives tab-switch remounts.
     if (Date.now() - lastRefreshAt < 60_000) return;
     lastRefreshAt = Date.now();
-    try {
-      const [goalsRes, hwRes, clsRes, habitsRes, logsRes, choresRes] = await Promise.all([
-        fetch("/api/goals", { cache: "no-store" }), fetch("/api/homework", { cache: "no-store" }), fetch("/api/classes", { cache: "no-store" }),
-        fetch("/api/habits", { cache: "no-store" }), fetch("/api/habit-logs", { cache: "no-store" }), fetch("/api/chores", { cache: "no-store" }),
-      ]);
-      if (goalsRes.ok) { const d = await goalsRes.json(); if (d.goals) { setGoals(d.goals); syncGoalsToCache(d.goals); } }
-      if (hwRes.ok) { const d = await hwRes.json(); if (Array.isArray(d)) { setHomework(d); syncHomeworkToCache(d); } }
-      if (clsRes.ok) { const d = await clsRes.json(); if (Array.isArray(d)) { setClasses(d); syncClassesToCache(d); } }
-      if (habitsRes.ok) { const d = await habitsRes.json(); if (Array.isArray(d)) { setHabits(d); syncHabitsToCache(d); } }
-      if (logsRes.ok) { const d = await logsRes.json(); if (Array.isArray(d)) { setHabitLogs(d); syncHabitLogsToCache(d); } }
-      if (choresRes.ok) { const d = await choresRes.json(); if (Array.isArray(d)) setChores(d); }
-      if (goalsRes.ok && hwRes.ok && clsRes.ok && habitsRes.ok && logsRes.ok && choresRes.ok) {
-        setLoadBanner(false);
-      }
-    } catch {
-      // offline — cached data still showing
+    const [goalsRes, hwRes, clsRes, habitsRes, logsRes, choresRes] = await Promise.all([
+      fetch("/api/goals", { cache: "no-store" }).catch(() => null),
+      fetch("/api/homework", { cache: "no-store" }).catch(() => null),
+      fetch("/api/classes", { cache: "no-store" }).catch(() => null),
+      fetch("/api/habits", { cache: "no-store" }).catch(() => null),
+      fetch("/api/habit-logs", { cache: "no-store" }).catch(() => null),
+      fetch("/api/chores", { cache: "no-store" }).catch(() => null),
+    ]);
+    if (goalsRes?.ok) { const d = await goalsRes.json(); if (d.goals) { setGoals(d.goals); syncGoalsToCache(d.goals); } }
+    if (hwRes?.ok) { const d = await hwRes.json(); if (Array.isArray(d)) { setHomework(d); syncHomeworkToCache(d); } }
+    if (clsRes?.ok) { const d = await clsRes.json(); if (Array.isArray(d)) { setClasses(d); syncClassesToCache(d); } }
+    if (habitsRes?.ok) { const d = await habitsRes.json(); if (Array.isArray(d)) { setHabits(d); syncHabitsToCache(d); } }
+    if (logsRes?.ok) { const d = await logsRes.json(); if (Array.isArray(d)) { setHabitLogs(d); syncHabitLogsToCache(d); } }
+    if (choresRes?.ok) { const d = await choresRes.json(); if (Array.isArray(d)) setChores(d); }
+    const responses = [goalsRes, hwRes, clsRes, habitsRes, logsRes, choresRes];
+    if (responses.every((r) => r?.ok)) {
+      setLoadBanner(false);
+    } else if (responses.some((r) => r && !r.ok) || (typeof navigator !== "undefined" && navigator.onLine)) {
+      // HTTP 4xx/5xx are server failures, never offline states. A network
+      // failure while the browser still reports online is unknown too —
+      // surface it rather than letting stale data masquerade as current.
+      setLoadBanner(true);
     }
   }, []);
 
@@ -307,16 +325,19 @@ export default function GoalsPageClient({
     };
   }, [refreshAll]);
 
-  // ── Refetch on mount when online ──
-  // The SW serves cached HTML first (stale-while-revalidate), which may have
-  // outdated initialGoals. Fetch fresh data immediately so newly created/edited
-  // goals appear without requiring a second reload.
+  // ── Revalidate only when this payload itself is stale ──
+  // A fresh network/RSC render already queried the database once; refetching
+  // six endpoints on mount duplicated the whole page load. SW-cached HTML
+  // carries its original serverLoadedAt, so staleness is still detected.
   useEffect(() => {
-    if (typeof navigator !== "undefined" && navigator.onLine) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      refreshAll();
-    }
-  }, [refreshAll]);
+    const t = setTimeout(() => {
+      if (typeof navigator !== "undefined" && navigator.onLine &&
+          (loadFailed || Date.now() - serverLoadedAt > 60_000)) {
+        void refreshAll();
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [refreshAll, serverLoadedAt, loadFailed]);
 
   // ── Tab bar (scrollable on mobile) ──
 
@@ -465,7 +486,13 @@ export default function GoalsPageClient({
           </div>
         )}
         {activeTab === "homework" && (
-          <HomeworkTab homework={homework} classes={classes} onHomeworkChange={setHomework} />
+          <HomeworkTab
+            homework={homework}
+            classes={classes}
+            onHomeworkChange={setHomework}
+            initialSort={resolveHomeworkSort(initialHomeworkSortParam)}
+            initialKind={initialHomeworkKindParam}
+          />
         )}
         {activeTab === "habits" && (
           // Legacy hash: #habits lands here before redirect — show habits under goals

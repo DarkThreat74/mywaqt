@@ -2207,7 +2207,7 @@ export default function DayViewClient({ date }: { date: string }) {
                   ))}
                 </div>
                 <div className="border-t px-3 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
-                  <Link href="/goals#homework" className="block text-center text-[10px] font-semibold" style={{ color: "var(--color-accent)" }}>Open Homework planner</Link>
+                  <Link href="/goals?tab=homework" className="block text-center text-[10px] font-semibold" style={{ color: "var(--color-accent)" }}>Open Homework planner</Link>
                 </div>
               </div>
             )}
@@ -3878,9 +3878,9 @@ export default function DayViewClient({ date }: { date: string }) {
             {(() => {
               const [kind, linkId] = (peekEvent.createdVia || "").split(":");
               const cta =
-                kind === "class" ? { label: "Open classes", href: "/goals#homework" } :
+                kind === "class" ? { label: "Open classes", href: "/goals?tab=homework" } :
                 kind === "goal" ? { label: "Open goals", href: "/goals" } :
-                kind === "study" || kind === "homework" ? { label: "Open homework", href: "/goals#homework" } :
+                kind === "study" || kind === "homework" ? { label: "Open homework", href: "/goals?tab=homework" } :
                 kind === "quran" ? { label: "Open Quran", href: "/quran-tester" } :
                 kind === "workout" && linkId ? { label: "Start / resume workout", href: `/workout/active?day=${linkId}` } : null;
               return cta ? (

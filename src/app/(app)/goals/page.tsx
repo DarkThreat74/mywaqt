@@ -8,7 +8,11 @@ import type { Goal, Homework, Class, Habit, HabitLog, Chore } from "@/lib/db/sch
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Planner · Waqt" };
 
-export default async function GoalsPage() {
+export default async function GoalsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; h?: string; sort?: string; kind?: string }>;
+}) {
   const session = await getSession();
   if (!session) redirect("/api/auth/logout");
 
@@ -57,8 +61,18 @@ export default async function GoalsPage() {
 
   // habitLogs already filtered by date in SQL (last 90 days)
 
+  const params = await searchParams;
+
   return (
     <GoalsPageClient
+      initialTabParam={params.tab ?? null}
+      initialHorizonParam={params.h ?? null}
+      initialHomeworkSortParam={params.sort ?? null}
+      initialHomeworkKindParam={params.kind ?? null}
+      // Per-request render timestamp, embedded in this RSC payload so a later
+      // SW-cached copy can tell how stale its server data is.
+      // eslint-disable-next-line react-hooks/purity -- server renders are per request
+      serverLoadedAt={Date.now()}
       initialGoals={goals as Goal[]}
       initialHomework={homeworkWithSubs as Homework[]}
       initialClasses={classes as Class[]}

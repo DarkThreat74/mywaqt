@@ -110,17 +110,13 @@ function formatMonthDay(dateObj: Date): string {
   return `${MONTH_NAMES[dateObj.getMonth()]} ${dateObj.getDate()}`;
 }
 
-export default function ListViewClient({ today }: { today: string }) {
+export default function ListViewClient({ today, initialWeek = 0 }: { today: string; initialWeek?: number }) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   // Per-day prayer times — each day's row shows ITS OWN times, not weekStart's.
   const [prayerTimesByDay, setPrayerTimesByDay] = useState<Record<string, PrayerTimes>>({});
   const [loading, setLoading] = useState(true);
   // Week offset lives in the URL (?week=N) — shareable + survives reloads.
-  const [weekOffset, setWeekOffsetState] = useState(() => {
-    if (typeof window === "undefined") return 0;
-    const w = parseInt(new URLSearchParams(window.location.search).get("week") ?? "0", 10);
-    return Number.isFinite(w) ? w : 0;
-  });
+  const [weekOffset, setWeekOffsetState] = useState(initialWeek);
   const setWeekOffset = (update: number | ((w: number) => number)) => {
     setWeekOffsetState((prev) => {
       const next = typeof update === "function" ? update(prev) : update;

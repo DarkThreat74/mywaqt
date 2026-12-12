@@ -8,7 +8,11 @@ import ListViewClient from "./ListViewClient";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "List · Waqt" };
 
-export default async function ListPage() {
+export default async function ListPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ week?: string }>;
+}) {
   const session = await getSession();
   if (!session) redirect("/api/auth/logout");
 
@@ -34,5 +38,9 @@ export default async function ListPage() {
 
   const today = todayInTimezone(userTimezone);
 
-  return <ListViewClient today={today} />;
+  const { week } = await searchParams;
+  const parsedWeek = Number.parseInt(week ?? "0", 10);
+  const initialWeek = Number.isFinite(parsedWeek) ? parsedWeek : 0;
+
+  return <ListViewClient today={today} initialWeek={initialWeek} />;
 }

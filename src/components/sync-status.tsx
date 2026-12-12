@@ -13,12 +13,11 @@ export default function SyncStatus() {
   const [pending, setPending] = useState(0);
   const [failed, setFailed] = useState(0);
   const [syncing, setSyncing] = useState(false);
-  const [online, setOnline] = useState(
-    () => typeof navigator === "undefined" || navigator.onLine,
-  );
+  const [online, setOnline] = useState(true);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    Promise.resolve().then(() => setOnline(navigator.onLine));
     if (!("serviceWorker" in navigator)) return;
 
     const requestCount = () => {

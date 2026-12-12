@@ -120,10 +120,14 @@ export default function HomeworkClient({
   initialHomework,
   initialClasses,
   onHomeworkChange,
+  initialSort = "soonest",
+  initialKind = null,
 }: {
   initialHomework: HomeworkItem[];
   initialClasses: ClassItem[];
   onHomeworkChange?: (homework: HomeworkItem[]) => void;
+  initialSort?: "soonest" | "latest" | "type";
+  initialKind?: string | null;
 }) {
   const [homework, setHomework] = useState<HomeworkItem[]>(initialHomework);
   const [classes, setClasses] = useState<ClassItem[]>(initialClasses);
@@ -151,20 +155,12 @@ export default function HomeworkClient({
   }, []);
   // Sort state lives in the URL (?sort=&kind=) so a view is shareable and
   // survives reload/back-nav like every other tab on this page.
-  const [sortBy, setSortBy] = useState<"soonest" | "latest" | "type">(() => {
-    if (typeof window !== "undefined") {
-      const s = new URLSearchParams(window.location.search).get("sort");
-      if (s === "latest" || s === "type" || s === "soonest") return s;
-    }
-    return "soonest";
-  });
-  const [sortTypeKind, setSortTypeKind] = useState<HomeworkItem["kind"]>(() => {
-    if (typeof window !== "undefined") {
-      const k = new URLSearchParams(window.location.search).get("kind");
-      if (k && (HOMEWORK_KINDS as readonly string[]).includes(k)) return k as HomeworkItem["kind"];
-    }
-    return "homework";
-  });
+  const [sortBy, setSortBy] = useState<"soonest" | "latest" | "type">(initialSort);
+  const [sortTypeKind, setSortTypeKind] = useState<HomeworkItem["kind"]>(() => (
+    initialKind && (HOMEWORK_KINDS as readonly string[]).includes(initialKind)
+      ? initialKind as HomeworkItem["kind"]
+      : "homework"
+  ));
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (sortBy === "soonest") params.delete("sort"); else params.set("sort", sortBy);
@@ -175,8 +171,9 @@ export default function HomeworkClient({
   }, [sortBy, sortTypeKind]);
   // Initial-load failure — distinguish "nothing due" from "couldn't load".
   const [loadError, setLoadError] = useState(false);
-  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
+  const [offline, setOffline] = useState(false);
   useEffect(() => {
+    Promise.resolve().then(() => setOffline(!navigator.onLine));
     const on = () => setOffline(false);
     const off = () => setOffline(true);
     window.addEventListener("online", on);

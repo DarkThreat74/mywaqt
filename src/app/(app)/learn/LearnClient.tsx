@@ -65,24 +65,27 @@ function clientSideKeywordMatch(query: string, sections: LearnSection[]): string
 export default function LearnClient({
   madhab = "hanafi",
   madhabLoadFailed = false,
+  initialSection = null,
 }: {
   madhab?: Madhab;
   madhabLoadFailed?: boolean;
+  initialSection?: string | null;
 }) {
-  // Deep-link support: /learn?section=<id> or /learn#<id> opens that
-  // lesson directly in the Library tab. Read lazily — client components
-  // still prerender on the server where `window` doesn't exist.
-  // The id can't be validated against the section list here — sections are
-  // fetched from /api/learn/sections on mount (they no longer ship in the
-  // JS bundle). An unknown id simply opens the Library with nothing expanded.
-  const [deepLinkedId] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-    const id =
-      new URLSearchParams(window.location.search).get("section") ??
-      window.location.hash.replace(/^#/, "");
-    return id || null;
-  });
-  const [tab, setTab] = useState<Tab>(deepLinkedId ? "library" : "search");
+  // Query-string deep links are parsed by the server page, so the first paint
+  // is already the Library tab. Legacy hash links are upgraded after hydration
+  // (the hash is never visible to the server by definition).
+  const [deepLinkedId, setDeepLinkedId] = useState<string | null>(initialSection);
+  const [tab, setTab] = useState<Tab>(initialSection ? "library" : "search");
+  useEffect(() => {
+    if (initialSection) return;
+    const t = setTimeout(() => {
+      const id = window.location.hash.replace(/^#/, "");
+      if (!id) return;
+      setDeepLinkedId(id);
+      setTab("library");
+    }, 0);
+    return () => clearTimeout(t);
+  }, [initialSection]);
 
   // Learn content comes from the API — keeps ~1400 lines of curated text
   // out of the client bundle and lets the library update without a deploy

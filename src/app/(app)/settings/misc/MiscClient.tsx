@@ -25,14 +25,11 @@ interface MiscSettings {
   dayViewStartHour: number;
 }
 
-export default function MiscClient() {
+export default function MiscClient({ initialTab = "planner" }: { initialTab?: Tab }) {
   // Tab lives in the URL (?tab=guard) so /scroll's back link and refreshes
-  // land where the user left off.
-  const [tab, setTabState] = useState<Tab>(() => {
-    if (typeof window === "undefined") return "planner";
-    const t = new URLSearchParams(window.location.search).get("tab");
-    return TABS.some((x) => x.id === t) ? (t as Tab) : "planner";
-  });
+  // land where the user left off. The server page parses it — a window read
+  // here hydrates a different first frame than the server rendered.
+  const [tab, setTabState] = useState<Tab>(initialTab);
   const setTab = (t: Tab) => {
     setTabState(t);
     const url = new URL(window.location.href);

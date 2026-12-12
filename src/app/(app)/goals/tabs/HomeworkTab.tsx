@@ -11,10 +11,14 @@ export default function HomeworkTab({
   homework,
   classes,
   onHomeworkChange,
+  initialSort = "soonest",
+  initialKind = null,
 }: {
   homework: Homework[];
   classes: Class[];
   onHomeworkChange?: (homework: Homework[]) => void;
+  initialSort?: "soonest" | "latest" | "type";
+  initialKind?: string | null;
 }) {
   // Stable callback — prevents infinite loop with HomeworkClient's effect.
   // The inline arrow was creating a new function identity on every render,
@@ -85,6 +89,8 @@ export default function HomeworkTab({
         sortOrder: c.sortOrder,
       }))}
       onHomeworkChange={handleHomeworkChange}
+      initialSort={initialSort}
+      initialKind={initialKind}
     />
   );
 }

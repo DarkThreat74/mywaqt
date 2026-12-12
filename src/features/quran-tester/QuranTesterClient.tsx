@@ -230,12 +230,10 @@ export default function QuranTesterClient() {
   const [failedPages, setFailedPages] = useState<Set<number>>(new Set());
   const [fonts, setFonts] = useState<Set<number>>(new Set());
   const [installed, setInstalled] = useState<boolean | null>(null);
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [online, setOnline] = useState(true);
   const [dl, setDl] = useState<{ done: number; total: number } | null>(null);
   const [dlError, setDlError] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"mushaf" | "listener">(
-    () => (typeof localStorage !== "undefined" && localStorage.getItem("qt:view-mode") === "listener" ? "listener" : "mushaf"),
-  );
+  const [viewMode, setViewMode] = useState<"mushaf" | "listener">("mushaf");
   const [setupOpen, setSetupOpen] = useState(false);
 
   const [listen, setListen] = useState<ListenState>(() => qtState());
@@ -313,14 +311,12 @@ export default function QuranTesterClient() {
   const [surahMetaErr, setSurahMetaErr] = useState(false);
 
   // ── Recite Plan ──
-  const [plan, setPlan] = useState<Plan | null>(() => loadPlan());
+  const [plan, setPlan] = useState<Plan | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [jump, setJump] = useState<{ to: Loc; expected: Loc; at: number; silent?: boolean } | null>(null);
   // Anchor policy: "follow" drifts with you; "hold" pins where you left off
   // until you return or accept the new spot. Persisted — works with no goal.
-  const [anchorMode, setAnchorMode] = useState<"follow" | "hold">(
-    () => (typeof localStorage !== "undefined" && localStorage.getItem("qt:anchor-mode") === "follow" ? "follow" : "hold"),
-  );
+  const [anchorMode, setAnchorMode] = useState<"follow" | "hold">("hold");
   const anchorModeRef = useRef(anchorMode);
   const [dayDone, setDayDone] = useState(false);
   const ixRef = useRef<AyahIndex | null>(null);
@@ -351,6 +347,7 @@ export default function QuranTesterClient() {
   const [lockFx, setLockFx] = useState<{ s: number; a: number; n: number } | null>(null); // first-lock wave
   const lockFxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const planRef = useRef(plan);
+  const prefsHydrated = useRef(false);
   const suspectsRef = useRef(suspects);
   // "s:a:w" → the named look-alike twin a mark belongs to — tap-reopen and
   // the verify sheet show WHICH ayah the slip resembles.
@@ -383,6 +380,7 @@ export default function QuranTesterClient() {
   // Persisted prefs — was inside the unconditional sync effect, so two sync
   // localStorage writes ran on EVERY render (every engine event).
   useEffect(() => {
+    if (!prefsHydrated.current) return;
     try {
       localStorage.setItem("qt:anchor-mode", anchorMode);
       localStorage.setItem("qt:view-mode", viewMode);
@@ -516,6 +514,17 @@ export default function QuranTesterClient() {
     // Subscribe to the global session — navigating away keeps it alive;
     // this page just re-attaches to whatever state it's in.
     const unsub = subscribeQt((ev) => handlerRef.current(ev));
+    // LocalStorage-backed preferences are restored only after hydration —
+    // initializing from them makes the first client render differ from SSR.
+    Promise.resolve().then(() => {
+      try {
+        setOnline(navigator.onLine);
+        setPlan(loadPlan());
+        if (localStorage.getItem("qt:view-mode") === "listener") setViewMode("listener");
+        if (localStorage.getItem("qt:anchor-mode") === "follow") setAnchorMode("follow");
+      } catch { /* storage unavailable */ }
+      prefsHydrated.current = true;
+    });
     // Connectivity — everything here is offline-first, but queued mistake
     // syncs and the mushaf background warm resume the moment we're back.
     const onUp = () => { setOnline(true); warmMushaf(); void syncMistakes().then((ms) => setConfirmed(new Map(ms.map((m) => [`${m.surah}:${m.ayah}:${m.word}`, m])))).catch(() => {}); };

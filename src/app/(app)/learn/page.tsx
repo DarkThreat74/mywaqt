@@ -7,7 +7,11 @@ import LearnClient from "./LearnClient";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Learn · Waqt" };
 
-export default async function LearnPage() {
+export default async function LearnPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string }>;
+}) {
   const session = await getSession();
   if (!session) {
     redirect("/api/auth/logout");
@@ -33,5 +37,6 @@ export default async function LearnPage() {
     | "standard"
     | "hanafi";
 
-  return <LearnClient madhab={madhab} madhabLoadFailed={madhabLoadFailed} />;
+  const { section } = await searchParams;
+  return <LearnClient madhab={madhab} madhabLoadFailed={madhabLoadFailed} initialSection={section || null} />;
 }

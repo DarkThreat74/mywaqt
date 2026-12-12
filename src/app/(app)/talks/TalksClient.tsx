@@ -128,7 +128,7 @@ export default function TalksClient() {
   const [failedIds, setFailedIds] = useState<Set<string>>(new Set()); // per-item failed state — one talk's failure isn't a library error
   const [dlProgress, setDlProgress] = useState<Record<string, { done: number; total: number }>>({});
   const [evictNotice, setEvictNotice] = useState<string | null>(null);
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [online, setOnline] = useState(true);
   const [showSpinner, setShowSpinner] = useState(false);
 
   useEffect(() => {
@@ -136,7 +136,16 @@ export default function TalksClient() {
     Promise.resolve().then(async () => {
       try {
         const res = await fetch("/api/talks");
-        if (!res.ok) throw new Error("Failed to load talks");
+        if (!res.ok) {
+          // HTTP failures reached the server — they are not offline states,
+          // even when the service worker is involved in the request path.
+          if (!cancelled) {
+            setError(res.status >= 500
+              ? "The talks server is having trouble right now. Please try again shortly."
+              : `The talks library couldn't load (error ${res.status}).`);
+          }
+          return;
+        }
         const data = await res.json();
         if (cancelled) return;
         const loadedTalks: Talk[] = Array.isArray(data.talks) ? data.talks : [];
@@ -212,6 +221,7 @@ export default function TalksClient() {
 
   // Online/offline — offline is a STATE, not an error.
   useEffect(() => {
+    Promise.resolve().then(() => setOnline(navigator.onLine));
     const on = () => setOnline(true);
     const off = () => setOnline(false);
     window.addEventListener("online", on);

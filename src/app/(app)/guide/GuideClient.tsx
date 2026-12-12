@@ -641,7 +641,7 @@ export const SECTIONS: GuideSection[] = [
         body: "A chore can be daily, weekly, biweekly, monthly, or every N days — or pinned to weekdays: 'Mon & Thu'. Weekday chores show 'due today', 'missed Tue', or 'done — next Sat'.",
       },
     ],
-    link: { href: "/goals#habits", label: "Open Habits" },
+    link: { href: "/goals?tab=goals&h=habits", label: "Open Habits" },
   },
   {
     id: "quran",

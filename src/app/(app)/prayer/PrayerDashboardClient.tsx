@@ -230,15 +230,10 @@ type Tab = "overview" | "friends" | "stats";
 
 type StatsRange = "weekly" | "monthly" | "yearly" | "all-time" | "lifetime";
 
-export default function PrayerDashboard() {
-  // Deep links: ?tab=friends → friends mgmt, ?tab=stats|qadaa → stats.
-  const [activeTab, setActiveTab] = useState<Tab>(() => {
-    if (typeof window === "undefined") return "overview";
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "friends") return "friends";
-    if (t === "stats" || t === "qadaa") return "stats";
-    return "overview";
-  });
+export default function PrayerDashboard({ initialTab = "overview" }: { initialTab?: Tab }) {
+  // Deep links are resolved by the server page — reading window.location here
+  // makes the first client render disagree with the server HTML (#418).
+  const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   // Check-in popup — the league's primary action; which salah is being logged.
   const [checkinPrayer, setCheckinPrayer] = useState<PrayerKey | null>(null);

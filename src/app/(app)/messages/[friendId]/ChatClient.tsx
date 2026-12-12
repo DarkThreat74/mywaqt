@@ -35,6 +35,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
   const [sending, setSending] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [sendErr, setSendErr] = useState(false);
+  const [loadErr, setLoadErr] = useState<"offline" | "server" | "connection" | null>(null);
   const [unseen, setUnseen] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -50,14 +51,23 @@ export default function ChatClient({ friendId }: { friendId: string }) {
   }, [friendId]);
 
   const lastTs = useRef<string | null>(null);
+  const inFlight = useRef(false);
+  const lastFetchAt = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
+    // focus + pageshow + visibilitychange commonly fire together; collapse
+    // them into one request instead of triple-polling the same thread.
+    if (inFlight.current) return;
+    if (!force && Date.now() - lastFetchAt.current < 3_000) return;
+    inFlight.current = true;
+    lastFetchAt.current = Date.now();
     try {
       const since = lastTs.current;
       const res = await fetch(`/api/messages?friend=${friendId}${since ? `&since=${encodeURIComponent(since)}` : ""}`, { cache: "no-store" });
       if (res.status === 403 || res.status === 404) { setNotFound(true); return; }
-      if (!res.ok) return;
+      if (!res.ok) { setLoadErr("server"); return; }
       const data = await res.json() as { friend: Friend; messages: Msg[]; me: string; unreadIncoming: number };
+      setLoadErr(null);
       setFriend(data.friend);
       setMe(data.me);
       setLoaded(true);
@@ -87,7 +97,9 @@ export default function ChatClient({ friendId }: { friendId: string }) {
       }
       if (data.unreadIncoming > 0 && document.visibilityState === "visible") markRead();
     } catch {
-      // poll failure — next tick retries
+      setLoadErr(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connection");
+    } finally {
+      inFlight.current = false;
     }
   }, [friendId, markRead, play]);
 
@@ -261,17 +273,47 @@ export default function ChatClient({ friendId }: { friendId: string }) {
         </div>
       </header>
 
+      {loaded && loadErr && (
+        <div role="status" className="border-b px-4 py-2 text-center text-xs italic" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
+          {loadErr === "offline"
+            ? "You’re offline — showing the last loaded conversation."
+            : loadErr === "server"
+              ? "The messages server is having trouble — showing the last loaded conversation."
+              : "We couldn’t refresh this conversation just now."}
+        </div>
+      )}
+
       {/* Thread — a correspondence ledger, not a bubble wall */}
       <div ref={listRef} onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain"
         role="log" aria-live="polite" aria-label={`Conversation with ${friend?.name ?? "friend"}`}>
         <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6">
           {!loaded ? (
+            loadErr ? (
+              <div className="py-20 text-center">
+                <p className="text-xl italic leading-snug" style={{ color: "var(--color-ink)" }}>
+                  {loadErr === "offline" ? "You’re offline." : loadErr === "server" ? "This conversation couldn’t load." : "This conversation couldn’t be reached."}
+                </p>
+                <p className="mt-2 text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                  {loadErr === "offline"
+                    ? "Reconnect, then try again."
+                    : loadErr === "server"
+                      ? "The server returned an error. Please try again shortly."
+                      : "The network request failed before the server answered."}
+                </p>
+                <button onClick={() => void load(true)}
+                  className="mt-4 rounded-lg border px-3.5 py-2 text-xs font-medium"
+                  style={{ borderColor: "var(--color-paper-3)", color: "var(--color-accent)" }}>
+                  Try again
+                </button>
+              </div>
+            ) : (
             <div className="space-y-3 py-6" aria-hidden="true">
               {[40, 65, 30, 55].map((w, i) => (
                 <div key={i} className={`h-10 animate-pulse rounded-2xl ${i % 2 ? "ml-auto" : ""}`}
                   style={{ width: `${w}%`, backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }} />
               ))}
             </div>
+            )
           ) : messages.length === 0 && (
             <div className="py-20 text-center">
               <p className="text-xl italic leading-snug" style={{ color: "var(--color-ink)" }}>

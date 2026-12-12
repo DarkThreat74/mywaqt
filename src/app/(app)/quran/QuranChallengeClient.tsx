@@ -81,10 +81,12 @@ export default function QuranChallengeClient() {
   const [options, setOptions] = useState<Surah[]>([]);
   const [picked, setPicked] = useState<number | null>(null);
   const [streak, setStreak] = useState(0);
-  const [best, setBest] = useState(() => {
-    if (typeof window === "undefined") return 0;
-    try { return Number(localStorage.getItem("quran-best-streak")) || 0; } catch { return 0; }
-  });
+  const [best, setBest] = useState(0);
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      try { setBest(Number(localStorage.getItem("quran-best-streak")) || 0); } catch { /* ignore */ }
+    });
+  }, []);
   const [score, setScore] = useState({ points: 0, rounds: 0, correct: 0 });
   const [hintsUsed, setHintsUsed] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");

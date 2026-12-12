@@ -48,7 +48,14 @@ export default function ServiceWorkerRegister() {
         // deployment instead of waiting for browser heuristics.
         void registration.update().catch(() => {});
         registration.active?.postMessage({ type: "GET_VERSION" });
-        const refreshWorker = () => { void registration.update().catch(() => {}); };
+        // focus + visibilitychange usually fire together; one update check per
+        // minute is enough and avoids duplicate /sw.js requests on every refocus.
+        let lastWorkerRefresh = 0;
+        const refreshWorker = () => {
+          if (Date.now() - lastWorkerRefresh < 60_000) return;
+          lastWorkerRefresh = Date.now();
+          void registration.update().catch(() => {});
+        };
         window.addEventListener("focus", refreshWorker);
         document.addEventListener("visibilitychange", refreshWorker);
         // Listen for new SW updates
