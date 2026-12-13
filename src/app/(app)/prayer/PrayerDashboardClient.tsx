@@ -1262,6 +1262,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
   return (
     <div className="mx-auto w-full max-w-4xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
       <h1 className="sr-only">Prayer</h1>
+      <p aria-hidden="true" className="sk-title sk-only hidden text-xl font-semibold tracking-tight">prayer</p>
 
       {/* Nudge toast — quick floating confirmation, self-dismisses ~2.6s */}
       {nudgeToast && (
@@ -1341,7 +1342,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
       )}
 
       {/* ── Tab navigation ── */}
-      <div className="mb-6 grid grid-cols-3 gap-1 rounded-xl border p-1" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
+      <div className="sk-segment mb-6 grid grid-cols-3 gap-1 rounded-xl border p-1" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
         {([
           { key: "overview" as Tab, label: "Overview" },
           { key: "friends" as Tab, label: "Friends" },
@@ -1350,6 +1351,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
+            aria-pressed={activeTab === tab.key}
             className="min-h-11 truncate rounded-lg px-1 py-2 text-xs font-medium transition-colors sm:px-3 sm:text-sm"
             style={{
               backgroundColor: activeTab === tab.key ? "var(--color-paper)" : "transparent",

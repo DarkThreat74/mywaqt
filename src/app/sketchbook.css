@@ -153,6 +153,10 @@ html[data-skin="sketchbook"] [data-app-root] .sketch-svg svg {
   height: 100%;
 }
 
+html[data-skin="sketchbook"] [data-app-root] .sk-only {
+  display: block !important;
+}
+
 html[data-skin="sketchbook"] [data-app-root] .sk-title {
   position: relative;
   width: fit-content;

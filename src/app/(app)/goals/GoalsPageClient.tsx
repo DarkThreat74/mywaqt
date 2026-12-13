@@ -343,6 +343,7 @@ export default function GoalsPageClient({
 
   return (
     <div className="flex min-h-dvh flex-col" style={{ backgroundColor: "var(--color-paper)" }}>
+      <p aria-hidden="true" className="sk-title sk-only hidden pt-5 text-xl font-semibold tracking-tight">planner</p>
       {/* ── Tab bar ── */}
       <div
         className="sticky top-0 z-30 border-b lg:top-0"
@@ -356,7 +357,7 @@ export default function GoalsPageClient({
       >
         {/* Desktop: full tab bar */}
         <div className="hidden lg:flex">
-          <div className="mx-auto flex w-full max-w-4xl items-center gap-1 px-4 py-2">
+          <div className="sk-segment mx-auto flex w-full max-w-4xl items-center gap-1 px-4 py-2">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -364,6 +365,7 @@ export default function GoalsPageClient({
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
+                  aria-pressed={isActive}
                   className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
                   style={{
                     backgroundColor: isActive ? "var(--color-paper-2)" : "transparent",
@@ -389,7 +391,7 @@ export default function GoalsPageClient({
 
         {/* Mobile: horizontal scrollable tab bar */}
         <div className="lg:hidden">
-          <div className="flex items-center gap-1 overflow-x-auto px-3 py-2" style={{ scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}>
+          <div className="sk-segment flex items-center gap-1 overflow-x-auto px-3 py-2" style={{ scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}>
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -397,6 +399,7 @@ export default function GoalsPageClient({
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
+                  aria-pressed={isActive}
                   className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors"
                   style={{
                     backgroundColor: isActive ? "var(--color-ink)" : "var(--color-paper-2)",
@@ -463,11 +466,12 @@ export default function GoalsPageClient({
         {activeTab === "goals" && (
           <div className="flex flex-col gap-4">
             {/* Horizon chips — week / month / year / all-time / rules */}
-            <div className="flex gap-1 overflow-x-auto rounded-xl border p-1" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", scrollbarWidth: "none" }}>
+            <div className="sk-segment flex gap-1 overflow-x-auto rounded-xl border p-1" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", scrollbarWidth: "none" }}>
               {GOAL_HORIZONS.map((h) => (
                 <button
                   key={h.key}
                   onClick={() => setGoalHorizon(h.key)}
+                  aria-pressed={goalHorizon === h.key}
                   className="min-h-10 flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
                   style={{
                     backgroundColor: goalHorizon === h.key ? "var(--color-paper)" : "transparent",
