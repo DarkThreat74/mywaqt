@@ -93,6 +93,39 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] nav a[aria-current
   pointer-events: none;
 }
 
+@media (max-width: 1023px) {
+  html[data-skin="sketchbook"][data-plat="ios"] [data-app-root] nav.app-chrome a[aria-current]::after {
+    content: none;
+  }
+
+  html[data-skin="sketchbook"][data-plat="ios"] [data-app-root] nav.app-chrome a[aria-current] {
+    font-weight: 600;
+  }
+
+  html[data-skin="sketchbook"][data-plat="android"] [data-app-root] nav.app-chrome {
+    border-top: 0;
+  }
+
+  html[data-skin="sketchbook"][data-plat="android"] [data-app-root] nav.app-chrome a[aria-current] {
+    position: relative;
+    isolation: isolate;
+  }
+
+  html[data-skin="sketchbook"][data-plat="android"] [data-app-root] nav.app-chrome a[aria-current]::after {
+    top: 4px;
+    right: auto;
+    bottom: 4px;
+    left: 50%;
+    z-index: -1;
+    width: 3.5rem;
+    height: auto;
+    border-radius: 999px;
+    transform: translateX(-50%);
+    background: color-mix(in srgb, var(--color-highlight) 70%, transparent);
+    opacity: 0.9;
+  }
+}
+
 html[data-skin="sketchbook"] [data-app-root] a:focus-visible,
 html[data-skin="sketchbook"] [data-app-root] button:focus-visible,
 html[data-skin="sketchbook"] [data-app-root] input:focus-visible,
@@ -106,6 +139,18 @@ html[data-skin="sketchbook"] [data-app-root] [tabindex]:focus-visible {
 html[data-skin="sketchbook"] [data-app-root] ::selection {
   color: var(--color-ink);
   background: var(--color-highlight);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sketch-svg {
+  display: inline-grid;
+  place-items: center;
+  color: var(--color-ink);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sketch-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 html[data-skin="sketchbook"][data-size="compact"] [data-app-root] {

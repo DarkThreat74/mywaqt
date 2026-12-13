@@ -21,7 +21,7 @@
  * - Fallback: replay on 'online' event from client
  */
 
-const CACHE_VERSION = "waqt-v127";
+const CACHE_VERSION = "waqt-v128";
 
 // Instant cached-page hits younger than this still paint immediately with a
 // background revalidate (the SWR path). Older hits fall into network-first —
@@ -62,6 +62,17 @@ const AUDIO_CACHE = "waqt-audio";
 // AUDIO_CACHE stores talk MP3s for offline playback.
 // It is intentionally not cleaned on logout (talks are shared content).
 
+const SKETCHBOOK_ASSETS = [
+  "barbell", "book", "cable", "camera", "chat", "clip", "coins", "cup",
+  "dumbbell", "eyeoff", "flame", "gaspump", "heart", "kettlebell", "lantern",
+  "leaf", "moon", "mosque", "orbit", "pencil", "pullup", "pulse", "receipt",
+  "scale", "scissors", "shoe", "sparkle", "sprout", "stopwatch", "tag",
+  "tape", "trophy", "wallet",
+].map((name) => `/assets/sketchbook/doodles/${name}.svg`).concat([
+  "/assets/sketchbook/body/body-front.svg",
+  "/assets/sketchbook/body/body-back.svg",
+]);
+
 // App shell — the minimal set of files for offline boot
 const PRECACHE_URLS = [
   "/manifest.webmanifest",
@@ -81,6 +92,7 @@ const PRECACHE_URLS = [
   "/rc/pitch-worklet.js",
   // ~4MB quran.json/mutashabihat.json deliberately NOT precached — the /data/
   // runtime branch caches them on first use, sparing low-data installs.
+  ...SKETCHBOOK_ASSETS,
 ];
 
 // Core app pages — prefetched on install for offline boot.
