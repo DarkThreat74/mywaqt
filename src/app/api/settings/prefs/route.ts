@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
+import { isColourMode, isPlatformChoice, isSkin, isTextFont, isUiSize } from "@/lib/appearance";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,13 @@ async function updatePrefs(request: NextRequest) {
   const patch: Record<string, unknown> = {};
   if (typeof b.theme === "string" && THEMES.has(b.theme)) patch.theme = b.theme;
   if (typeof b.funfactDisabled === "boolean") patch.funfactDisabled = b.funfactDisabled;
+  if (isSkin(b.skin)) patch.skin = b.skin;
+  if (isPlatformChoice(b.plat)) patch.plat = b.plat;
+  if (typeof b.drawn === "boolean") patch.drawn = b.drawn;
+  if (isTextFont(b.font)) patch.font = b.font;
+  if (isUiSize(b.size)) patch.size = b.size;
+  if (isColourMode(b.colour)) patch.colour = b.colour;
+  if (typeof b.calm === "boolean") patch.calm = b.calm;
   if (Array.isArray(b.appLayout) && b.appLayout.length <= 100) {
     patch.appLayout = b.appLayout;
   }

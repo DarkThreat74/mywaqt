@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Spectral, Amiri } from "next/font/google";
+import { Spectral, Amiri, Amiri_Quran, Gaegu } from "next/font/google";
 import "./globals.css";
+import "./sketchbook.css";
 import { UISFXProvider } from "@/components/uisfx-provider";
 import NativeShellEnhancements from "@/components/native-shell-enhancements";
 import { SITE_URL } from "@/lib/site-config";
@@ -16,6 +17,18 @@ const spectral = Spectral({
 const amiri = Amiri({
   variable: "--font-amiri",
   subsets: ["arabic", "latin"],
+  weight: ["400", "700"],
+});
+
+const amiriQuran = Amiri_Quran({
+  variable: "--font-amiri-quran",
+  subsets: ["arabic"],
+  weight: "400",
+});
+
+const gaegu = Gaegu({
+  variable: "--font-gaegu",
+  subsets: ["latin"],
   weight: ["400", "700"],
 });
 
@@ -110,12 +123,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // The nonce comes from middleware (x-nonce) and is also present in the
   // response CSP; Next.js applies the same nonce to its own boot scripts.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const themeScript = `(function(){try{var t=localStorage.getItem("waqt:theme");if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.setAttribute("data-theme","dark")}else{document.documentElement.setAttribute("data-theme","light")}}catch(e){}})()`;
+  const themeScript = `(function(){try{var g=function(k){try{return localStorage.getItem(k)}catch(e){return null}},t=g("waqt:theme"),r=document.documentElement,d=${process.env.NODE_ENV === "development"};r.setAttribute("data-theme",t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light");var s=g("waqt:skin"),p=g("waqt:plat"),plat=/iPhone|iPad|iPod/.test(navigator.userAgent)?"ios":/Android/.test(navigator.userAgent)?"android":"none",q;if(p==="ios"||p==="android")plat=p;if(d){q=new URLSearchParams(location.search);var qs=q.get("skin");if(qs==="classic"||qs==="sketchbook")s=qs;var qp=q.get("plat");if(qp==="none"||qp==="ios"||qp==="android")plat=qp}var b=function(k,v){var x=g(k);return x==="1"||x==="true"?true:x==="0"||x==="false"?false:v};r.setAttribute("data-skin",s==="sketchbook"?"sketchbook":"classic");r.setAttribute("data-plat",plat);r.setAttribute("data-drawn",b("waqt:drawn",true)?"on":"off");r.setAttribute("data-font",g("waqt:font")==="hand"?"hand":"serif");r.setAttribute("data-size",g("waqt:size")==="regular"?"regular":"compact");r.setAttribute("data-colour",g("waqt:colour")==="soft"?"soft":"ink");r.setAttribute("data-calm",b("waqt:calm",false)?"on":"off")}catch(e){}})()`;
 
   return (
     <html
       lang="en"
-      className={`${spectral.variable} ${amiri.variable} h-full antialiased`}
+      className={`${spectral.variable} ${amiri.variable} ${amiriQuran.variable} ${gaegu.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

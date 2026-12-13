@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { applyAppearanceFromStorage } from "@/lib/appearance";
 
 /**
  * Re-applies the stored theme on every visibility restore / bfcache
@@ -16,6 +17,7 @@ export default function ThemeGuard() {
       try { t = localStorage.getItem("waqt:theme"); } catch { /* private mode */ }
       const dark = t === "dark" || (t === "system" && mq.matches); // unset = light
       document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      applyAppearanceFromStorage(document.documentElement);
     };
     apply();
     document.addEventListener("visibilitychange", apply);

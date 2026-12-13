@@ -48,6 +48,13 @@ const bytea = customType<{ data: Buffer; driverData: string }>({
 export interface UiPrefs {
   theme?: 'light' | 'dark' | 'system';
   funfactDisabled?: boolean;
+  skin?: 'classic' | 'sketchbook';
+  plat?: 'auto' | 'ios' | 'android';
+  drawn?: boolean;
+  font?: 'serif' | 'hand';
+  size?: 'compact' | 'regular';
+  colour?: 'ink' | 'soft';
+  calm?: boolean;
   // Fitness profile — strength-ratio + BMI inputs live on the user record so
   // they follow the account, not the browser.
   bodyWeightKg?: number;

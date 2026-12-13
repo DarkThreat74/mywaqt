@@ -152,7 +152,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <SoundscapeProvider>
     <OnboardingGuard completed={onboardingCompleted} step={gate.onboardingStep} userId={session.userId} />
     <ShellMode />
-    <div className="flex min-h-dvh w-full overflow-x-hidden" style={{ backgroundColor: "var(--color-paper)" }}>
+    <div data-app-root className="flex min-h-dvh w-full overflow-x-hidden" style={{ backgroundColor: "var(--color-paper)" }}>
       {/* ── Skip link for keyboard users (WCAG 2.4.1) ── */}
       <a href="#main-content" className="skip-link">
         Skip to main content

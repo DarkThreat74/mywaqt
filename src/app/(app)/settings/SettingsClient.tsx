@@ -10,6 +10,7 @@ import { clearOfflineCache } from "@/lib/offline/db";
 import { HTTP_USER_AGENT } from "@/lib/site-config";
 import { ShareQrButton } from "@/components/share-qr";
 import { clearCachedPrayerSettings, setCachedPrayerSettings } from "@/lib/offline/settings-cache";
+import AppearanceLook from "@/components/settings/appearance-look";
 
 export interface PrayerSettings {
   latitude: string;
@@ -1425,6 +1426,7 @@ export default function SettingsClient({
               </span>
             </button>
           </div>
+          <AppearanceLook />
         </CollapsibleSection>
 
         {/* ── Profile: Name + Prayer Code ── */}

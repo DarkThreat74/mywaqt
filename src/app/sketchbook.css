@@ -1,0 +1,148 @@
+/* Sketchbook is an opt-in skin. Every rule is scoped to the authenticated app
+ * so auth, legal, public, and admin surfaces keep the classic tokens. */
+html[data-skin="sketchbook"] [data-app-root] {
+  --color-ink: #1F1D1A;
+  --color-ink-soft: #4B463E;
+  --color-ink-muted: #7C7467;
+  --color-paper: #F4F1E7;
+  --color-paper-2: #FBFAF4;
+  --color-paper-3: #D9D0BE;
+  --color-accent: #1F1D1A;
+  --color-accent-soft: #625A4F;
+  --color-accent-faint: #F4C4CC;
+  --color-highlight: #F4C4CC;
+  --color-focus: #1F1D1A;
+  --color-warmth: #B85F6D;
+  --color-warmth-faint: #F4C4CC;
+  --font-sketch: var(--font-spectral), Georgia, serif;
+  --font-sketch-arabic: var(--font-amiri-quran), var(--font-amiri), serif;
+  color: var(--color-ink);
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"][data-theme="dark"] [data-app-root] {
+  --color-ink: #F0EADC;
+  --color-ink-soft: #D4CBBB;
+  --color-ink-muted: #A79D8D;
+  --color-paper: #28241E;
+  --color-paper-2: #332E27;
+  --color-paper-3: #51493E;
+  --color-accent: #F0EADC;
+  --color-accent-soft: #C9BEAA;
+  --color-accent-faint: #57333B;
+  --color-highlight: #D98A98;
+  --color-focus: #F0EADC;
+  --color-warmth: #D98A98;
+  --color-warmth-faint: #57333B;
+}
+
+html[data-skin="sketchbook"][data-font="hand"] [data-app-root] {
+  --font-sketch: var(--font-gaegu), var(--font-spectral), Georgia, serif;
+}
+
+html[data-skin="sketchbook"] [data-app-root] :lang(ar),
+html[data-skin="sketchbook"] [data-app-root] [dir="rtl"],
+html[data-skin="sketchbook"] [data-app-root] .font-arabic {
+  font-family: var(--font-sketch-arabic) !important;
+}
+
+/* The hand layer changes edges, not layout. Full pills/circles stay geometric. */
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .rounded-lg,
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .rounded-xl,
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .rounded-2xl {
+  border-radius: 10px 14px 9px 15px / 14px 10px 15px 9px;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .rounded-xl:nth-of-type(2n),
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .rounded-2xl:nth-of-type(2n) {
+  border-radius: 14px 10px 15px 11px / 10px 14px 11px 15px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .app-chrome {
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .app-main,
+html[data-skin="sketchbook"] [data-app-root] main {
+  background-color: var(--color-paper);
+}
+
+html[data-skin="sketchbook"] [data-app-root] nav a,
+html[data-skin="sketchbook"] [data-app-root] button,
+html[data-skin="sketchbook"] [data-app-root] input,
+html[data-skin="sketchbook"] [data-app-root] select,
+html[data-skin="sketchbook"] [data-app-root] textarea {
+  font-family: inherit;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] nav a[aria-current] {
+  position: relative;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] nav a[aria-current]::after {
+  content: "";
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.35rem;
+  left: 0.75rem;
+  height: 4px;
+  border-radius: 4px 7px 3px 6px;
+  background: var(--color-highlight);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] a:focus-visible,
+html[data-skin="sketchbook"] [data-app-root] button:focus-visible,
+html[data-skin="sketchbook"] [data-app-root] input:focus-visible,
+html[data-skin="sketchbook"] [data-app-root] select:focus-visible,
+html[data-skin="sketchbook"] [data-app-root] textarea:focus-visible,
+html[data-skin="sketchbook"] [data-app-root] [tabindex]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] ::selection {
+  color: var(--color-ink);
+  background: var(--color-highlight);
+}
+
+html[data-skin="sketchbook"][data-size="compact"] [data-app-root] {
+  font-size: 0.95rem;
+}
+
+html[data-skin="sketchbook"][data-colour="soft"] [data-app-root] {
+  --color-prayer-fajr: #7589A6;
+  --color-prayer-dhuhr: #A9844F;
+  --color-prayer-asr: #A06F8A;
+  --color-prayer-maghrib: #A56455;
+  --color-prayer-isha: #657F8B;
+}
+
+html[data-skin="sketchbook"][data-theme="dark"][data-colour="soft"] [data-app-root] {
+  --color-prayer-fajr: #93A6BC;
+  --color-prayer-dhuhr: #C6A16D;
+  --color-prayer-asr: #B98AA4;
+  --color-prayer-maghrib: #BE8173;
+  --color-prayer-isha: #839FA9;
+}
+
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] *,
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] *::before,
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin="sketchbook"] [data-app-root] *,
+  html[data-skin="sketchbook"] [data-app-root] *::before,
+  html[data-skin="sketchbook"] [data-app-root] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
