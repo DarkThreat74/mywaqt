@@ -821,18 +821,18 @@ export default function FriendsClient() {
           >
             <ArrowLeft className="h-4.5 w-4.5" />
           </Link>
-          <h1 className="flex-1 text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>Friends</h1>
+          <h1 className="sk-title flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>Friends</h1>
           <button
             onClick={importFromContacts}
             disabled={importing}
-            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-80 disabled:opacity-50"
+            className="sk-chip flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-80 disabled:opacity-50"
             style={{ color: "var(--color-ink-muted)", border: "1px solid var(--color-paper-3)" }}
           >
             <ContactRound className="h-3.5 w-3.5" /> {importing ? "Importing…" : "Import"}
           </button>
           <button
             onClick={() => openSheet("new")}
-            className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-opacity hover:opacity-80"
+            className="sk-primary flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-opacity hover:opacity-80"
             style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
           >
             <Plus className="h-3.5 w-3.5" /> Add
@@ -846,7 +846,7 @@ export default function FriendsClient() {
         )}
         {/* ── Group filter ── */}
         {groups.length > 0 && (
-          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+          <div className="sk-segment mt-3 flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
             {["__all__", ...groups].map((g) => {
               const on = (g === "__all__") === !groupFilter;
               const crew = g !== "__all__" ? crews.find((c) => c.name === g) : null;
@@ -859,6 +859,7 @@ export default function FriendsClient() {
                     if (crew && groupFilter === g) openCrewSheet(crew);
                     else setGroupFilter(g);
                   }}
+                  aria-pressed={on}
                   className="flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold"
                   style={{
                     backgroundColor: on ? "var(--color-ink)" : "var(--color-paper-2)",
@@ -1022,7 +1023,7 @@ export default function FriendsClient() {
             </p>
             <button
               onClick={() => { setLoaded(false); refresh(); }}
-              className="mt-4 rounded-full px-5 py-2 text-xs font-bold"
+              className="sk-primary mt-4 rounded-full px-5 py-2 text-xs font-bold"
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
             >
               Retry
@@ -1042,7 +1043,7 @@ export default function FriendsClient() {
             </p>
             <button
               onClick={() => openSheet("new")}
-              className="mt-4 rounded-full px-5 py-2 text-xs font-bold"
+              className="sk-primary mt-4 rounded-full px-5 py-2 text-xs font-bold"
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
             >
               Add your first friend

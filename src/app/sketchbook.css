@@ -183,7 +183,7 @@ html[data-skin="sketchbook"] [data-app-root] .sk-subtitle {
 html[data-skin="sketchbook"] [data-app-root] .sk-segment {
   gap: 2px;
   padding: 2px;
-  border-color: var(--color-ink) !important;
+  border: 1.2px solid var(--color-ink) !important;
   border-radius: 999px !important;
   background: var(--color-paper);
 }
@@ -195,6 +195,24 @@ html[data-skin="sketchbook"] [data-app-root] .sk-segment > * {
 html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-current],
 html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-selected="true"],
 html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-pressed="true"] {
+  color: var(--color-paper) !important;
+  background-color: var(--color-ink) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-card {
+  border-color: var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+  box-shadow: none !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-chip {
+  border-color: var(--color-ink) !important;
+  color: var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-primary {
+  border-color: var(--color-ink) !important;
   color: var(--color-paper) !important;
   background-color: var(--color-ink) !important;
 }

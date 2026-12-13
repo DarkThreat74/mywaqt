@@ -481,7 +481,7 @@ export default function SubscriptionsClient() {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Header */}
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
+      <h1 className="sk-title text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
         Money
       </h1>
 
@@ -504,7 +504,7 @@ export default function SubscriptionsClient() {
         </select>
         <button
           onClick={openLog}
-          className="flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+          className="sk-primary flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
           style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)", minHeight: 32 }}
         >
           <Plus className="h-3.5 w-3.5" /> Log
@@ -516,7 +516,7 @@ export default function SubscriptionsClient() {
         <>
           <div className="mt-3 flex justify-end">
             <div
-              className="flex rounded-lg border p-0.5"
+              className="sk-segment flex rounded-lg border p-0.5"
               style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
               role="tablist"
               aria-label="View"
@@ -585,7 +585,7 @@ export default function SubscriptionsClient() {
       {(adding || editingId) && (
         <form
           onSubmit={saveForm}
-          className="mt-5 rounded-2xl border p-4 sm:p-5"
+          className="sk-card mt-5 rounded-2xl border p-4 sm:p-5"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
         >
           <div className="flex items-center justify-between">
@@ -736,7 +736,7 @@ export default function SubscriptionsClient() {
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="sk-primary inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : editingId ? "Save changes" : "Add subscription"}
@@ -1187,7 +1187,7 @@ export default function SubscriptionsClient() {
                     setForm(emptyForm());
                     setError(null);
                   }}
-                  className="mt-3 w-full rounded-full px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
+                  className="sk-primary mt-3 w-full rounded-full px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
                   style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
                 >
                   Continue
@@ -1303,7 +1303,7 @@ export default function SubscriptionsClient() {
               <button
                 type="submit"
                 disabled={expBusy}
-                className="col-span-2 mt-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="sk-primary col-span-2 mt-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
               >
                 {expBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
