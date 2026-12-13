@@ -2216,7 +2216,7 @@ export default function DayViewClient({ date }: { date: string }) {
 
       {/* Day grid */}
       <div
-        className="relative overflow-hidden rounded-2xl border"
+        className="sk-cal-grid relative overflow-hidden rounded-2xl border"
         style={{ borderColor: "var(--color-paper-3)" }}
       >
         {/* View More / Hide button for early hours */}
@@ -2366,7 +2366,7 @@ export default function DayViewClient({ date }: { date: string }) {
                       e.stopPropagation();
                       if (isClickable) setCheckinPopup({ prayer: prayer.key as PrayerKey, label: prayerLabel(prayer.key, prayer.label) });
                     }}
-                    className="relative shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium backdrop-blur-[2px] transition-transform sm:px-2 sm:text-[10px] pointer-events-auto before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+                    className="sk-prayer-pill relative shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium backdrop-blur-[2px] transition-transform sm:px-2 sm:text-[10px] pointer-events-auto before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
                     style={{
                       backgroundColor: isPrayed ? "color-mix(in oklab, var(--color-success) 12%, transparent)" : isExcused ? "color-mix(in oklab, var(--color-accent) 12%, transparent)" : "color-mix(in oklab, var(--color-paper) 65%, transparent)",
                       color: prayer.color,
@@ -2486,7 +2486,7 @@ export default function DayViewClient({ date }: { date: string }) {
                 <div className="h-0.5 flex-1" style={{ backgroundColor: color, opacity: 0.7 }} />
                 <button
                   onClick={(e: React.MouseEvent) => { e.stopPropagation(); setPeekEvent(event); }}
-                  className={`shrink-0 ${event.details ? "flex flex-col items-start rounded-lg px-2 py-1" : "rounded-full px-1.5 py-0.5 sm:px-2"} text-left text-[11px] font-medium transition-opacity [@media(hover:hover)]:hover:opacity-80 sm:text-[10px]`}
+                  className={`sk-reminder-pill shrink-0 ${event.details ? "flex flex-col items-start rounded-lg px-2 py-1" : "rounded-full px-1.5 py-0.5 sm:px-2"} text-left text-[11px] font-medium transition-opacity [@media(hover:hover)]:hover:opacity-80 sm:text-[10px]`}
                   style={{
                     backgroundColor: "var(--color-paper)",
                     color: color,
@@ -2582,7 +2582,7 @@ export default function DayViewClient({ date }: { date: string }) {
                     setPeekEvent(event);
                   }
                 }}
-                className="absolute z-20 cursor-pointer overflow-hidden rounded-lg border transition-opacity [@media(hover:hover)]:hover:opacity-80"
+                className="sk-event absolute z-20 cursor-pointer overflow-hidden rounded-lg border transition-opacity [@media(hover:hover)]:hover:opacity-80"
                 style={{
                   top,
                   height,
@@ -2678,7 +2678,7 @@ export default function DayViewClient({ date }: { date: string }) {
               <button
                 key={b.id}
                 onClick={(e) => { e.stopPropagation(); setPeekBlock(b); setExpiredPick(null); }}
-                className="absolute z-10 overflow-hidden rounded-lg text-left"
+                className="sk-study absolute z-10 overflow-hidden rounded-lg text-left"
                 style={{
                   top,
                   height,
@@ -2824,7 +2824,7 @@ export default function DayViewClient({ date }: { date: string }) {
       {/* Floating action button — sits above mobile bottom nav, top-right on desktop */}
       <button
         onClick={() => setPlusOpen((open) => !open)}
-        className="fixed right-5 bottom-20 z-30 flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform [@media(hover:hover)]:hover:scale-105 lg:bottom-6"
+        className="sk-fab fixed right-5 bottom-20 z-30 flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform [@media(hover:hover)]:hover:scale-105 lg:bottom-6"
         style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
         aria-label="Add to calendar"
         aria-expanded={plusOpen}

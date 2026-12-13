@@ -78,7 +78,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
   // date on desktop. Only one instance is visible per breakpoint.
   const viewToggle = (
     <div
-      className="flex shrink-0 rounded-lg border"
+      className="sk-segment flex shrink-0 rounded-lg border"
       style={{ borderColor: "var(--color-paper-3)" }}
     >
       <Link
@@ -113,7 +113,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
         {onNavigate ? (
           <button
             onClick={() => onNavigate(prevStr)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Previous day"
           >
@@ -122,7 +122,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
         ) : (
           <Link
             href={`/calendar/day?date=${prevStr}`}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Previous day"
           >
@@ -134,7 +134,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
         <div className="flex min-w-0 flex-1 flex-col items-center sm:flex-row sm:justify-center sm:gap-4">
           <div className="w-full text-center sm:w-auto">
             {/* Render stable fallback during SSR, real value after mount */}
-            <h1 className="flex items-center justify-center gap-1.5 text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
+            <h1 className="sk-title flex items-center justify-center gap-1.5 text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
               {formattedDate ? (
                 <span className="truncate">{formattedDate}</span>
               ) : (
@@ -160,7 +160,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
             </h1>
             {hijriDate && (
               <p
-                className="truncate text-[11px] leading-tight"
+                className="sk-subtitle truncate text-[11px] leading-tight"
                 style={{ color: "var(--color-accent)", fontFamily: "var(--font-amiri, serif)" }}
               >
                 {hijriDate}
@@ -178,7 +178,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
         {onNavigate ? (
           <button
             onClick={() => onNavigate(nextStr)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Next day"
           >
@@ -187,7 +187,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
         ) : (
           <Link
             href={`/calendar/day?date=${nextStr}`}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Next day"
           >

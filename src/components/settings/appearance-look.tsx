@@ -10,6 +10,8 @@ import {
   readAppearance,
   type AppearancePrefs,
 } from "@/lib/appearance";
+import { getCachedPrayerSettings, setCachedPrayerSettings } from "@/lib/offline/settings-cache";
+import { useUISFX } from "@/components/uisfx-provider";
 
 type Patch = Partial<AppearancePrefs>;
 
@@ -35,15 +37,26 @@ function savePatch(patch: Patch) {
 }
 
 export default function AppearanceLook() {
+  const { isEnabled: soundEnabled, setEnabled: setSoundEnabled } = useUISFX();
   const [prefs, setPrefs] = useState<AppearancePrefs>(DEFAULT_APPEARANCE);
+  const [dayStartHour, setDayStartHour] = useState(5);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     try {
       setPrefs(readAppearance(localStorage));
+      setDayStartHour(getCachedPrayerSettings()?.dayViewStartHour ?? 5);
     } finally {
       setReady(true);
     }
+    fetch("/api/settings/prayer-settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((settings: { dayViewStartHour?: number } | null) => {
+        if (typeof settings?.dayViewStartHour === "number") {
+          setDayStartHour(settings.dayViewStartHour);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   function update(patch: Patch) {
@@ -58,11 +71,23 @@ export default function AppearanceLook() {
     });
   }
 
+  function updateDayStart(showEarlyHours: boolean) {
+    const next = showEarlyHours ? 0 : 5;
+    setDayStartHour(next);
+    const cached = getCachedPrayerSettings();
+    if (cached) setCachedPrayerSettings({ ...cached, dayViewStartHour: next });
+    fetch("/api/settings/prayer-settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dayViewStartHour: next }),
+    }).catch(() => {});
+  }
+
   return (
     <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--color-paper-3)" }}>
-      <p className="mb-2 text-xs font-medium" style={{ color: "var(--color-ink)" }}>look</p>
-      <p className="mb-3 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
-        the look swaps the interface skin — everything keeps working the same.
+      <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>look</p>
+      <p className="mb-3 mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+        how the whole app is drawn. more looks will come.
       </p>
       <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Interface look">
         {skinTiles.map((tile) => (
@@ -77,10 +102,16 @@ export default function AppearanceLook() {
           />
         ))}
       </div>
+      <p className="mt-2 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
+        classic keeps your original cream and teal. the drawing, handwriting and colour options below belong to sketchbook.
+      </p>
 
-      <div className="mt-4">
-        <p className="mb-2 text-xs font-medium" style={{ color: "var(--color-ink)" }}>device style</p>
-        <div className="grid grid-cols-3 gap-1 rounded-xl border p-1" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
+      <div className="mt-4 border-t pt-3" style={{ borderColor: "var(--color-paper-3)" }}>
+        <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>device style</p>
+        <p className="mb-3 mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+          phone chrome follows your phone
+        </p>
+        <div className="flex gap-2">
           {[
             { id: "auto", label: "auto" },
             { id: "ios", label: "iphone" },
@@ -100,7 +131,6 @@ export default function AppearanceLook() {
 
       <SettingToggle
         label="hand-drawn lines, font and motion"
-        hint="keeps sketchbook feeling drawn — lines wobble and ink moves on twos."
         checked={prefs.drawn}
         disabled={!ready}
         onChange={(drawn) => update({ drawn })}
@@ -108,6 +138,7 @@ export default function AppearanceLook() {
 
       <SegmentedSetting
         label="size"
+        hint="compact shrinks text and spacing about 10 percent"
         value={prefs.size}
         disabled={!ready}
         options={[
@@ -118,6 +149,7 @@ export default function AppearanceLook() {
       />
       <SegmentedSetting
         label="text"
+        hint="clean serif, or the handwriting font"
         value={prefs.font}
         disabled={!ready}
         options={[
@@ -128,25 +160,34 @@ export default function AppearanceLook() {
       />
       <SegmentedSetting
         label="colour"
+        hint="ink and pink, or soft colour for prayers and classes"
         value={prefs.colour}
         disabled={!ready}
         options={[
           { id: "ink", label: "ink & pink" },
-          { id: "soft", label: "soft colours" },
+          { id: "soft", label: "soft colour" },
         ]}
         onChange={(colour) => update({ colour: colour as AppearancePrefs["colour"] })}
       />
+
       <SettingToggle
-        label="calm motion"
-        hint="keeps the look but removes the ink movement."
+        label="sound effects"
+        checked={soundEnabled}
+        disabled={!ready}
+        onChange={setSoundEnabled}
+      />
+      <SettingToggle
+        label="show 12 am – 4 am on the day view"
+        checked={dayStartHour === 0}
+        disabled={!ready}
+        onChange={updateDayStart}
+      />
+      <SettingToggle
+        label="calm motion (no animation)"
         checked={prefs.calm}
         disabled={!ready}
         onChange={(calm) => update({ calm })}
       />
-
-      <p className="mt-3 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
-        these options belong to the sketchbook look. the classic look stays exactly as it was.
-      </p>
     </div>
   );
 }
@@ -219,11 +260,11 @@ function ChoiceButton({ active, disabled, onClick, children }: {
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className="min-h-9 rounded-lg px-2 text-xs font-medium transition-colors disabled:opacity-60"
+      className="min-h-9 rounded-full border px-4 text-xs font-medium transition-colors disabled:opacity-60"
       style={{
-        backgroundColor: active ? "var(--color-paper)" : "transparent",
-        color: active ? "var(--color-ink)" : "var(--color-ink-muted)",
-        boxShadow: active ? "0 0 0 1px var(--color-paper-3)" : "none",
+        borderColor: active ? "var(--color-accent)" : "var(--color-paper-3)",
+        backgroundColor: active ? "var(--color-accent)" : "transparent",
+        color: active ? "var(--color-paper)" : "var(--color-ink)",
       }}
     >
       {children}
@@ -231,17 +272,19 @@ function ChoiceButton({ active, disabled, onClick, children }: {
   );
 }
 
-function SegmentedSetting({ label, value, options, disabled, onChange }: {
+function SegmentedSetting({ label, hint, value, options, disabled, onChange }: {
   label: string;
+  hint: string;
   value: string;
   options: { id: string; label: string }[];
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="mt-3 flex items-center justify-between gap-3">
+    <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--color-paper-3)" }}>
       <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>{label}</p>
-      <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border p-1" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
+      <p className="mb-3 mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{hint}</p>
+      <div className="flex gap-2">
         {options.map((option) => (
           <ChoiceButton key={option.id} active={value === option.id} disabled={disabled} onClick={() => onChange(option.id)}>
             {option.label}
@@ -254,16 +297,16 @@ function SegmentedSetting({ label, value, options, disabled, onChange }: {
 
 function SettingToggle({ label, hint, checked, disabled, onChange }: {
   label: string;
-  hint: string;
+  hint?: string;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="mt-3 flex items-center justify-between gap-3">
+    <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3" style={{ borderColor: "var(--color-paper-3)" }}>
       <div className="min-w-0">
         <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>{label}</p>
-        <p className="mt-0.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>{hint}</p>
+        {hint && <p className="mt-0.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>{hint}</p>}
       </div>
       <button
         type="button"
@@ -272,12 +315,15 @@ function SettingToggle({ label, hint, checked, disabled, onChange }: {
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className="relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60"
-        style={{ backgroundColor: checked ? "var(--color-accent)" : "var(--color-paper-3)" }}
+        style={{
+          backgroundColor: checked ? "var(--color-accent-faint)" : "var(--color-paper-3)",
+          boxShadow: "inset 0 0 0 1.5px var(--color-accent)",
+        }}
         aria-label={label}
       >
         <span
           className="absolute top-0.5 h-5 w-5 rounded-full transition-[left]"
-          style={{ backgroundColor: "var(--color-paper)", left: checked ? 22 : 2 }}
+          style={{ backgroundColor: checked ? "var(--color-accent)" : "var(--color-paper)", left: checked ? 22 : 2 }}
         />
       </button>
     </div>

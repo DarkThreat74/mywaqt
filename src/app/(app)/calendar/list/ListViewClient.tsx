@@ -275,7 +275,7 @@ export default function ListViewClient({ today, initialWeek = 0 }: { today: stri
           {/* Prev week */}
           <button
             onClick={() => setWeekOffset((w) => w - 1)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Previous week"
           >
@@ -285,7 +285,7 @@ export default function ListViewClient({ today, initialWeek = 0 }: { today: stri
           {/* Title + view toggle */}
           <div className="flex min-w-0 flex-1 flex-col items-center gap-1 sm:flex-row sm:justify-center sm:gap-4">
             <div className="text-center">
-              <h1 className="truncate text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
+              <h1 className="sk-title truncate text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
                 {weekLabel || (
                   // Neutral skeleton — never paint an empty h1
                   <span className="inline-block h-[1em] w-44 rounded" style={{ backgroundColor: "var(--color-paper-2)" }} aria-hidden="true" />
@@ -298,7 +298,7 @@ export default function ListViewClient({ today, initialWeek = 0 }: { today: stri
 
             {/* Day/Month/List toggle */}
             <div
-              className="flex shrink-0 rounded-lg border"
+              className="sk-segment flex shrink-0 rounded-lg border"
               style={{ borderColor: "var(--color-paper-3)" }}
             >
               <Link
@@ -328,7 +328,7 @@ export default function ListViewClient({ today, initialWeek = 0 }: { today: stri
           {/* Next week */}
           <button
             onClick={() => setWeekOffset((w) => w + 1)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Next week"
           >

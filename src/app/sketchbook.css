@@ -153,8 +153,98 @@ html[data-skin="sketchbook"] [data-app-root] .sketch-svg svg {
   height: 100%;
 }
 
+html[data-skin="sketchbook"] [data-app-root] .sk-title {
+  position: relative;
+  width: fit-content;
+  margin-inline: auto;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-title::after {
+  content: "";
+  position: absolute;
+  right: 4%;
+  bottom: -0.14em;
+  left: 10%;
+  height: 3px;
+  border-radius: 5px 7px 3px 6px;
+  background: var(--color-highlight);
+  opacity: 0.9;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-subtitle {
+  color: var(--color-ink-muted) !important;
+  font-family: var(--font-sketch-arabic) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-segment {
+  gap: 2px;
+  padding: 2px;
+  border-color: var(--color-ink) !important;
+  border-radius: 999px !important;
+  background: var(--color-paper);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > * {
+  border-radius: 999px !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-current],
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-selected="true"],
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-pressed="true"] {
+  color: var(--color-paper) !important;
+  background-color: var(--color-ink) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-icon-btn {
+  border-radius: 52% 48% 55% 45% / 47% 55% 45% 53% !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid {
+  border-color: transparent !important;
+  background: var(--color-paper);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid .border-t {
+  border-color: var(--color-paper-3) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-pill,
+html[data-skin="sketchbook"] [data-app-root] .sk-reminder-pill {
+  border: 1.4px solid var(--color-ink) !important;
+  color: var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-event {
+  border-style: solid !important;
+  border-width: 1.4px !important;
+  border-left-width: 4px !important;
+  background-color: var(--color-paper) !important;
+  box-shadow: none !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-event {
+  border-radius: 10px 14px 9px 15px / 14px 10px 15px 9px !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-study {
+  border: 1.4px solid var(--color-highlight) !important;
+  background-color: color-mix(in srgb, var(--color-highlight) 22%, var(--color-paper)) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-fab {
+  border: 1.5px solid var(--color-ink);
+  box-shadow: none !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-fab {
+  border-radius: 52% 48% 55% 45% / 47% 55% 45% 53% !important;
+}
+
 html[data-skin="sketchbook"][data-size="compact"] [data-app-root] {
-  font-size: 0.95rem;
+  zoom: 0.95;
 }
 
 html[data-skin="sketchbook"][data-colour="soft"] [data-app-root] {

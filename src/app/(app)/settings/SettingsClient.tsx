@@ -314,7 +314,7 @@ function CollapsibleSection({
         >
           <div className="flex items-center gap-2">
             {icon}
-            <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{title}</h2>
+            <h2 className="sk-section-title text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{title}</h2>
             {badge && (
               <span className="text-xs" style={{ color: badgeColor || "var(--color-ink-muted)" }}>{badge}</span>
             )}
@@ -1367,7 +1367,7 @@ export default function SettingsClient({
 
   return (
     <div className="mx-auto w-full max-w-2xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:max-w-4xl">
-      <h1 className="mb-6 text-xl font-semibold tracking-tight sm:mb-8 sm:text-2xl" style={{ color: "var(--color-ink)" }}>
+      <h1 className="sk-title mb-6 text-xl font-semibold tracking-tight sm:mb-8 sm:text-2xl" style={{ color: "var(--color-ink)" }}>
         Settings
       </h1>
 

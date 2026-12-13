@@ -406,7 +406,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 overflow-x-hidden px-4 py-3 sm:px-6 sm:py-4">
           <button
             onClick={() => goTo(prevYear, prevMonth)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Previous month"
           >
@@ -421,7 +421,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
               aria-label="Jump to month"
               aria-expanded={pickerOpen}
             >
-              <h1 className="truncate text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
+              <h1 className="sk-title truncate text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
                 {monthNames[month - 1]} {year}
               </h1>
             </button>
@@ -468,7 +468,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
             )}
 
             <div
-              className="flex shrink-0 rounded-lg border"
+              className="sk-segment flex shrink-0 rounded-lg border"
               style={{ borderColor: "var(--color-paper-3)" }}
             >
               <Link
@@ -498,7 +498,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
 
           <button
             onClick={() => goTo(nextYear, nextMonth)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}
             aria-label="Next month"
           >
