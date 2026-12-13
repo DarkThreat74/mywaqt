@@ -77,7 +77,7 @@ export default function MessagesClient() {
         <p className="text-[10px] font-medium uppercase tracking-[0.18em]" style={{ color: "var(--color-accent)" }}>
           Correspondence
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+        <h1 className="sk-title mt-1 text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
           Messages
         </h1>
         <p className="mt-1 text-sm italic" style={{ color: "var(--color-ink-muted)" }}>

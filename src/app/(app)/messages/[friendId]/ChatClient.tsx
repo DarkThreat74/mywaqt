@@ -249,7 +249,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
       >
         <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-3.5 sm:px-6">
           <button onClick={() => router.push("/messages")} aria-label="Back to messages"
-            className="flex h-9 w-9 items-center justify-center rounded-full transition-colors enabled:hover:bg-[var(--color-paper-2)]"
+            className="sk-icon-btn flex h-9 w-9 items-center justify-center rounded-full transition-colors enabled:hover:bg-[var(--color-paper-2)]"
             style={{ color: "var(--color-ink-soft)" }}>
             <ArrowLeft className="h-4 w-4" />
           </button>
@@ -416,7 +416,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
       {unseen > 0 && (
         <button
           onClick={() => { stickToBottom.current = true; setUnseen(0); bottomRef.current?.scrollIntoView({ block: "end" }); }}
-          className="absolute bottom-28 left-1/2 z-10 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-sm"
+          className="sk-chip absolute bottom-28 left-1/2 z-10 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-sm"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-accent)" }}
         >
           ↓ {unseen} new {unseen === 1 ? "message" : "messages"}
@@ -451,7 +451,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
               style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)", fieldSizing: "content" } as React.CSSProperties}
             />
             <button onClick={() => void send()} disabled={!draft.trim() || sending} aria-label="Send"
-              className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-[transform,opacity] enabled:hover:-translate-y-0.5 disabled:opacity-30"
+              className="sk-fab mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-[transform,opacity] enabled:hover:-translate-y-0.5 disabled:opacity-30"
               style={{ backgroundColor: "var(--color-accent)", color: "var(--color-paper)" }}>
               <SendHorizonal className="h-4 w-4" />
             </button>

@@ -250,7 +250,7 @@ export default function QuranChallengeClient() {
         <p className="text-center text-3xl leading-none" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }} aria-hidden="true">
           تحدي القرآن
         </p>
-        <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+        <h1 className="sk-title mt-2 text-center text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
           AyaTrace
         </h1>
         <p className="mt-1 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>
@@ -439,7 +439,7 @@ export default function QuranChallengeClient() {
                 <button
                   key={h.key}
                   onClick={() => setHintsUsed((p) => new Set(p).add(h.key))}
-                  className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors hover:bg-[var(--color-paper-2)]"
+                  className="sk-chip flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors hover:bg-[var(--color-paper-2)]"
                   style={{ borderColor: "var(--color-paper-3)", color: hintsUsed.has(h.key) ? "var(--color-ink)" : "var(--color-ink-muted)" }}
                 >
                   {hintsUsed.has(h.key) ? h.value : <><Eye className="h-3 w-3" /> Hint: {h.label}</>}
@@ -459,7 +459,7 @@ export default function QuranChallengeClient() {
                     key={o.n}
                     onClick={() => guess(o.n)}
                     disabled={picked !== null}
-                    className="rounded-xl border px-4 py-3 text-left transition-colors disabled:cursor-default enabled:hover:bg-[var(--color-paper-2)] enabled:active:bg-[var(--color-paper-3)]"
+                    className="sk-card rounded-xl border px-4 py-3 text-left transition-colors disabled:cursor-default enabled:hover:bg-[var(--color-paper-2)] enabled:active:bg-[var(--color-paper-3)]"
                     style={{
                       borderColor: isAnswer ? "var(--color-accent)" : "var(--color-paper-3)",
                       backgroundColor: isAnswer ? "color-mix(in oklab, var(--color-accent) 10%, var(--color-paper))" : "var(--color-paper)",
@@ -525,7 +525,7 @@ export default function QuranChallengeClient() {
               </p>
               <button
                 onClick={() => nextRound(d.id)}
-                className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                className="sk-primary flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
                 style={{ backgroundColor: "var(--color-accent)" }}
               >
                 <RefreshCw className="h-3.5 w-3.5" /> Next ayah

@@ -400,7 +400,7 @@ export default function QiblaCompassClient() {
   if (noLocation || !coords || bearing === null) {
     return (
       <div className="mx-auto max-w-md py-8 sm:py-12">
-        <div className="rounded-2xl border p-6 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+        <div className="sk-card rounded-2xl border p-6 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full" style={{ backgroundColor: "var(--color-paper-2)" }}>
             <Compass className="h-6 w-6" style={{ color: "var(--color-ink-muted)" }} />
           </div>
@@ -443,7 +443,7 @@ export default function QiblaCompassClient() {
       {/* ── Header ── */}
       <div className="mb-5 flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Qibla</h1>
+          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Qibla</h1>
           <p className="mt-0.5 text-xs" style={{ color: "var(--color-ink-muted)" }}>
             {bearing.toFixed(1)}° {bearingToCardinal(bearing)} · {distance !== null ? `${kmToMi(distance).toLocaleString()} mi` : "—"} to the Kaaba
           </p>
@@ -467,13 +467,13 @@ export default function QiblaCompassClient() {
             {headingErr !== null ? ` ±${headingErr.toFixed(0)}°` : ""}
           </span>
         )}
-        <span className="rounded-full px-3 py-1 text-[11px] font-semibold" style={{ backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-muted)" }}>
+        <span className="sk-chip rounded-full px-3 py-1 text-[11px] font-semibold" style={{ backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-muted)" }}>
           {locSource === "gps" ? "GPS fix" : locSource === "network" ? "saved location" : "profile location"}
         </span>
         <button
           onClick={() => void refreshLocation()}
           disabled={locBusy}
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold disabled:opacity-50"
+          className="sk-chip inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold disabled:opacity-50"
           style={{ backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-soft)" }}
         >
           <RefreshCw className={`h-3 w-3 ${locBusy ? "animate-spin" : ""}`} />
@@ -582,7 +582,7 @@ export default function QiblaCompassClient() {
         {needsIosGesture && (
           <button
             onClick={handleEnableCompass}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium"
+            className="sk-card flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium"
             style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 8%, transparent)", minHeight: 48 }}
           >
             <Compass className="h-5 w-5" />
@@ -659,7 +659,7 @@ function Navigation2Icon() {
 function Warn({ text }: { text: string }) {
   return (
     <div
-      className="mt-3 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-left"
+      className="sk-card mt-3 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-left"
       style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
     >
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--color-warmth, #c9a227)" }} />
@@ -671,7 +671,7 @@ function Warn({ text }: { text: string }) {
 function InfoRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div
-      className="flex items-center justify-between rounded-xl border px-4 py-3"
+      className="sk-card flex items-center justify-between rounded-xl border px-4 py-3"
       style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}
     >
       <div className="flex items-center gap-2">
