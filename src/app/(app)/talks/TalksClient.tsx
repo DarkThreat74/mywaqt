@@ -481,7 +481,7 @@ export default function TalksClient() {
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl" style={{ color: "var(--color-ink)" }}>{selectedFolder.name}</h1>
+              <h1 className="sk-title text-xl font-semibold tracking-tight sm:text-2xl" style={{ color: "var(--color-ink)" }}>{selectedFolder.name}</h1>
               <p className="mt-0.5 text-sm" style={{ color: folderColorTokens.text }}>
                 {completedCount}/{totalCount} {totalCount === 1 ? "talk" : "talks"} listened
               </p>
@@ -566,7 +566,7 @@ export default function TalksClient() {
       {/* Header */}
       <div className="mb-6">
         <h1
-          className="mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
+          className="sk-title mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
           style={{ color: "var(--color-ink)" }}
         >
           Talks library
@@ -613,7 +613,7 @@ export default function TalksClient() {
       {evictNotice && (
         <div
           role="status"
-          className="mb-5 flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-xs"
+          className="sk-card mb-5 flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-xs"
           style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}
         >
           <span>{evictNotice}</span>
@@ -626,7 +626,7 @@ export default function TalksClient() {
       {downloadError && (
         <div
           role="alert"
-          className="mb-5 flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-xs"
+          className="sk-card mb-5 flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-xs"
           style={{ borderColor: "color-mix(in oklab, var(--color-error) 25%, transparent)", color: "var(--color-error)" }}
         >
           <span>{downloadError}</span>
@@ -860,7 +860,7 @@ function RecentSection({
           <div key={entry.id} className="group relative w-36 shrink-0">
             <button
               onClick={() => onPlay(entry.id)}
-              className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:border-[var(--color-paper-3)]"
+              className="sk-card flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:border-[var(--color-paper-3)]"
               style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: "color-mix(in oklab, var(--color-accent) 10%, transparent)" }}>
@@ -960,7 +960,7 @@ function TalkCard({
 
   return (
     <div
-      className="relative flex items-center gap-2.5 rounded-xl border p-3.5 transition-colors sm:gap-3 sm:p-4"
+      className="sk-card relative flex items-center gap-2.5 rounded-xl border p-3.5 transition-colors sm:gap-3 sm:p-4"
       style={{
         borderColor: isCompleted
           ? "color-mix(in oklab, var(--color-success) 20%, var(--color-paper-3))"

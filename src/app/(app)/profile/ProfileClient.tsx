@@ -323,7 +323,7 @@ export default function ProfileClient({ userId }: { userId?: string } = {}) {
             )}
           </div>
         )}
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>{p.name}</h1>
+        <h1 className="sk-title mt-4 text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>{p.name}</h1>
         {p.isHifidh && (
           <span
             className="mt-1.5 text-base"
@@ -342,7 +342,7 @@ export default function ProfileClient({ userId }: { userId?: string } = {}) {
             .map((m) => (
               <span
                 key={m}
-                className="rounded-full border px-2.5 py-1 text-[10px] font-medium"
+                className="sk-chip rounded-full border px-2.5 py-1 text-[10px] font-medium"
                 style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)", backgroundColor: "var(--color-paper)" }}
               >
                 {m}
@@ -556,7 +556,7 @@ export default function ProfileClient({ userId }: { userId?: string } = {}) {
         </button>
 
         {ladderOpen && (
-          <div className="waqt-fade-up mt-1 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card waqt-fade-up mt-1 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             {/* Tiers */}
             <div className="space-y-2">
               {RANKS.map((r) => {

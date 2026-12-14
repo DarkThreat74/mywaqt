@@ -32,7 +32,7 @@ export default function StudyClient() {
       {/* Header */}
       <div className="mb-5 flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Study</h1>
+          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Study</h1>
           <p className="mt-0.5 text-xs" style={{ color: "var(--color-ink-muted)" }}>
             Focus tools — timers, noise, breathing, fidgets
           </p>
@@ -44,7 +44,7 @@ export default function StudyClient() {
 
       {/* Tab bar */}
       <div
-        className="mb-6 flex gap-1 overflow-x-auto rounded-xl border p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="sk-segment mb-6 flex gap-1 overflow-x-auto rounded-xl border p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
         role="tablist"
       >
@@ -85,7 +85,7 @@ export default function StudyClient() {
       {/* Homework shortcut */}
       <Link
         href="/homework"
-        className="mt-8 flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:bg-[var(--color-paper-2)]"
+        className="sk-card mt-8 flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:bg-[var(--color-paper-2)]"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}
       >
         <span
@@ -124,7 +124,7 @@ function VoxStats() {
 
   return (
     <div
-      className="mt-8 rounded-xl border p-4"
+      className="sk-card mt-8 rounded-xl border p-4"
       style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--color-ink-muted)" }}>

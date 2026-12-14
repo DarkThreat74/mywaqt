@@ -486,7 +486,7 @@ export default function BirthdaysClient() {
           <p className="text-[11px] font-medium uppercase tracking-[0.18em]" style={{ color: "var(--color-accent)" }}>
             People
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
+          <h1 className="sk-title mt-1 text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
             Birthdays
           </h1>
         </div>
@@ -513,7 +513,7 @@ export default function BirthdaysClient() {
               </div>
             )}
             <div
-            className="flex rounded-lg border p-0.5"
+            className="sk-segment flex rounded-lg border p-0.5"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
             role="tablist"
             aria-label="View"
@@ -580,7 +580,7 @@ export default function BirthdaysClient() {
 
       {error && <p className="mt-4 text-sm" style={{ color: "var(--color-error)" }} role="alert">{error}</p>}
       {loadError && birthdays.length > 0 && (
-        <p className="mt-4 flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs" role="status" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-muted)" }}>
+        <p className="sk-card mt-4 flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs" role="status" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-muted)" }}>
           Couldn&apos;t refresh — the list below may be out of date.
           <button onClick={loadBirthdays} className="shrink-0 font-semibold" style={{ color: "var(--color-ink)" }}>Retry</button>
         </p>
@@ -625,7 +625,7 @@ export default function BirthdaysClient() {
                 {form.isSelf ? "This is me" : form.friendId ? "Synced to a friend" : "Sync to Friends"}
                 <ChevronDown className="h-3 w-3" style={{ transform: showFriendSync ? "rotate(180deg)" : undefined }} />
               </button>
-            {showFriendSync && <div className="mt-2 rounded-xl border p-3" style={{ borderColor: form.friendId ? "var(--color-accent)" : "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            {showFriendSync && <div className="sk-card mt-2 rounded-xl border p-3" style={{ borderColor: form.friendId ? "var(--color-accent)" : "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold" style={{ color: "var(--color-ink)" }}>Sync to Friends</p>
@@ -884,7 +884,7 @@ export default function BirthdaysClient() {
       {!adding && !editingId && (
         <button
           onClick={() => { setAdding(true); setForm(EMPTY_FORM); setError(null); }}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)]"
+          className="sk-card mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)]"
           style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
         >
           <Plus className="h-4 w-4" />
@@ -930,7 +930,7 @@ export default function BirthdaysClient() {
             return (
               <div
                 key={m}
-                className="min-h-24 rounded-xl border p-3"
+                className="sk-card min-h-24 rounded-xl border p-3"
                 style={{
                   borderColor: isNow ? "var(--color-accent)" : "var(--color-paper-3)",
                   backgroundColor: isNow ? "var(--color-accent-faint)" : "var(--color-paper)",

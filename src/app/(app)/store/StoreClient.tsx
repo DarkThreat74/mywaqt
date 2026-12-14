@@ -94,12 +94,12 @@ export default function StoreClient() {
           >
             <ArrowLeft className="h-4.5 w-4.5" />
           </Link>
-          <h1 className="flex-1 text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
+          <h1 className="sk-title flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
             Store
           </h1>
           <button
             onClick={() => window.dispatchEvent(new Event("open-tools-menu"))}
-            className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-paper-2)]"
+            className="sk-chip flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--color-paper-2)]"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}
           >
             <LayoutGrid className="h-3.5 w-3.5" />

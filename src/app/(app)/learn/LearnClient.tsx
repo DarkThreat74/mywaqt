@@ -113,7 +113,7 @@ export default function LearnClient({
       {/* ── Header ── */}
       <div className="mb-6">
         <h1
-          className="mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
+          className="sk-title mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
           style={{ color: "var(--color-ink)" }}
         >
           Learn
@@ -588,7 +588,7 @@ function SectionCard({
   return (
     <div
       id={`section-${section.id}`}
-      className="overflow-hidden rounded-xl border transition-colors"
+      className="sk-card overflow-hidden rounded-xl border transition-colors"
       style={{
         borderColor: isOpen
           ? "color-mix(in oklab, var(--color-accent) 30%, var(--color-paper-3))"

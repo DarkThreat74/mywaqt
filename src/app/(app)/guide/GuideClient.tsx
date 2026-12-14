@@ -1020,7 +1020,7 @@ export default function GuideClient() {
           <p className="text-[11px] font-medium uppercase tracking-[0.24em]" style={{ color: "var(--color-accent)" }}>
             Chapter {idx + 1} · {s.kicker}
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl" style={{ color: "var(--color-ink)" }}>
+          <h2 className="sk-title mt-3 text-3xl font-semibold tracking-tight sm:text-4xl" style={{ color: "var(--color-ink)" }}>
             {s.title}
           </h2>
 
@@ -1038,7 +1038,7 @@ export default function GuideClient() {
 
           {/* Figure plate — the textbook moment, given room */}
           <figure
-            className="mt-8 overflow-hidden rounded-2xl border"
+            className="sk-card mt-8 overflow-hidden rounded-2xl border"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
           >
             <div className="px-5 pb-3 pt-6 sm:px-8 sm:pt-8">
@@ -1124,7 +1124,7 @@ export default function GuideClient() {
           {/* Colophon */}
           {last && (
             <div
-              className="mt-8 rounded-2xl border px-5 py-5 sm:px-6"
+              className="sk-card mt-8 rounded-2xl border px-5 py-5 sm:px-6"
               style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
             >
               <div className="flex items-start gap-3">

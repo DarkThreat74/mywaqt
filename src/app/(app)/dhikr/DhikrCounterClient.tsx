@@ -206,7 +206,7 @@ export default function DhikrCounterClient() {
   if (sequences.length === 0) {
     return (
       <div className="mx-auto max-w-md py-8 sm:py-12">
-        <div className="rounded-2xl border p-8 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+        <div className="sk-card rounded-2xl border p-8 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
           <h1 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>No sequences seeded yet</h1>
           <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
             Dhikr sequences are curated by hand and haven&rsquo;t been added yet. Check back soon.
@@ -254,7 +254,7 @@ export default function DhikrCounterClient() {
           <button
             onClick={handlePrev}
             disabled={currentIndex === 0}
-            className="shrink-0 rounded-full border p-2.5 transition-colors disabled:opacity-20 sm:p-3"
+            className="sk-chip shrink-0 rounded-full border p-2.5 transition-colors disabled:opacity-20 sm:p-3"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)", backgroundColor: "var(--color-paper)", minHeight: 44, minWidth: 44 }}
             aria-label="Previous dhikr"
           >
@@ -267,7 +267,7 @@ export default function DhikrCounterClient() {
           <button
             onClick={handleTap}
             disabled={isComplete}
-            className="flex w-full flex-col items-center justify-end overflow-y-auto rounded-3xl border transition-colors active:scale-[0.99] disabled:cursor-default"
+            className="sk-card flex w-full flex-col items-center justify-end overflow-y-auto rounded-3xl border transition-colors active:scale-[0.99] disabled:cursor-default"
             style={{
               minHeight: "min(60vh, 440px)",
               maxHeight: "min(75dvh, 560px)",
@@ -420,7 +420,7 @@ export default function DhikrCounterClient() {
           <button
             onClick={handleNext}
             disabled={isLast}
-            className="shrink-0 rounded-full border p-2.5 transition-colors disabled:opacity-20 sm:p-3"
+            className="sk-chip shrink-0 rounded-full border p-2.5 transition-colors disabled:opacity-20 sm:p-3"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)", backgroundColor: "var(--color-paper)", minHeight: 44, minWidth: 44 }}
             aria-label="Next dhikr"
           >
@@ -437,7 +437,7 @@ export default function DhikrCounterClient() {
             onClick={() => setShowOverlay(false)}
           />
           <div
-            className="fixed bottom-0 left-0 right-0 z-50 rounded-t-3xl border-t p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+            className="sk-card fixed bottom-0 left-0 right-0 z-50 rounded-t-3xl border-t p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
             style={{
               borderColor: "var(--color-paper-3)",
               backgroundColor: "var(--color-paper)",
