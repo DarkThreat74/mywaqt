@@ -664,7 +664,7 @@ export default function WorkoutClient() {
   }
 
   return (
-    <div className="mx-auto w-full px-4 py-6">
+    <div className="sk-page-workout mx-auto w-full px-4 py-6">
       <div className="sk-topbar relative flex items-center justify-between">
         <button type="button" onClick={() => router.back()} className="sk-back" aria-label="Back">‹</button>
         <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>workout</h1>

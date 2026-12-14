@@ -826,7 +826,7 @@ export default function FriendsClient() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl px-4 pb-24 sm:px-6">
+      <div className="sk-page-friends mx-auto w-full max-w-3xl px-4 pb-24 sm:px-6">
         {contactHint && !sheet && (
           <p className="mt-3 text-xs" style={{ color: "var(--color-ink-muted)" }}>{contactHint}</p>
         )}

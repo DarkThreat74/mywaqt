@@ -479,7 +479,7 @@ export default function SubscriptionsClient() {
   const dueSoon = (s: Enriched) => s.inDays <= s.remindDaysBefore;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="sk-page-money mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Header */}
       <div className="sk-topbar relative flex items-center justify-between">
         <button type="button" onClick={() => window.history.back()} className="sk-back" aria-label="Back">‹</button>
