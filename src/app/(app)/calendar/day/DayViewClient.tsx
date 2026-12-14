@@ -2669,11 +2669,11 @@ export default function DayViewClient({ date }: { date: string }) {
                   "--sk-event-color": borderColor,
                 } as React.CSSProperties}
               >
-                <div className="relative flex h-full flex-col items-center justify-start gap-0.5 px-1.5 py-1.5 sm:px-2">
+                <div className="sk-event-body relative flex h-full flex-col items-center justify-start gap-0.5 px-1.5 py-1.5 sm:px-2">
                   {ViaIcon && (
                     <ViaIcon className="absolute left-1 top-1 h-3 w-3 opacity-70" style={{ color: borderColor }} />
                   )}
-                  <p className="w-full truncate text-center text-[11px] font-medium leading-tight sm:text-xs" style={{ color: "var(--color-ink)" }}>
+                  <p className="sk-event-title w-full truncate text-center text-[11px] font-medium leading-tight sm:text-xs" style={{ color: "var(--color-ink)" }}>
                     {event.title}
                     {event._pending && (
                       <span className="ml-1 inline-block text-[11px] align-middle" style={{ color: "var(--color-warmth)" }} title="Pending sync">
@@ -2727,12 +2727,12 @@ export default function DayViewClient({ date }: { date: string }) {
                     </div>
                   )}
                   {endStr && showTime && (
-                    <p className="w-full truncate text-center text-[11px] font-normal leading-tight sm:text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
+                    <p className="sk-event-meta w-full truncate text-center text-[11px] font-normal leading-tight sm:text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
                       {formatTime(startStr)} – {formatTime(endStr)}
                     </p>
                   )}
                   {showDetails && (
-                    <p className="w-full truncate text-center text-[10px] font-normal leading-tight sm:text-[10px]" style={{ color: "var(--color-ink-muted)", opacity: 0.7 }}>
+                    <p className="sk-event-details w-full truncate text-center text-[10px] font-normal leading-tight sm:text-[10px]" style={{ color: "var(--color-ink-muted)", opacity: 0.7 }}>
                       {event.details}
                     </p>
                   )}

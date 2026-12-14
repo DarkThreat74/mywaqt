@@ -586,6 +586,31 @@ html[data-skin="sketchbook"] [data-app-root] .sk-event {
   color: var(--color-ink) !important;
 }
 
+html[data-skin="sketchbook"] [data-app-root] .sk-event-body {
+  min-height: 0;
+  gap: 1px !important;
+  overflow: hidden;
+  padding: 4px 6px !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-event-title,
+html[data-skin="sketchbook"] [data-app-root] .sk-event-meta,
+html[data-skin="sketchbook"] [data-app-root] .sk-event-details {
+  font-family: var(--font-spectral), Georgia, serif !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-event-title {
+  font-size: 10.5px !important;
+  font-weight: 650;
+  line-height: 1;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-event-meta,
+html[data-skin="sketchbook"] [data-app-root] .sk-event-details {
+  font-size: 8.5px !important;
+  line-height: 1;
+}
+
 /* Prototype .btn/.chip/.seg mapped onto the real hooks. */
 html[data-skin="sketchbook"] [data-app-root] .sk-chip {
   min-height: 44px;

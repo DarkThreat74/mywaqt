@@ -21,7 +21,7 @@
  * - Fallback: replay on 'online' event from client
  */
 
-const CACHE_VERSION = "waqt-v134";
+const CACHE_VERSION = "waqt-v135";
 
 // Instant cached-page hits younger than this still paint immediately with a
 // background revalidate (the SWR path). Older hits fall into network-first —
@@ -86,7 +86,7 @@ const PRECACHE_URLS = [
   "/icon-badge.png",
   "/favicon-32.png",
   "/apple-touch-icon.png",
-  "/sketchbook.css?v=134",
+  "/sketchbook.css?v=135",
   "/offline.html",
   "/data/ayah-pages.json",
   "/data/surah-meta.json",
