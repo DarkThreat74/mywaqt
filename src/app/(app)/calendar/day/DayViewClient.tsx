@@ -2655,7 +2655,7 @@ export default function DayViewClient({ date }: { date: string }) {
                     setPeekEvent(event);
                   }
                 }}
-                className="sk-event absolute z-20 cursor-pointer overflow-hidden rounded-lg border transition-opacity [@media(hover:hover)]:hover:opacity-80"
+                className="sk-event sk-day-event absolute z-20 cursor-pointer overflow-hidden rounded-lg border transition-opacity [@media(hover:hover)]:hover:opacity-80"
                 style={{
                   top,
                   height,

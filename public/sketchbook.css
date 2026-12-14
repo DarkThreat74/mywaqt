@@ -419,7 +419,7 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(
 
 /* Pen outlines: a second wobbly stroke over the real border, using the exact
    SVG displacement filters embedded by the app shell. */
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.sk-card, .sk-event, .sk-study) {
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.sk-card, .sk-study) {
   position: relative;
 }
 
@@ -586,29 +586,35 @@ html[data-skin="sketchbook"] [data-app-root] .sk-event {
   color: var(--color-ink) !important;
 }
 
+html[data-skin="sketchbook"] [data-app-root] .sk-day-event {
+  position: absolute !important;
+}
+
 html[data-skin="sketchbook"] [data-app-root] .sk-event-body {
   min-height: 0;
   gap: 1px !important;
+  justify-content: center !important;
   overflow: hidden;
-  padding: 4px 6px !important;
+  padding: 3px 5px !important;
 }
 
 html[data-skin="sketchbook"] [data-app-root] .sk-event-title,
 html[data-skin="sketchbook"] [data-app-root] .sk-event-meta,
 html[data-skin="sketchbook"] [data-app-root] .sk-event-details {
-  font-family: var(--font-spectral), Georgia, serif !important;
+  font-family: var(--font-sketch) !important;
+  text-align: center;
 }
 
 html[data-skin="sketchbook"] [data-app-root] .sk-event-title {
-  font-size: 10.5px !important;
+  font-size: 11px !important;
   font-weight: 650;
-  line-height: 1;
+  line-height: 0.95;
 }
 
 html[data-skin="sketchbook"] [data-app-root] .sk-event-meta,
 html[data-skin="sketchbook"] [data-app-root] .sk-event-details {
-  font-size: 8.5px !important;
-  line-height: 1;
+  font-size: 9.5px !important;
+  line-height: 0.95;
 }
 
 /* Prototype .btn/.chip/.seg mapped onto the real hooks. */
