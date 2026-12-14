@@ -46,6 +46,12 @@ export function NotificationBell({ feedbackEnabled = false }: { feedbackEnabled?
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
 
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("open-notifications", show);
+    return () => window.removeEventListener("open-notifications", show);
+  }, []);
+
   return (
     <div ref={wrapRef} className="relative">
       <button
@@ -72,7 +78,7 @@ export function NotificationBell({ feedbackEnabled = false }: { feedbackEnabled?
         const seenToday = (inbox.recent ?? []).filter((n) => n.acked && !liveIds.has(n.id));
         return (
         <div
-          className="absolute right-0 top-11 z-[90] w-80 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border shadow-xl backdrop-blur-md max-lg:fixed max-lg:left-1/2 max-lg:right-auto max-lg:top-[calc(env(safe-area-inset-top)+3.25rem)] max-lg:w-[calc(100vw-1.5rem)] max-lg:max-w-sm max-lg:-translate-x-1/2 lg:bottom-12 lg:left-0 lg:right-auto lg:top-auto"
+          className="sk-note-panel absolute right-0 top-11 z-[90] w-80 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border shadow-xl backdrop-blur-md max-lg:fixed max-lg:left-1/2 max-lg:right-auto max-lg:top-[calc(env(safe-area-inset-top)+3.25rem)] max-lg:w-[calc(100vw-1.5rem)] max-lg:max-w-sm max-lg:-translate-x-1/2 lg:bottom-12 lg:left-0 lg:right-auto lg:top-auto"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "color-mix(in oklab, var(--color-paper) 94%, transparent)" }}
           role="dialog"
           aria-label="Notifications"
@@ -293,7 +299,7 @@ function ToastCard({ icon, avatar, title, sub, children }: {
 }) {
   return (
     <div role="alert"
-      className="flex items-center gap-2.5 rounded-xl border py-2 pl-2.5 pr-2 shadow-lg backdrop-blur-md"
+      className="sk-toast flex items-center gap-2.5 rounded-xl border py-2 pl-2.5 pr-2 shadow-lg backdrop-blur-md"
       style={{ borderColor: "var(--color-paper-3)", backgroundColor: "color-mix(in oklab, var(--color-paper) 97%, transparent)" }}>
       {avatar ?? (
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"

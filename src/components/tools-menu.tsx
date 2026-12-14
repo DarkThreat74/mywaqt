@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X, LayoutGrid, Check } from "lucide-react";
+import { X, LayoutGrid, Check, User, Bell, ChevronRight } from "lucide-react";
 import { useHiddenTabs, refreshNavPrefs } from "@/lib/nav-prefs";
 import { useInbox } from "@/lib/inbox";
 import { APP_BY_KEY, StoreArt } from "@/lib/app-registry";
@@ -212,7 +212,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
     if (!Art) return null;
     return (
       <span
-        className="relative block shrink-0 rounded-2xl"
+        className="sk-app-icon relative block shrink-0 rounded-2xl"
         style={{
           width: size, height: size, padding: Math.round(size * 0.18),
           backgroundColor: "var(--color-paper-2)",
@@ -505,13 +505,24 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
 
             {/* Header */}
             <div
-              className="flex items-center justify-between border-b px-4 pb-3 sm:px-6"
+              className="sk-apps-head flex items-center justify-between border-b px-4 pb-3 sm:px-6"
               style={{ borderColor: "var(--color-paper-3)", paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}
             >
-              <h2 className="text-lg font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+              <button
+                onClick={dismiss}
+                className="sk-back sk-only hidden"
+                aria-label="Close apps"
+              >
+                ×
+              </button>
+              <h2 className="sk-apps-title-classic text-lg font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
                 My apps
               </h2>
+              <h2 className="sk-title sk-only hidden" style={{ color: "var(--color-ink)" }}>
+                contents
+              </h2>
               <div className="flex items-center gap-1">
+                <span className="sk-topchip sk-only hidden">{items.length} apps</span>
                 {editing && (
                   <button
                     onClick={() => setEditing(false)}
@@ -523,7 +534,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                 )}
                 <button
                   onClick={dismiss}
-                  className="flex items-center justify-center rounded-full transition-colors hover:bg-[var(--color-paper-2)]"
+                  className="sk-apps-close-classic flex items-center justify-center rounded-full transition-colors hover:bg-[var(--color-paper-2)]"
                   style={{ color: "var(--color-ink-muted)", minHeight: 44, minWidth: 44 }}
                   aria-label="Close apps"
                 >
@@ -531,19 +542,23 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                 </button>
               </div>
             </div>
+            <div className="sk-apps-tabs sk-only hidden">
+              <span aria-current="page">my apps</span>
+              <Link href="/store" onClick={() => setOpen(false)}>store</Link>
+            </div>
 
             {/* Grid — pinned Store tile first, then the user's layout */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6">
-              <div ref={gridRef} className={`${GRID} pt-6`} style={{ touchAction: dragItem ? "none" : "pan-y" }}>
+            <div className="sk-apps-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6">
+              <div ref={gridRef} className={`${GRID} sk-apps-grid pt-6`} style={{ touchAction: dragItem ? "none" : "pan-y" }}>
                 {/* Store — always pinned, first tile */}
                 <Link
                   href="/store"
                   onClick={() => setOpen(false)}
-                  className="group flex flex-col items-center gap-1.5"
+                  className="sk-app-tile sk-store-tile group flex flex-col items-center gap-1.5"
                   style={{ animation: `drawer-app-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) ${0.12 + 0.025 * animIdx++}s both` }}
                 >
                   <span className="transition-transform group-hover:-translate-y-0.5">{iconTile("store", 56)}</span>
-                  <span className="max-w-full truncate text-[11px] font-medium" style={{ color: "var(--color-ink-soft)" }}>Store</span>
+                  <span className="sk-app-title max-w-full truncate text-[11px] font-medium" style={{ color: "var(--color-ink-soft)" }}>Store</span>
                 </Link>
 
                 {items.map((item) => {
@@ -560,7 +575,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                         onPointerDown={(e) => onTilePointerDown(e, item)}
                         onKeyDown={(e) => onTileKeyDown(e, item)}
                         onClick={(e) => tileClick(e, item)}
-                        className={`flex flex-col items-center gap-1.5 transition-transform duration-150 ${editing && !lifted && !pressed ? "drawer-jiggle" : ""} ${lifted ? "opacity-30" : ""}`}
+                        className={`sk-app-tile flex flex-col items-center gap-1.5 transition-transform duration-150 ${editing && !lifted && !pressed ? "drawer-jiggle" : ""} ${lifted ? "opacity-30" : ""}`}
                         style={{
                           animation: editing ? undefined : `drawer-app-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) ${delay} both`,
                           outline: hovered ? "2px solid var(--color-accent)" : "none",
@@ -572,7 +587,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                         aria-label={`${item.name} folder`}
                       >
                         <span
-                          className="relative grid h-14 w-14 shrink-0 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
+                          className="sk-app-folder relative grid h-14 w-14 shrink-0 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
                           style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }}
                         >
                           {item.keys.slice(0, 4).map((k) => {
@@ -595,7 +610,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                             </span>
                           )}
                         </span>
-                        <span className="max-w-full truncate text-[11px] font-medium" style={{ color: "var(--color-ink-soft)" }}>
+                        <span className="sk-app-title max-w-full truncate text-[11px] font-medium" style={{ color: "var(--color-ink-soft)" }}>
                           {item.name}
                         </span>
                       </button>
@@ -613,7 +628,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                       onPointerDown={(e) => onTilePointerDown(e, item)}
                       onKeyDown={(e) => onTileKeyDown(e, item)}
                       onClick={(e) => tileClick(e, item)}
-                      className={`flex flex-col items-center gap-1.5 transition-transform duration-150 ${editing && !lifted && !pressed ? "drawer-jiggle" : ""} ${lifted ? "opacity-30" : ""}`}
+                      className={`sk-app-tile flex flex-col items-center gap-1.5 transition-transform duration-150 ${editing && !lifted && !pressed ? "drawer-jiggle" : ""} ${lifted ? "opacity-30" : ""}`}
                       style={{
                         animation: editing ? undefined : `drawer-app-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) ${delay} both`,
                         outline: hovered ? "2px solid var(--color-accent)" : "none",
@@ -638,12 +653,37 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                           </span>
                         )}
                       </span>
-                      <span className="max-w-full truncate text-[11px] font-medium" style={{ color: "var(--color-ink-soft)" }}>
+                      <span className="sk-app-title max-w-full truncate text-[11px] font-medium" style={{ color: "var(--color-ink-soft)" }}>
                         {app.label}
                       </span>
+                      <span className="sk-app-desc hidden">{app.description}</span>
                     </Link>
                   );
                 })}
+              </div>
+
+              <div className="sk-apps-links sk-only hidden">
+                <Link href="/profile" onClick={() => setOpen(false)}>
+                  <User className="h-5 w-5" />
+                  <span>profile</span>
+                  <ChevronRight className="h-5 w-5" />
+                </Link>
+                <Link href="/guide" onClick={() => setOpen(false)}>
+                  {iconTile("/guide", 24)}
+                  <span>the guide</span>
+                  <ChevronRight className="h-5 w-5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    window.dispatchEvent(new Event("open-notifications"));
+                  }}
+                >
+                  <Bell className="h-5 w-5" />
+                  <span>notifications</span>
+                  <ChevronRight className="h-5 w-5" />
+                </button>
               </div>
 
               {items.length === 0 && (
