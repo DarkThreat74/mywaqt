@@ -522,10 +522,10 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
         </div>
 
         {/* Calendar grid */}
-        <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
+        <div className="sk-mg2 grid grid-cols-7 gap-0.5 sm:gap-1" style={{ "--rows": Math.ceil(cells.length / 7) } as React.CSSProperties}>
           {cells.map((cell, i) => {
             if (!cell.day) {
-              return <div key={i} className="min-h-[70px] sm:min-h-[100px] lg:min-h-[120px]" />;
+              return <div key={i} className="sk-mxe min-h-[70px] sm:min-h-[100px] lg:min-h-[120px]" />;
             }
 
             const isToday = cell.dateStr === today;
@@ -550,7 +550,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
                 href={`/calendar/day?date=${cell.dateStr}`}
                 aria-label={`${monthNames[month - 1]} ${cell.day}, ${year}${isToday ? ", today" : ""} — ${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"}${markedCount > 0 ? `, ${markedCount} of 5 prayers marked${anyAssumed ? " (some assumed)" : ""}` : ""}`}
                 aria-current={isToday ? "date" : undefined}
-                className="relative flex min-h-[70px] flex-col rounded-lg border p-1 text-xs transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)] sm:min-h-[100px] sm:p-1.5 lg:min-h-[120px]"
+                className={`sk-mx relative flex min-h-[70px] flex-col rounded-lg border p-1 text-xs transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)] sm:min-h-[100px] sm:p-1.5 lg:min-h-[120px]${isToday ? " sk-now" : ""}${done ? " sk-past" : ""}`}
                 style={{
                   borderColor: isToday ? "var(--color-accent)" : "var(--color-paper-3)",
                   backgroundColor: isToday ? "var(--color-accent-faint)" : done ? "var(--color-paper-2)" : "var(--color-paper)",
@@ -559,7 +559,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
               >
                 {/* Day number + homework squares + all-prayed check */}
                 <span
-                  className="mb-0.5 flex items-center justify-between gap-1 font-medium tabular-nums"
+                  className="sk-mxh mb-0.5 flex items-center justify-between gap-1 font-medium tabular-nums"
                   style={{
                     color: isToday ? "var(--color-accent)" : done ? "var(--color-ink-muted)" : "var(--color-ink)",
                     fontSize: 11,
@@ -568,7 +568,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
                   <span className="flex items-center gap-1">
                     {/* Birthday marker — a soft cake circle behind the day
                         number so the date stays readable on top of it. */}
-                    <span className="relative inline-flex h-5 w-5 items-center justify-center">
+                    <span className="sk-mxn relative inline-flex h-5 w-5 items-center justify-center">
                       {hasBirthday && (
                         <span
                           className="absolute inset-0 flex items-center justify-center rounded-full"
@@ -582,7 +582,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
                     </span>
                     {/* Homework squares — next to the number, distinct from notification dots */}
                     {cell.dateStr && homeworkByDate[cell.dateStr] && homeworkByDate[cell.dateStr].length > 0 && (
-                      <span className="flex items-center gap-0.5">
+                      <span className="sk-mxs flex items-center gap-0.5">
                         {homeworkByDate[cell.dateStr].slice(0, 3).map((hw) => (
                           <span
                             key={hw.id}
@@ -623,7 +623,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
                         return (
                           <div
                             key={b.id}
-                            className="flex items-center gap-1 truncate rounded px-1 py-0.5 text-[9px] font-medium leading-tight sm:text-[10px]"
+                            className="sk-mxc sk-bd flex items-center gap-1 truncate rounded px-1 py-0.5 text-[9px] font-medium leading-tight sm:text-[10px]"
                             style={{
                               backgroundColor: `color-mix(in oklab, ${color} 12%, transparent)`,
                               color,
@@ -652,7 +652,7 @@ export default function MonthViewClient({ year: initialYear, month: initialMonth
                     return (
                       <div
                         key={event.id}
-                        className="truncate rounded px-1 py-0.5 text-[11px] font-medium leading-tight sm:text-[10px]"
+                        className="sk-mxc truncate rounded px-1 py-0.5 text-[11px] font-medium leading-tight sm:text-[10px]"
                         style={{
                           backgroundColor: `color-mix(in oklab, ${color} 12%, transparent)`,
                           color: color,

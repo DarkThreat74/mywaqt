@@ -1360,3 +1360,253 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main > * > *:nth-c
   animation: skRise2 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s backwards;
   animation-timing-function: steps(6, end);
 }
+
+/* Month — source/v12.css .mg2/.mx mapped to the production grid. */
+html[data-skin="sketchbook"] [data-app-root] .sk-mg2 {
+  grid-template-rows: repeat(var(--rows, 5), minmax(0, 1fr));
+  min-height: clamp(430px, calc((100dvh - 232px) / 0.9), 900px);
+}
+
+html[data-size="regular"][data-skin="sketchbook"] [data-app-root] .sk-mg2 {
+  min-height: clamp(430px, calc(100dvh - 262px), 900px);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mx {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-width: 1.3px;
+  border-color: var(--color-paper-3) !important;
+  border-radius: 10px;
+  background: var(--color-paper) !important;
+  color: var(--color-ink);
+  text-align: left;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mx.sk-past {
+  background: color-mix(in srgb, var(--color-ink) 5%, var(--color-paper)) !important;
+  color: var(--color-ink-muted);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mx.sk-now {
+  border-width: 1.8px !important;
+  border-color: var(--color-ink) !important;
+  background: color-mix(in srgb, var(--color-highlight) 42%, var(--color-paper)) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mx.sk-now .sk-mxn {
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mxh {
+  min-height: 20px;
+  padding-inline: 2px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mxn {
+  min-width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  line-height: 1;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mxs > span {
+  width: 6px;
+  height: 6px;
+  border: 1.3px solid var(--color-ink);
+  border-radius: 1.5px;
+  background: transparent;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mxc {
+  min-width: 0;
+  overflow: hidden;
+  border-left-width: 2.5px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mx {
+  border-color: transparent !important;
+  border-radius: 10px 13px 9px 12px / 12px 9px 13px 10px;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mx:nth-child(3n+2) {
+  border-radius: 12px 9px 12px 10px / 9px 12px 10px 13px;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mx:nth-child(3n) {
+  border-radius: 9px 12px 10px 13px / 13px 10px 12px 9px;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.4px solid var(--color-ink);
+  border-radius: inherit;
+  opacity: 0.5;
+  filter: url(#roughS);
+  pointer-events: none;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mx.sk-past::after {
+  opacity: 0.32;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mx.sk-now::after {
+  border-width: 1.8px;
+  opacity: 1;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mxn,
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mx.sk-now .sk-mxn {
+  border-radius: 50% 46% 52% 48% / 47% 53% 46% 54%;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-mxc {
+  border-radius: 2px 7px 6px 2px;
+}
+
+/* Calendar list — copied .upd/.upr week-agenda structure from the handoff. */
+html[data-skin="sketchbook"] [data-app-root] .sk-ldw {
+  display: block;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upd {
+  margin-top: 10px;
+  break-inside: avoid;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upd + .sk-upd {
+  margin-top: 22px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upd-title {
+  margin: 0 0 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--font-sketch);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upd-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upd-title a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upd-title span {
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-pl {
+  margin: 0 0 3px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 12px;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-pl b {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upr {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-paper-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-upr:first-of-type {
+  border-top: 0;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-uk {
+  flex: none;
+  width: 3px;
+  align-self: stretch;
+  border-radius: 3px;
+  background: var(--color-ink-muted);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-ut {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-ut small {
+  display: block;
+  margin-top: 1px;
+  color: var(--color-ink-muted);
+  font-size: 14px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-um {
+  flex: none;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-upr {
+  border-top: 0;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-upr + .sk-upr {
+  background-image: var(--rule1);
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-upr + .sk-upr:nth-of-type(3n+2) {
+  background-image: var(--rule2);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-upr + .sk-upr:nth-of-type(3n) {
+  background-image: var(--rule3);
+}
+
+@media (min-width: 900px) {
+  html[data-skin="sketchbook"] [data-app-root] .sk-ldw {
+    columns: 2 300px;
+    column-gap: 36px;
+  }
+
+  html[data-skin="sketchbook"] [data-app-root] .sk-upd {
+    margin-top: 0;
+  }
+
+  html[data-skin="sketchbook"] [data-app-root] .sk-upd + .sk-upd {
+    margin-top: 22px;
+  }
+}

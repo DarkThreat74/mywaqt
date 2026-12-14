@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Calendar, Clock, Bell } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 import { getOfflineDB } from "@/lib/offline/db";
 import { getCachedPrayerSettings } from "@/lib/offline/settings-cache";
 import { instantToWall } from "@/lib/timezone";
@@ -100,7 +100,6 @@ function isSameDay(startAt: string, endAt: string): boolean {
 }
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // Manual date formatter — avoids toLocaleDateString which produces different
@@ -364,7 +363,7 @@ export default function ListViewClient({ today, initialWeek = 0 }: { today: stri
             </Link>
           </div>
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="sk-ldw">
             {weekDays.map((day) => {
               const dayEvents = eventsByDay.get(day) || [];
               if (dayEvents.length === 0) return null;
@@ -380,143 +379,55 @@ export default function ListViewClient({ today, initialWeek = 0 }: { today: stri
               const dayPrayerTimes = prayerTimesByDay[day] ?? null;
 
               return (
-                <div key={day}>
-                  {/* Day header */}
-                  <div className="mb-3 flex items-center gap-3">
-                    <div
-                      className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl"
-                      style={{
-                        backgroundColor: isToday ? "var(--color-accent)" : "var(--color-paper-2)",
-                        color: isToday ? "var(--color-paper)" : "var(--color-ink)",
-                      }}
-                    >
-                      <span className="text-[10px] font-semibold uppercase leading-none">
-                        {DAY_SHORT[dateObj.getDay()]}
-                      </span>
-                      <span className="text-lg font-bold leading-none mt-0.5">
-                        {dateObj.getDate()}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-                        {dayName}
-                      </h2>
-                      <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                        {formatMonthDay(dateObj)}
-                        {isToday && <span className="ml-1.5 font-medium" style={{ color: "var(--color-accent)" }}>· Today</span>}
-                        {isTomorrow && <span className="ml-1.5" style={{ color: "var(--color-ink-muted)" }}>· Tomorrow</span>}
-                        {isYesterday && <span className="ml-1.5" style={{ color: "var(--color-ink-muted)" }}>· Yesterday</span>}
-                      </p>
-                    </div>
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                      style={{ backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-muted)" }}
-                    >
-                      {dayEvents.length}
+                <section key={day} className="sk-upd">
+                  <h3 className="sk-upd-title">
+                    <Link href={`/calendar/day?date=${day}`}>{dayName}</Link>
+                    <span>
+                      {formatMonthDay(dateObj)}
+                      {isToday && " · today"}
+                      {isTomorrow && " · tomorrow"}
+                      {isYesterday && " · yesterday"}
                     </span>
-                  </div>
+                  </h3>
 
-                  {/* Events for this day */}
-                  <div className="ml-2 border-l-2 pl-4 space-y-2" style={{ borderColor: "var(--color-paper-3)" }}>
-                    {/* Prayer times row — per-day, only for days with events */}
-                    {dayPrayerTimes && (
-                      <div
-                        className="flex flex-wrap gap-1 rounded-lg border px-2 py-1.5"
-                        style={{
-                          borderColor: "var(--color-paper-3)",
-                          backgroundColor: "color-mix(in oklab, var(--color-accent) 3%, var(--color-paper))",
-                        }}
+                  {dayPrayerTimes && (
+                    <p className="sk-pl">
+                      {PRAYER_NAMES.filter((p) => p.isPrayer).map((prayer) => {
+                        const time = dayPrayerTimes[prayer.key];
+                        if (!time) return null;
+                        const [h, m] = time.split(":").map(Number);
+                        const hour = h % 12 || 12;
+                        const period = h < 12 ? "a" : "p";
+                        return <b key={prayer.key}>{prayer.label.toLowerCase()} {hour}:{String(m).padStart(2, "0")}{period}</b>;
+                      })}
+                    </p>
+                  )}
+
+                  {dayEvents.map((event) => {
+                    const eventColor = event.color || "var(--color-accent)";
+                    const multiDay = !isSameDay(event.startAt, event.endAt);
+                    return (
+                      <Link
+                        key={event.id}
+                        href={`/calendar/day?date=${day}`}
+                        className="sk-upr"
                       >
-                        {PRAYER_NAMES.filter((p) => p.isPrayer).map((prayer) => {
-                          const time = dayPrayerTimes[prayer.key];
-                          if (!time) return null;
-                          const [h, m] = time.split(":").map(Number);
-                          const hour = h % 12 || 12;
-                          const period = h < 12 ? "AM" : "PM";
-                          return (
-                            <span
-                              key={prayer.key}
-                              className="text-[10px] font-medium"
-                              style={{ color: "var(--color-ink-muted)" }}
-                            >
-                              {prayer.label} {hour}:{String(m).padStart(2, "0")}{period.charAt(0).toLowerCase()}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {dayEvents.map((event) => {
-                      const eventColor = event.color || "var(--color-accent)";
-                      const multiDay = !isSameDay(event.startAt, event.endAt);
-                      return (
-                        <Link
-                          key={event.id}
-                          href={`/calendar/day?date=${day}`}
-                          className="flex items-start gap-3 rounded-xl border p-3 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
-                          style={{
-                            borderColor: "var(--color-paper-3)",
-                            borderLeft: `3px solid ${eventColor}`,
-                          }}
-                        >
-                          {/* Time column */}
-                          <div className="shrink-0 w-20 sm:w-28">
-                            <div className="flex items-center gap-1 text-xs font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
-                              <Clock className="h-3 w-3" style={{ color: "var(--color-ink-muted)" }} />
-                              <span className="truncate">
-                                {formatTimeRange(event.startAt, event.endAt, event.type)}
-                              </span>
-                            </div>
-                            {multiDay && (
-                              <span className="mt-0.5 block text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
-                                Multi-day
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Event content */}
-                          <div className="min-w-0 flex-1">
-                            <h3 className="text-sm font-medium leading-snug truncate" style={{ color: "var(--color-ink)" }}>
-                              {event.title}
-                            </h3>
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                              <span
-                                className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
-                                style={{
-                                  backgroundColor: "var(--color-paper-2)",
-                                  color: "var(--color-ink-muted)",
-                                }}
-                              >
-                                {TYPE_LABELS[event.type]}
-                              </span>
-                              {event.hangoutWith && (
-                                <span className="inline-flex max-w-full flex-wrap items-center gap-1" aria-label={`Hangout with ${event.hangoutWith}`}>
-                                  {event.hangoutWith.split(",").map((name, index) => (
-                                    <span key={`${name}-${index}`} className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: "color-mix(in oklab, var(--color-warmth) 14%, transparent)", color: "var(--color-warmth)" }}>
-                                      {index > 0 && ", "}{index === 0 ? "with " : ""}{name.trim()}
-                                    </span>
-                                  ))}
-                                </span>
-                              )}
-                              {event.notify && (
-                                <span className="inline-flex items-center gap-0.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
-                                  <Bell className="h-2.5 w-2.5" />
-                                  Notify
-                                </span>
-                              )}
-                              {event.seriesId && (
-                                <span className="inline-flex items-center gap-0.5 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
-                                  <Calendar className="h-2.5 w-2.5" />
-                                  Recurring
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
+                        <span className="sk-uk" style={{ backgroundColor: eventColor }} aria-hidden="true" />
+                        <span className="sk-ut">
+                          {event.title}
+                          <small>
+                            {TYPE_LABELS[event.type]}
+                            {multiDay && " · multi-day"}
+                            {event.hangoutWith && ` · with ${event.hangoutWith}`}
+                            {event.notify && " · notify"}
+                            {event.seriesId && " · recurring"}
+                          </small>
+                        </span>
+                        <span className="sk-um">{formatTimeRange(event.startAt, event.endAt, event.type)}</span>
+                      </Link>
+                    );
+                  })}
+                </section>
               );
             })}
           </div>
