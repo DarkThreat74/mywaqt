@@ -1610,3 +1610,248 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-upr + .sk-upr:
     margin-top: 22px;
   }
 }
+
+/* Interaction layer copied from the handoff: ink soak, marker swipe,
+   sliding group indicator, pen strokes, and stepped jitter. */
+html[data-skin="sketchbook"] [data-app-root] .sk-primary,
+html[data-skin="sketchbook"] [data-app-root] .sk-fab,
+html[data-skin="sketchbook"] [data-app-root] .sk-chip,
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > *,
+html[data-skin="sketchbook"] [data-app-root] nav.app-chrome a {
+  position: relative;
+  isolation: isolate;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-primary,
+html[data-skin="sketchbook"] [data-app-root] .sk-fab {
+  overflow: hidden;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-primary:active,
+html[data-skin="sketchbook"] [data-app-root] .sk-fab:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-chip:active,
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > *:active {
+  transform: scale(0.96);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .fx-ink::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-highlight);
+  clip-path: circle(0 at var(--fx, 50%) var(--fy, 50%));
+  animation: skInkWipe 0.72s cubic-bezier(0.3, 0.7, 0.2, 1) forwards;
+  pointer-events: none;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .fx-ink {
+  animation: skInkTxt 0.72s ease forwards;
+}
+
+@keyframes skInkWipe {
+  0% { clip-path: circle(0 at var(--fx, 50%) var(--fy, 50%)); opacity: 1; }
+  55% { clip-path: circle(150% at var(--fx, 50%) var(--fy, 50%)); opacity: 1; }
+  100% { clip-path: circle(150% at var(--fx, 50%) var(--fy, 50%)); opacity: 0; }
+}
+
+@keyframes skInkTxt {
+  0% { color: var(--color-paper); }
+  18%, 58% { color: var(--color-ink); }
+  100% { color: var(--color-paper); }
+}
+
+html[data-skin="sketchbook"] [data-app-root] .fx-hl::after {
+  content: "";
+  position: absolute;
+  left: -3%;
+  right: -3%;
+  top: 18%;
+  bottom: 10%;
+  height: auto;
+  pointer-events: none;
+  border-radius: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 30' preserveAspectRatio='none'%3E%3Cpath d='M1.5 9C12 4 30 7 52 4.5S88 5.5 98.5 8.5L99 21C85 25.5 60 22 40 24.5S10 25 1 21.5Z' fill='%23F4C4CC'/%3E%3Cpath d='M3 12C25 9 60 12 97 11L96 18C70 21 30 18 4 19Z' fill='%23EFAEBA' fill-opacity='.45'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mix-blend-mode: multiply;
+  opacity: 1;
+  transform: rotate(-1.1deg);
+  transform-origin: left center;
+  clip-path: inset(0 100% 0 0);
+  animation: skMarkerDraw 1.15s cubic-bezier(0.4, 0.1, 0.2, 1) forwards;
+}
+
+html[data-skin="sketchbook"][data-theme="dark"] [data-app-root] .fx-hl::after {
+  mix-blend-mode: normal;
+  filter: opacity(0.45);
+}
+
+@keyframes skMarkerDraw {
+  0% { clip-path: inset(0 100% 0 0); opacity: 1; }
+  38% { clip-path: inset(0 0 0 0); opacity: 1; }
+  78% { clip-path: inset(0 0 0 0); opacity: 1; }
+  100% { clip-path: inset(0 0 0 0); opacity: 0; }
+}
+
+html[data-skin="sketchbook"] [data-app-root] .fx-stamp {
+  animation: skStampThud 0.46s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes skStampThud {
+  0% { transform: scale(1); }
+  22% { transform: scale(1.16); }
+  48% { transform: scale(0.86); }
+  72% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+html[data-skin="sketchbook"] [data-app-root] .fx-tick {
+  animation: skTickPop 0.32s ease-out;
+}
+
+@keyframes skTickPop {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+html[data-skin="sketchbook"] [data-app-root] .fx-paper {
+  animation: skPaperPress 0.22s ease-out;
+}
+
+@keyframes skPaperPress {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(1.5px) rotate(-0.25deg); }
+  100% { transform: translateY(0); }
+}
+
+html[data-skin="sketchbook"] [data-app-root] .fx-crunch {
+  animation: skMiniCrunch 0.3s ease-in;
+}
+
+@keyframes skMiniCrunch {
+  0% { transform: scale(1); }
+  50% { transform: scale(0.82) rotate(-8deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-current],
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-pressed="true"],
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-selected="true"] {
+  background-color: transparent !important;
+  color: var(--color-paper) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-current]::before,
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-pressed="true"]::before,
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > [aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-ink);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .fx-slide {
+  animation: skSlideTxt 0.46s ease;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .fx-slide::before {
+  animation: skSlideInd 0.46s cubic-bezier(0.3, 0.85, 0.25, 1);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .fx-slide::before {
+  animation-timing-function: steps(8, end);
+}
+
+@keyframes skSlideInd {
+  from { transform: translateX(var(--dx)) scaleX(var(--sx)); }
+  to { transform: none; }
+}
+
+@keyframes skSlideTxt {
+  0%, 35% { color: var(--color-ink-muted); }
+  70%, 100% { color: var(--color-paper); }
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.fx-ink, .fx-hl, .fx-tick, .fx-paper, .fx-crunch) {
+  animation: skJit 0.36s steps(1, end);
+}
+
+@keyframes skJit {
+  0% { transform: rotate(-0.9deg) translate(0.6px, -0.6px); }
+  25% { transform: rotate(0.8deg) translate(-0.5px, 0.4px); }
+  50% { transform: rotate(-0.5deg) translate(0.5px, 0.5px); }
+  75% { transform: rotate(0.45deg); }
+  100% { transform: none; }
+}
+
+html[data-skin="sketchbook"] [data-app-root] .pen {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  overflow: visible;
+  pointer-events: none;
+  z-index: 6;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .pen path {
+  fill: none;
+  stroke: var(--penc, var(--color-ink));
+  stroke-width: var(--pw, 1.8px);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: skPenDraw var(--pd, 0.46s) steps(11, end) forwards, skPenGone 0.3s 0.8s forwards;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .pen.hatch,
+html[data-skin="sketchbook"] [data-app-root] .pen.under {
+  --penc: #E58E9F;
+  --pw: 3px;
+  mix-blend-mode: multiply;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .pen.hatch {
+  --pw: 3.4px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .pen.light {
+  --penc: rgba(244, 241, 231, 0.92);
+  mix-blend-mode: normal;
+}
+
+@keyframes skPenDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes skPenGone {
+  to { opacity: 0; }
+}
+
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] .pen,
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] .fx-ink,
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] .fx-hl,
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] .fx-tick,
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] .fx-paper {
+  animation: none !important;
+}
+
+html[data-skin="sketchbook"][data-calm="on"] [data-app-root] .pen {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin="sketchbook"] [data-app-root] .pen {
+    display: none;
+  }
+
+  html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.fx-ink, .fx-hl, .fx-tick, .fx-paper, .fx-crunch) {
+    animation: none;
+  }
+}

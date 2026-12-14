@@ -37,6 +37,7 @@ import OnboardingGuard from "@/components/onboarding-guard";
 import ShellMode from "@/components/shell-mode";
 import Deferred from "@/components/deferred";
 import SalahGuardSync from "@/components/salah-guard-sync";
+import SketchbookFx from "@/components/sketchbook-fx";
 
 // Force dynamic — prevents static prerender + CSP nonce conflicts
 export const dynamic = "force-dynamic";
@@ -272,6 +273,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <NotificationScheduler />
       <DeepLinkHandler />
       <PrefsSync />
+      <SketchbookFx />
       {/* Floating UI — hidden on bare-shell routes (onboarding, guide) */}
       <div className="app-chrome contents">
         {/* Popups/trays render null until triggered — mounting them at idle
