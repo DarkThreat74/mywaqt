@@ -825,3 +825,174 @@ html[data-skin="sketchbook"] [data-app-root] .sk-settings-grid > div > .border-t
     grid-column: 2;
   }
 }
+
+/* Prayer page — prototype .ptl treatment: circled letters, thin thread,
+   outlined status chips, and dashed sunnah pills. */
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-timeline {
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-node {
+  border-width: 1.4px !important;
+  border-color: var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+  box-shadow: none !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-prayer-node {
+  border-radius: 51% 49% 55% 45%/48% 54% 46% 52% !important;
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-node > * {
+  color: var(--color-ink) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-arabic {
+  font-family: var(--font-sketch-arabic) !important;
+  opacity: 0.9;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-status {
+  border: 1.25px solid var(--color-ink) !important;
+  color: var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+  font-family: var(--font-sketch);
+  letter-spacing: 0.04em;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-status {
+  border-radius: var(--pa) !important;
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-sunnah {
+  min-height: 34px !important;
+  border-style: dashed !important;
+  border-color: var(--color-ink) !important;
+  color: var(--color-ink) !important;
+  background-color: transparent !important;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-sunnah {
+  border-radius: var(--pa) !important;
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-sunnah[aria-pressed="true"],
+html[data-skin="sketchbook"] [data-app-root] .sk-sunnah:has(svg) {
+  border-style: solid !important;
+  background-color: color-mix(in srgb, var(--color-highlight) 24%, transparent) !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-progress {
+  border: 1.2px solid var(--color-ink);
+  background: var(--color-paper) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-progress {
+  border-radius: var(--pa) !important;
+  filter: url(#roughS);
+}
+
+/* Planner today page — copied .pcard/clip treatment. */
+html[data-skin="sketchbook"] [data-app-root] .sk-planner-title {
+  font-family: var(--font-sketch);
+  font-size: clamp(1.55rem, 6vw, 2rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  text-transform: lowercase;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-due-chip {
+  border: 1px solid transparent;
+  background-color: var(--color-highlight) !important;
+  color: var(--color-ink) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-due-chip {
+  border-radius: var(--pa) !important;
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-planner-card {
+  overflow: visible !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-planner-card::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 20px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  background: url("/assets/sketchbook/doodles/clip.svg") center/contain no-repeat;
+  transform: rotate(-8deg);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-planner-card::before {
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-section + .sk-section {
+  padding-top: 16px;
+  border-top: 0;
+  background-image: var(--rule2);
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+  background-position: 0 0;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-section + .sk-section:nth-of-type(3n) {
+  background-image: var(--rule3);
+}
+
+/* Calendar day — .dt/.tl copied to the production hour grid. */
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-head {
+  border-bottom: 0 !important;
+  background-image: var(--rule1);
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+  background-position: 0 100%;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-title {
+  font-family: var(--font-sketch);
+  font-size: clamp(1.15rem, 5.4vw, 1.55rem) !important;
+  letter-spacing: -0.035em;
+  text-transform: lowercase;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid > button:first-child {
+  border-bottom: 0 !important;
+  background-image: var(--rule2);
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+  background-position: 0 100%;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid .sk-prayer-pill,
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid .sk-reminder-pill {
+  min-height: 28px;
+  padding: 1px 9px;
+  color: var(--color-ink) !important;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid .sk-event {
+  overflow: visible;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid .sk-event::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  border-radius: 4px;
+  background: currentColor;
+  filter: url(#roughS);
+}

@@ -146,6 +146,14 @@ const PRAYER_LABELS: Record<string, string> = {
   isha: "Isha",
 };
 
+const PRAYER_ARABIC: Record<string, string> = {
+  fajr: "الفجر",
+  dhuhr: "الظهر",
+  asr: "العصر",
+  maghrib: "المغرب",
+  isha: "العشاء",
+};
+
 const PRAYER_COLORS: Record<string, string> = {
   fajr: "var(--color-prayer-fajr)",
   dhuhr: "var(--color-prayer-dhuhr)",
@@ -1511,7 +1519,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
 
             {/* ── Vertical Timeline ── */}
             {prayerTimes ? (
-              <div className="px-4 py-2 sm:px-5">
+              <div className="sk-prayer-timeline px-4 py-2 sm:px-5">
                 {/* ── Day progress bar: Fajr → Isha ── */}
                 {(() => {
                   const [fh, fm] = prayerTimes.fajr.split(" ")[0].split(":").map(Number);
@@ -1534,7 +1542,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                         <span className="shrink-0">Isha {format12h(prayerTimes.isha)}</span>
                       </div>
                       <div
-                        className="relative h-2 w-full overflow-hidden rounded-full"
+                        className="sk-progress relative h-2 w-full overflow-hidden rounded-full"
                         style={{ backgroundColor: "var(--color-paper-2)" }}
                       >
                         {/* Prayer markers on the bar */}
@@ -1650,7 +1658,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                             : excused ? "excused"
                             : `log ${prayerLabel(prayer)}`
                           }`}
-                          className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition-colors hover:bg-[var(--color-paper-2)] active:scale-90 sm:h-10 sm:w-10"
+                          className="sk-prayer-node relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition-colors hover:bg-[var(--color-paper-2)] active:scale-90 sm:h-10 sm:w-10"
                           style={{
                             borderColor: prayed || assumed ? color : excused ? "var(--color-accent)" : isCurrent ? color : "var(--color-paper-3)",
                             backgroundColor: prayed ? color : assumed ? "transparent" : excused ? "color-mix(in oklab, var(--color-accent) 12%, transparent)" : isCurrent ? "color-mix(in oklab, " + color + " 10%, transparent)" : "transparent",
@@ -1698,10 +1706,13 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                               <span className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
                                 {prayerLabel(prayer)}
                               </span>
+                              <span lang="ar" dir="rtl" className="sk-prayer-arabic text-sm" style={{ color: "var(--color-ink)" }}>
+                                {PRAYER_ARABIC[prayer]}
+                              </span>
                               {/* Status badge */}
                               {prayed ? (
                                 <span
-                                  className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+                                  className="sk-status rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
                                   style={{
                                     backgroundColor: "color-mix(in oklab, " + color + " 15%, transparent)",
                                     color: color,
@@ -1713,14 +1724,14 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                                 /* Hollow badge — the system assumed this one;
                                    never let it read as a confirmed "Prayed". */
                                 <span
-                                  className="rounded-full border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+                                  className="sk-status rounded-full border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
                                   style={{ borderColor: color, color: color }}
                                 >
                                   Assumed
                                 </span>
                               ) : excused ? (
                                 <span
-                                  className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+                                  className="sk-status rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
                                   style={{
                                     backgroundColor: "color-mix(in oklab, var(--color-accent) 12%, transparent)",
                                     color: "var(--color-accent)",
@@ -1730,7 +1741,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                                 </span>
                               ) : isCurrent ? (
                                 <span
-                                  className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+                                  className="sk-status rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
                                   style={{
                                     backgroundColor: "color-mix(in oklab, " + color + " 12%, transparent)",
                                     color: color,
@@ -1740,7 +1751,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                                 </span>
                               ) : timeStarted ? (
                                 <span
-                                  className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+                                  className="sk-status rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
                                   style={{
                                     backgroundColor: "var(--color-paper-2)",
                                     color: "var(--color-ink-muted)",
@@ -1750,7 +1761,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                                 </span>
                               ) : (
                                 <span
-                                  className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+                                  className="sk-status rounded-full px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
                                   style={{
                                     backgroundColor: "var(--color-paper-2)",
                                     color: "var(--color-ink-muted)",
@@ -3381,7 +3392,7 @@ function SunnahPill({
     <button
       onClick={disabled ? undefined : onToggle}
       disabled={disabled}
-      className="flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:text-[11px]"
+      className="sk-sunnah flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:text-[11px]"
       style={{
         borderColor: prayed ? cat.border : "var(--color-paper-3)",
         borderStyle: late && !prayed ? "dashed" : "solid",

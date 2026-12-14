@@ -107,7 +107,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
   );
 
   return (
-    <div className="overflow-x-hidden border-b" style={{ borderColor: "var(--color-paper-3)" }}>
+    <div className="sk-cal-head overflow-x-hidden border-b" style={{ borderColor: "var(--color-paper-3)" }}>
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
         {/* Prev day — client-side swap when onNavigate is provided */}
         {onNavigate ? (
@@ -134,7 +134,7 @@ export default function DayDateHeader({ date, onNavigate }: { date: string; onNa
         <div className="flex min-w-0 flex-1 flex-col items-center sm:flex-row sm:justify-center sm:gap-4">
           <div className="w-full text-center sm:w-auto">
             {/* Render stable fallback during SSR, real value after mount */}
-            <h1 className="sk-title flex items-center justify-center gap-1.5 text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
+            <h1 className="sk-title sk-cal-title flex items-center justify-center gap-1.5 text-sm font-semibold tracking-tight sm:text-lg" style={{ color: "var(--color-ink)" }}>
               {formattedDate ? (
                 <span className="truncate">{formattedDate}</span>
               ) : (

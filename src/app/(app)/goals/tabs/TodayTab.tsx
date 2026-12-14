@@ -337,8 +337,8 @@ export default function TodayTab({
   return (
     <div className="flex flex-col gap-5">
       {/* ── Header ── */}
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+      <div className="sk-planner-head">
+        <h1 className="sk-planner-title text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
           {today.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
         </h1>
         {totalDueToday === 0 ? (
@@ -348,22 +348,22 @@ export default function TodayTab({
         ) : (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {urgencyBreakdown.overdue > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: "color-mix(in oklab, var(--color-error) 14%, var(--color-paper))", color: "var(--color-error)" }}>
+              <span className="sk-due-chip inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: "color-mix(in oklab, var(--color-error) 14%, var(--color-paper))", color: "var(--color-error)" }}>
                 <Flame className="h-3 w-3" /> {urgencyBreakdown.overdue} overdue
               </span>
             )}
             {urgencyBreakdown.todayCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: "color-mix(in oklab, var(--color-error) 10%, var(--color-paper))", color: "var(--color-error)" }}>
+              <span className="sk-due-chip inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: "color-mix(in oklab, var(--color-error) 10%, var(--color-paper))", color: "var(--color-error)" }}>
                 <Clock className="h-3 w-3" /> {urgencyBreakdown.todayCount} due today
               </span>
             )}
             {urgencyBreakdown.tomorrow > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: "color-mix(in oklab, var(--color-warmth) 12%, var(--color-paper))", color: "var(--color-warmth)" }}>
+              <span className="sk-due-chip inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: "color-mix(in oklab, var(--color-warmth) 12%, var(--color-paper))", color: "var(--color-warmth)" }}>
                 {urgencyBreakdown.tomorrow} tomorrow
               </span>
             )}
             {urgencyBreakdown.soon > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: "color-mix(in oklab, var(--color-warmth) 8%, var(--color-paper))", color: "var(--color-warmth)" }}>
+              <span className="sk-due-chip inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: "color-mix(in oklab, var(--color-warmth) 8%, var(--color-paper))", color: "var(--color-warmth)" }}>
                 {urgencyBreakdown.soon} this week
               </span>
             )}
@@ -372,7 +372,7 @@ export default function TodayTab({
       </div>
 
       {/* ── Unified card wrapping all sections ── */}
-      <div className="overflow-hidden rounded-2xl border" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+      <div className="sk-planner-card sk-card overflow-hidden rounded-2xl border" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
         <div className="flex flex-col gap-5 p-4 sm:p-6">
 
       {/* ── Carried over from previous days ── */}
@@ -882,8 +882,8 @@ function Section({
   accent?: string;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
+    <div className="sk-section flex flex-col gap-2">
+      <div className="sk-section-head flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span style={{ color: accent || "var(--color-ink-muted)" }}>{icon}</span>
           <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{title}</h2>
@@ -917,8 +917,8 @@ function CollapsibleSection<T>({
   const hasMore = items.length > initialLimit;
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
+    <div className="sk-section flex flex-col gap-2">
+      <div className="sk-section-head flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span style={{ color: accent || "var(--color-ink-muted)" }}>{icon}</span>
           <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{title}</h2>
