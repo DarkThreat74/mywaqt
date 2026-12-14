@@ -16,6 +16,8 @@ import { ladderRows, nextRungs, type LadderRow } from "./engine/ladder";
 import { extractContour } from "./engine/contour";
 import { compareContours, type CompareResult } from "./engine/align";
 import { detectMaqam, type MaqamResult } from "./engine/maqam";
+import { analyzeDegrees, type DegreeReport } from "./engine/degreeCoach";
+import { buildDrills, type Drill } from "./engine/drills";
 import { analyzeWords, type WordEvidence } from "./engine/wordCoach";
 import { SURAHS } from "@/lib/content/quran";
 import { engineInstalled } from "@/features/quran-tester/engine";
@@ -89,6 +91,10 @@ export default function ReciteCoachClient() {
   const [mismatch, setMismatch] = useState(false);
   const [maqam, setMaqam] = useState<MaqamResult | null>(null);
   const [wordEvidence, setWordEvidence] = useState<WordEvidence[]>([]);
+  const [degrees, setDegrees] = useState<DegreeReport | null>(null);
+  const [drills, setDrills] = useState<Drill[]>([]);
+  const [takeAudio, setTakeAudio] = useState<{ pcm: Float32Array; rate: number } | null>(null);
+  const [takePlaying, setTakePlaying] = useState(false);
   // the take's frame stream, kept for the report's per-word pitch views
   const [takeFrames, setTakeFrames] = useState<PitchFrame[] | null>(null);
 
@@ -365,6 +371,35 @@ export default function ReciteCoachClient() {
     setPlaying(true);
   }
 
+  function toggleTake() {
+    if (takePlaying) { playRef.current?.stop(); playRef.current = null; setTakePlaying(false); return; }
+    if (!takeAudio) return;
+    const ctx = playCtxRef.current ?? (playCtxRef.current = new AudioContext());
+    const buf = ctx.createBuffer(1, takeAudio.pcm.length, takeAudio.rate);
+    buf.copyToChannel(takeAudio.pcm as Float32Array<ArrayBuffer>, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.onended = () => setTakePlaying(false);
+    src.start();
+    playRef.current = { stop: () => { try { src.stop(); } catch { /* already ended */ } } };
+    setTakePlaying(true);
+  }
+
+  async function saveTakeAsRef() {
+    if (!takeAudio) return;
+    setErr("");
+    try {
+      const row = newRefRow(takeAudio.rate, takeAudio.pcm);
+      row.name = `my take · ${reportLabel || "free read"}`;
+      row.id = await saveRef(row);
+      setRefs((rs) => [row, ...rs]);
+      setErr("Saved — it now appears in your reference list.");
+    } catch {
+      setErr("Couldn't save that take as a reference.");
+    }
+  }
+
   function startMonitor() {
     if (!refBuf || !monitor) return;
     const ctx = playCtxRef.current ?? (playCtxRef.current = new AudioContext());
@@ -389,6 +424,10 @@ export default function ReciteCoachClient() {
     setMismatch(false);
     setMaqam(null);
     setWordEvidence([]);
+    setDegrees(null);
+    setDrills([]);
+    setTakeAudio(null);
+    setTakePlaying(false);
     if (stream) {
       stream.stop();
       setStream(null);
@@ -456,6 +495,7 @@ export default function ReciteCoachClient() {
     const rep = analyze(hist);
     setReport(rep);
     setTakeFrames(hist);
+    setTakeAudio({ pcm, rate });
     setCmp(refFrames && k === "practice" ? compareContours(hist, refFrames) : null);
     setGrading(true);
     let d: DeepGrade | undefined;
@@ -473,7 +513,11 @@ export default function ReciteCoachClient() {
     } catch { /* style tier still shown */ }
     setDeep(d);
     setMaqam(maqamResult);
-    setWordEvidence(analyzeWords(hist, d, t0));
+    const we = analyzeWords(hist, d, t0);
+    setWordEvidence(we);
+    const deg = analyzeDegrees(hist, maqamResult);
+    setDegrees(deg);
+    setDrills(buildDrills(rep, we, deg, maqamResult));
     setGrading(false);
 
     // wrong-āyah guard: locked decode emits verdicts; if most words are
@@ -588,6 +632,9 @@ export default function ReciteCoachClient() {
       <ReportCard
         report={report} deep={deep} ladder={ladder} recT0={recT0} cmp={cmp}
         maqam={maqam} words={wordEvidence} frames={takeFrames}
+        degrees={degrees} drills={drills}
+        takePlaying={takePlaying} onPlayTake={takeAudio ? toggleTake : undefined}
+        onSaveTake={takeAudio ? saveTakeAsRef : undefined}
         verseText={(s, a) => quran?.find((x) => x.s === s)?.verses.find((v) => v[0] === a)?.[1]}
       />
       <div className="px-5 pb-8">

@@ -6,6 +6,8 @@ import type { DeepGrade, WordSpan, WordVerdict } from "../engine/deepGrade";
 import { nextRungs, type LadderRow } from "../engine/ladder";
 import type { CompareResult } from "../engine/align";
 import type { MaqamResult } from "../engine/maqam";
+import { DEGREE_NAMES, type DegreeReport } from "../engine/degreeCoach";
+import type { Drill } from "../engine/drills";
 import type { WordEvidence } from "../engine/wordCoach";
 import type { PitchFrame } from "../live/pitch";
 import { SURAHS } from "@/lib/content/quran";
@@ -78,10 +80,11 @@ function SpanPitch({ frames, t0, t1 }: { frames: PitchFrame[]; t0: number; t1: n
   );
 }
 
-export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, words, frames, verseText }: {
+export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, words, frames, verseText, degrees, drills, takePlaying, onPlayTake, onSaveTake }: {
   report: Report; deep?: DeepGrade | null; ladder?: LadderRow[] | null; recT0?: number;
   cmp?: CompareResult | null; maqam?: MaqamResult | null; words?: WordEvidence[];
-  frames?: PitchFrame[] | null;
+  frames?: PitchFrame[] | null; degrees?: DegreeReport | null; drills?: Drill[];
+  takePlaying?: boolean; onPlayTake?: () => void; onSaveTake?: () => void;
   verseText?: (s: number, a: number) => string | undefined;
 }) {
   const [sel, setSel] = useState<WordSpan | null>(null);
@@ -139,6 +142,28 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
             <div key={t} className="absolute inset-y-0 w-px" style={{ left: `${t / 10}%`, backgroundColor: "rgba(255,255,255,0.25)" }} />
           ))}
         </div>
+        {(onPlayTake || onSaveTake) && (
+          <div className="mt-3 flex gap-2">
+            {onPlayTake && (
+              <button
+                onClick={onPlayTake}
+                className="flex-1 rounded-lg border px-3 py-1.5 text-xs"
+                style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+              >
+                {takePlaying ? "■ stop" : "▶ hear yourself"}
+              </button>
+            )}
+            {onSaveTake && (
+              <button
+                onClick={onSaveTake}
+                className="flex-1 rounded-lg border px-3 py-1.5 text-xs"
+                style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
+              >
+                save as my reference
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* capture quality + maqam — the model predicts the melodic mode; the
@@ -173,6 +198,58 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
           )}
         </div>
       </div>
+
+      {/* degree intonation — how each scale degree sat vs the maqam's
+          canonical intervals. This is the correction a muqriʾ gives. */}
+      {degrees && maqam && (
+        <>
+          <h2 className="mt-4 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>
+            Scale degrees in {maqam.top.name}
+          </h2>
+          <div className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
+            <div className="flex items-end gap-1" style={{ height: 56 }}>
+              {degrees.degrees.map((d) => {
+                const h = Math.min(1, d.hits / Math.max(1, ...degrees.degrees.map((x) => x.hits)));
+                return (
+                  <div key={d.degree} className="flex flex-1 flex-col items-center justify-end gap-0.5" style={{ height: "100%" }}>
+                    <span className="text-[9px] tabular-nums" style={{ color: Math.abs(d.meanDev) >= 35 ? "var(--color-error)" : Math.abs(d.meanDev) >= 20 ? "var(--color-accent)" : "var(--color-ink-muted)" }}>
+                      {d.meanDev > 0 ? "+" : ""}{Math.round(d.meanDev)}
+                    </span>
+                    <div
+                      className="w-full rounded-t"
+                      style={{
+                        height: `${Math.max(12, h * 34)}px`,
+                        backgroundColor: Math.abs(d.meanDev) >= 35 ? "var(--color-error)" : "var(--color-accent)",
+                        opacity: 0.35 + h * 0.5,
+                      }}
+                      title={`${DEGREE_NAMES[d.degree]} · ${d.hits} frames · ${Math.round(d.centsFromTonic)}¢`}
+                    />
+                    <span className="text-[9px]" style={{ color: "var(--color-ink-muted)" }}>{DEGREE_NAMES[d.degree]}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[11px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+              {Math.round(degrees.coverage * 100)}% on-scale · drift {degrees.driftCents > 0 ? "+" : ""}{Math.round(degrees.driftCents)}¢ — {degrees.note}
+            </p>
+          </div>
+        </>
+      )}
+
+      {/* next drill — the one or two exercises this take earned */}
+      {drills && drills.length > 0 && (
+        <>
+          <h2 className="mt-5 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Next drill</h2>
+          <div className="space-y-2">
+            {drills.map((d, i) => (
+              <div key={i} className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "color-mix(in oklab, var(--color-accent) 4%, transparent)" }}>
+                <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>{d.title}</p>
+                <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{d.detail}</p>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* the recitation itself — every matched āyah, word by word. Tap a
           word for its pitch span, elongations, and what the engine heard. */}
