@@ -656,13 +656,13 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(input, select,
 
 /* Keep the prototype's “everything is drawn” treatment on real Tailwind cards
    that already exist in the app markup, not only the newer sk-card hook. */
-html[data-skin="sketchbook"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"] {
+html[data-skin="sketchbook"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-event) {
   border-color: var(--color-ink) !important;
   background-color: var(--color-paper) !important;
   box-shadow: none !important;
 }
 
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):not(.sk-cal-grid):not(.sk-settings-grid) {
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-event):not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):not(.sk-cal-grid):not(.sk-settings-grid) {
   border-radius: var(--wa) !important;
 }
 
@@ -963,7 +963,7 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid .sk-e
   left: 0;
   width: 4px;
   border-radius: 4px;
-  background: currentColor;
+  background: var(--sk-event-color, currentColor);
   filter: url(#roughS);
 }
 
@@ -2308,8 +2308,8 @@ html[data-skin="sketchbook"] [data-app-root] .app-main {
   width: min(430px, 100%);
   min-height: 100dvh;
   margin-inline: auto;
-  padding: max(8px, env(safe-area-inset-top)) 20px calc(104px + env(safe-area-inset-bottom) + var(--player-active, 0) * var(--player-bar-h, 0px));
-  padding-left: 20px !important;
+  padding: max(8px, env(safe-area-inset-top)) 14px calc(104px + env(safe-area-inset-bottom) + var(--player-active, 0) * var(--player-bar-h, 0px));
+  padding-left: 14px !important;
   background-color: var(--color-paper);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .36 0 0 0 0 .3 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
@@ -2326,8 +2326,8 @@ html[data-skin="sketchbook"][data-theme="dark"] [data-app-root] .app-main {
 
 @media (max-width: 380px) {
   html[data-skin="sketchbook"] [data-app-root] .app-main {
-    padding-left: 16px !important;
-    padding-right: 16px;
+    padding-left: 12px !important;
+    padding-right: 12px;
   }
 }
 

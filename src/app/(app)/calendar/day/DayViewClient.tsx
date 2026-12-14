@@ -2623,9 +2623,10 @@ export default function DayViewClient({ date }: { date: string }) {
                   borderStyle: vb.style,
                   borderWidth: vb.width,
                   borderLeftWidth: vb.leftW,
-                }}
+                  "--sk-event-color": borderColor,
+                } as React.CSSProperties}
               >
-                <div className="relative flex h-full flex-col items-center justify-center gap-0.5 px-1.5 py-1 sm:px-2">
+                <div className="relative flex h-full flex-col items-center justify-start gap-0.5 px-1.5 py-1.5 sm:px-2">
                   {ViaIcon && (
                     <ViaIcon className="absolute left-1 top-1 h-3 w-3 opacity-70" style={{ color: borderColor }} />
                   )}

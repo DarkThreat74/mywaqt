@@ -1059,7 +1059,7 @@ export default function SettingsClient({
         reg = await navigator.serviceWorker.getRegistration();
         if (!reg) {
           try {
-            reg = await navigator.serviceWorker.register("/sw.js?build=131", { scope: "/" });
+            reg = await navigator.serviceWorker.register("/sw.js?build=132", { scope: "/" });
             await navigator.serviceWorker.ready;
           } catch {
             // SW registration failed
