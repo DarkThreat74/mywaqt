@@ -166,7 +166,7 @@ export default function ScrollClient() {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center px-6 text-center" style={{ color: "var(--color-ink)" }}>
         <Smartphone className="h-8 w-8" style={{ color: "var(--color-accent)" }} />
-        <h1 className="mt-4 text-xl font-semibold">Scrolls lives in the app</h1>
+        <h1 className="sk-title mt-4 text-xl font-semibold">Scrolls lives in the app</h1>
         <p className="mt-2 max-w-xs text-sm" style={{ color: "var(--color-ink-muted)" }}>
           Your scroll distance is measured on-device by the Waqt Android app. Install it, turn the counter on in Settings → Guard, and this page fills up.
         </p>
@@ -181,7 +181,7 @@ export default function ScrollClient() {
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
-          <h1 className="text-lg font-semibold">Scrolls</h1>
+          <h1 className="sk-title text-lg font-semibold">Scrolls</h1>
           <p className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>How far your thumb travelled today</p>
         </div>
       </div>
@@ -221,7 +221,7 @@ export default function ScrollClient() {
             { v: days.length && anyDist ? fmtM(weekM) ?? "—" : "—", l: "this week" },
             { v: days.length && anyDist ? fmtM(allTimeM) ?? "—" : "—", l: "all time" },
           ].map((x) => (
-            <div key={x.l} className="rounded-xl border py-2.5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div key={x.l} className="sk-card rounded-xl border py-2.5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="text-base font-semibold tabular-nums">{x.v}</p>
               <p className="text-[9px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>{x.l}</p>
             </div>

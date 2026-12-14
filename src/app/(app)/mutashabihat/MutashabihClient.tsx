@@ -315,7 +315,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </div>
       <div className="mt-2 text-center">
         <p className="text-lg" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>مُتَشَابِه</p>
-        <h1 className="text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>Mutashabih</h1>
+        <h1 className="sk-title text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>Mutashabih</h1>
         <p className="mt-0.5 text-xs" style={{ color: "var(--color-ink-muted)" }}>The verses that look alike — train the difference.</p>
       </div>
       {children}
@@ -333,7 +333,7 @@ export function CountOptions({ n, onPick }: { n: number; onPick: (c: number) => 
     <div className="grid grid-cols-4 gap-2">
       {opts.map((c) => (
         <button key={c} onClick={() => onPick(c)}
-          className="rounded-xl border py-4 text-xl font-bold tabular-nums transition-colors [@media(hover:hover)]:hover:border-[var(--color-accent)]"
+          className="sk-card rounded-xl border py-4 text-xl font-bold tabular-nums transition-colors [@media(hover:hover)]:hover:border-[var(--color-accent)]"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}>
           {c}
         </button>
@@ -359,7 +359,7 @@ export function HomesOptions({ fam, picked, onPick }: { fam: Family; picked: num
         const found = foundSurahs.includes(s);
         return (
           <button key={s} onClick={() => onPick(s)} disabled={found}
-            className="rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors disabled:opacity-50"
+            className="sk-card rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors disabled:opacity-50"
             style={{
               borderColor: found ? "var(--color-success)" : "var(--color-paper-3)",
               backgroundColor: found ? "color-mix(in oklab, var(--color-success) 10%, var(--color-paper))" : "var(--color-paper)",
@@ -379,7 +379,7 @@ export function EndingOptions({ fam, onPick }: { fam: Family; onPick: (t: string
     <div className="space-y-2">
       {opts.map((t) => (
         <button key={t} onClick={() => onPick(t)}
-          className="w-full rounded-xl border px-4 py-3 text-right text-lg leading-loose transition-colors [@media(hover:hover)]:hover:border-[var(--color-accent)]"
+          className="sk-card w-full rounded-xl border px-4 py-3 text-right text-lg leading-loose transition-colors [@media(hover:hover)]:hover:border-[var(--color-accent)]"
           dir="rtl"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)", fontFamily: "var(--font-arabic)" }}>
           …{t}
@@ -411,7 +411,7 @@ export function FamilyReveal({ fam, missed }: { fam: Family; missed: boolean }) 
         {fam.instances.map((inst, ix) => {
           const w = inst.ar.split(/\s+/).filter(Boolean);
           return (
-            <div key={ix} className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div key={ix} className="sk-card rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: "var(--color-accent)" }}>
                 {surahName(inst.s)} · {inst.a}
               </p>

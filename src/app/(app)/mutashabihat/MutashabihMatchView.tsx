@@ -240,7 +240,7 @@ export default function MutashabihMatchView({
         {stalled && !err && (
           <button
             onClick={() => { setStalled(false); void poll(); }}
-            className="mt-4 rounded-xl border px-4 py-2 text-sm font-medium"
+            className="sk-chip mt-4 rounded-xl border px-4 py-2 text-sm font-medium"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}
           >
             Try again
@@ -270,8 +270,8 @@ export default function MutashabihMatchView({
               <p className="mt-1.5 text-xs tabular-nums" style={{ color: "var(--color-ink-muted)" }}>Expires in {inviteClock}</p>
             )}
             <div className="mt-6 flex justify-center gap-3">
-              <button onClick={() => void respond(true)} className="rounded-xl px-5 py-2.5 text-sm font-semibold" style={{ backgroundColor: "var(--color-accent)", color: "var(--color-paper)" }}>Accept</button>
-              <button onClick={() => void respond(false)} className="rounded-xl border px-5 py-2.5 text-sm font-medium" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}>Decline</button>
+              <button onClick={() => void respond(true)} className="sk-primary rounded-xl px-5 py-2.5 text-sm font-semibold" style={{ backgroundColor: "var(--color-accent)", color: "var(--color-paper)" }}>Accept</button>
+              <button onClick={() => void respond(false)} className="sk-chip rounded-xl border px-5 py-2.5 text-sm font-medium" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}>Decline</button>
             </div>
           </>
         ) : (
@@ -422,7 +422,7 @@ export default function MutashabihMatchView({
           </div>
 
           {answered !== null ? (
-            <div className="mt-4 rounded-xl border p-4 text-center text-sm motion-safe:animate-pulse" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}>
+            <div className="sk-card mt-4 rounded-xl border p-4 text-center text-sm motion-safe:animate-pulse" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}>
               <Timer className="mr-1 inline h-3.5 w-3.5" /> Waiting for {st.opponentName}&rsquo;s answer…
             </div>
           ) : mode === "count" ? (

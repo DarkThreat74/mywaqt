@@ -231,7 +231,7 @@ export default function PhotosPage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout/profile" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>Progress photos</h1>
+        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Progress photos</h1>
       </div>
       <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>
         Guided check-in — front, side, back. Match the pose guide to capture; your last photo becomes the guide next time.
@@ -268,13 +268,13 @@ export default function PhotosPage() {
         <>
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setStep(0)}
-              className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold"
+              className="sk-primary flex-1 rounded-xl px-4 py-3 text-sm font-semibold"
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
               {photos.length ? "New check-in" : "Take your first check-in"}
             </button>
             {photos.length > 0 && (
               <button type="button" onClick={() => setPresent(true)}
-                className="rounded-xl border px-4 py-3 text-sm font-medium"
+                className="sk-chip rounded-xl border px-4 py-3 text-sm font-medium"
                 style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
                 Present
               </button>
@@ -287,7 +287,7 @@ export default function PhotosPage() {
                   <p className="text-[11px] font-medium" style={{ color: "var(--color-ink-muted)" }}>{date}</p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     {items.map((p) => (
-                      <button key={p.id} type="button" onClick={() => { setViewing(p); setConfirmDelete(false); }} className="relative overflow-hidden rounded-xl border"
+                      <button key={p.id} type="button" onClick={() => { setViewing(p); setConfirmDelete(false); }} className="sk-card relative overflow-hidden rounded-xl border"
                         style={{ borderColor: "var(--color-paper-3)", aspectRatio: "3/4" }}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={p.photoData} alt={`${p.angle} progress photo`} className="h-full w-full object-cover" />

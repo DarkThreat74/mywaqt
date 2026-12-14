@@ -27,7 +27,7 @@ export default function NasheedsClient() {
     <div className="mx-auto w-full max-w-2xl overflow-x-hidden px-4 py-8 sm:px-6 sm:py-12">
       <div className="mb-6">
         <h1
-          className="mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
+          className="sk-title mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
           style={{ color: "var(--color-ink)" }}
         >
           Nasheeds

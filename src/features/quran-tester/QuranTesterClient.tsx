@@ -1880,7 +1880,7 @@ export default function QuranTesterClient() {
         {/* View mode — the mushaf book that follows you, or the listener
             figure that watches. Top-level so it never hides in settings. */}
         <div
-          className="flex items-center rounded-full border p-0.5"
+          className="sk-segment flex items-center rounded-full border p-0.5"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
           role="tablist" aria-label="View mode"
         >
@@ -2542,7 +2542,7 @@ export default function QuranTesterClient() {
             <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }} />
             {/* Surah / Juz toggle */}
             <div
-              className="mx-auto flex rounded-full border p-1"
+              className="sk-segment mx-auto flex rounded-full border p-1"
               style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
             >
               {(["surah", "juz"] as const).map((m) => (

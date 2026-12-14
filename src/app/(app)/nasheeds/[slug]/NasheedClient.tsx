@@ -397,7 +397,7 @@ export default function NasheedClient({ slug }: { slug: string }) {
       {/* ── Title block ── */}
       <div className="mb-2">
         <h1
-          className="text-4xl leading-[1.4] sm:text-[2.6rem]"
+          className="sk-title text-4xl leading-[1.4] sm:text-[2.6rem]"
           lang="ar"
           dir="rtl"
           style={{

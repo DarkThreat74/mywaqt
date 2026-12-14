@@ -47,7 +47,7 @@ export default function LibraryPage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>Exercise library</h1>
+        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Exercise library</h1>
         <span className="ml-auto text-[10px]" style={{ color: "var(--color-ink-muted)" }}>{list.length}</span>
       </div>
 
@@ -59,7 +59,8 @@ export default function LibraryPage() {
       <div className="mt-2 flex gap-1">
         {TIERS.map((t) => (
           <button key={t} type="button" onClick={() => setTierFilter(t)}
-            className="rounded-full border px-2.5 py-1 text-[10px] font-medium"
+            aria-pressed={tierFilter === t}
+            className="sk-chip rounded-full border px-2.5 py-1 text-[10px] font-medium"
             style={{ borderColor: tierFilter === t ? "var(--color-ink)" : "var(--color-paper-3)", color: tierFilter === t ? "var(--color-ink)" : "var(--color-ink-muted)" }}>
             {t === "all" ? "All" : t}
           </button>
@@ -92,7 +93,8 @@ export default function LibraryPage() {
         <div className="mt-2 flex flex-wrap gap-1">
           {[{ key: "all", label: "All" }, ...(GROUPS.find((g) => g.key === groupFilter)?.heads || [])].map((h) => (
             <button key={h.key} type="button" onClick={() => setHeadFilter(h.key)}
-              className="rounded-full border px-2.5 py-1 text-[10px]"
+              aria-pressed={headFilter === h.key}
+              className="sk-chip rounded-full border px-2.5 py-1 text-[10px]"
               style={{ borderColor: headFilter === h.key ? "var(--color-ink)" : "var(--color-paper-3)", color: headFilter === h.key ? "var(--color-ink)" : "var(--color-ink-muted)" }}>
               {h.label}
             </button>
@@ -122,7 +124,7 @@ export default function LibraryPage() {
       <div className="mt-3 space-y-1.5">
         {groups.map(([x, ...variants]) => (
           <div key={x.slug}>
-            <div className="flex items-center gap-2.5 rounded-lg border p-2 hover:bg-[var(--color-paper-2)]"
+            <div className="sk-card flex items-center gap-2.5 rounded-lg border p-2 hover:bg-[var(--color-paper-2)]"
               style={{ borderColor: "var(--color-paper-3)" }}>
               <button type="button" onClick={() => setView(x)}
                 className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
@@ -182,7 +184,7 @@ export default function LibraryPage() {
 
       {view && (
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" style={{ backgroundColor: "rgba(0,0,0,0.5)" }} onClick={() => setView(null)}>
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl sm:rounded-2xl border p-5"
+          <div className="sk-card max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl sm:rounded-2xl border p-5"
             style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-paper-3)" }} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <h2 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>{view.name}</h2>

@@ -591,11 +591,12 @@ export default function ReciteCoachClient() {
   return (
     <div className="flex min-h-[70vh] flex-col">
       {/* tabs — no header, the segments are the identity */}
-      <div className="mx-4 mt-3 flex gap-1 rounded-full border p-1" style={{ borderColor: "var(--color-paper-3)" }}>
+      <div className="sk-segment mx-4 mt-3 flex gap-1 rounded-full border p-1" style={{ borderColor: "var(--color-paper-3)" }}>
         {TABS.map((t) => (
           <button
             key={t.key}
             onClick={() => { setTab(t.key); setErr(""); }}
+            aria-pressed={tab === t.key}
             className="flex-1 rounded-full py-1.5 text-[11px] font-medium transition-colors"
             style={{
               backgroundColor: tab === t.key ? "var(--color-ink)" : "transparent",
@@ -615,7 +616,7 @@ export default function ReciteCoachClient() {
           {!sessions ? (
             <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>Loading…</p>
           ) : sessions.length === 0 ? (
-            <div className="rounded-2xl border p-8 text-center" style={{ borderColor: "var(--color-paper-3)" }}>
+            <div className="sk-card rounded-2xl border p-8 text-center" style={{ borderColor: "var(--color-paper-3)" }}>
               <TrendingUp className="mx-auto mb-2 h-5 w-5" style={{ color: "var(--color-ink-muted)" }} />
               <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
                 No sessions yet — record in Practice or Assess and your history starts here.
@@ -640,7 +641,7 @@ export default function ReciteCoachClient() {
                       { k: "Latest", v: String(last.score), sub: sessions.length > 1 && gained !== 0 ? `${gained > 0 ? "+" : ""}${gained} since` : "" },
                       { k: "Best", v: String(best), sub: `${sessions.length} session${sessions.length === 1 ? "" : "s"}` },
                     ].map((s) => (
-                      <div key={s.k} className="rounded-xl border p-3 text-center" style={{ borderColor: "var(--color-paper-3)" }}>
+                      <div key={s.k} className="sk-card rounded-xl border p-3 text-center" style={{ borderColor: "var(--color-paper-3)" }}>
                         <p className="text-lg font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{s.v}</p>
                         <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>{s.k}</p>
                         {s.sub && <p className="text-[9px]" style={{ color: "var(--color-ink-muted)", opacity: 0.7 }}>{s.sub}</p>}
@@ -650,7 +651,7 @@ export default function ReciteCoachClient() {
 
                   <div className="space-y-1.5">
                     {rows.map((r) => (
-                      <div key={r.key} className="rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)" }}>
+                      <div key={r.key} className="sk-card rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)" }}>
                         <div className="flex items-center justify-between">
                           <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>{AXIS_LABELS[r.key] ?? r.key}</p>
                           <div className="flex items-center gap-2 text-[10px] tabular-nums">

@@ -873,7 +873,7 @@ function ActiveInner() {
   if (finished) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <h1 className="text-xl font-semibold" style={{ color: "var(--color-ink)" }}>{dayName} — done.</h1>
+        <h1 className="sk-title text-xl font-semibold" style={{ color: "var(--color-ink)" }}>{dayName} — done.</h1>
         <p className="mt-2 text-sm" style={{ color: "var(--color-ink-muted)" }}>
           {totalDone} sets in {fmt(finalDuration || elapsed)}.
         </p>
@@ -913,11 +913,11 @@ function ActiveInner() {
           {finishError}
         </div>
       )}
-      <div className="sticky top-2 z-30 rounded-2xl border p-3 shadow-sm"
+      <div className="sk-card sticky top-2 z-30 rounded-2xl border p-3 shadow-sm"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <div className="min-w-0 w-full sm:w-auto sm:flex-1">
-            <h1 className="text-lg font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>{dayName || "Workout"}</h1>
+            <h1 className="sk-title text-lg font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>{dayName || "Workout"}</h1>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
               {sessionId ? `${totalDone}/${totalPlanned} sets logged` : "Starting your session…"}
               <span>·</span>
@@ -932,7 +932,7 @@ function ActiveInner() {
           </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setReadinessOpen(true)}
-            className="rounded-full border px-2.5 py-1 text-[10px] font-medium"
+            className="sk-chip rounded-full border px-2.5 py-1 text-[10px] font-medium"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
             Readiness
           </button>
@@ -948,7 +948,7 @@ function ActiveInner() {
             }))])));
             void fetch("/api/settings/prefs", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unitWeight: next }) }).catch(() => {});
           }}
-            className="rounded-full border px-2.5 py-1 text-[10px] font-bold"
+            className="sk-chip rounded-full border px-2.5 py-1 text-[10px] font-bold"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
             title="Switch units — values convert">
             {units}
@@ -957,7 +957,7 @@ function ActiveInner() {
             {fmt(elapsed)}
           </span>
           <button type="button" onClick={() => setFinishAsk(true)} disabled={!sessionId}
-            className="rounded-full px-3 py-1.5 text-[10px] font-semibold"
+            className="sk-primary rounded-full px-3 py-1.5 text-[10px] font-semibold"
             style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)", opacity: sessionId ? 1 : 0.45 }}>
             Finish
           </button>

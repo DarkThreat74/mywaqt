@@ -313,7 +313,7 @@ export default function PeakPage() {
           return (
             <button key={g.key} type="button" disabled={full}
               onClick={() => toggleDraftGoal(g.key)}
-              className="relative block w-full rounded-xl border p-4 text-left transition-colors hover:bg-[var(--color-paper-2)] disabled:opacity-40"
+              className="sk-card relative block w-full rounded-xl border p-4 text-left transition-colors hover:bg-[var(--color-paper-2)] disabled:opacity-40"
               style={{ borderColor: picked ? "var(--color-ink)" : "var(--color-paper-3)", borderWidth: picked ? 2 : 1 }}>
               {picked && (
                 <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold"
@@ -371,7 +371,7 @@ export default function PeakPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-6">
         <Link href="/workout" className="text-xs" style={{ color: "var(--color-ink-muted)" }}>← Workout</Link>
-        <h1 className="mt-3 text-2xl font-semibold" style={{ color: "var(--color-ink)" }}>Define your peak physique</h1>
+        <h1 className="sk-title mt-3 text-2xl font-semibold" style={{ color: "var(--color-ink)" }}>Define your peak physique</h1>
         <div className="mt-3 flex gap-1.5">
           {STEPS.map((st, i) => (
             <span key={st} className="h-1 flex-1 rounded-full"
@@ -519,7 +519,7 @@ export default function PeakPage() {
       <Link href="/workout" className="text-xs" style={{ color: "var(--color-ink-muted)" }}>← Workout</Link>
 
       {/* Countdown headline */}
-      <div className="mt-4 rounded-xl border p-5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+      <div className="sk-card mt-4 rounded-xl border p-5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
         <div className="flex items-center justify-between gap-2">
           <p className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "var(--color-ink-muted)" }}>
             Peak physique
@@ -572,7 +572,7 @@ export default function PeakPage() {
 
       {/* Trajectory — the shape of the next two years, not just the endpoint */}
       {!editingGoals && trajectory && trajectory.now < 0.98 && (
-        <div className="mt-4 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+        <div className="sk-card mt-4 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>The path, month by month</h2>
             <span className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
@@ -617,7 +617,7 @@ export default function PeakPage() {
           ankle the generic McDonald budget is all we know; with them the
           ceiling personalizes. */}
       {!editingGoals && heightCm && (
-        <div className="mt-4 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+        <div className="sk-card mt-4 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
           <button type="button" onClick={() => setFrameOpen((v) => !v)}
             className="flex w-full items-center justify-between text-left">
             <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Your frame&apos;s natural ceiling</h2>
@@ -772,7 +772,7 @@ export default function PeakPage() {
         const worst = critical.sort((a, b) => (a.effSetsWeek ?? 0) - (b.effSetsWeek ?? 0)).slice(0, 4);
         if (!worst.length) return null;
         return (
-          <div className="mt-6 rounded-xl border p-4" style={{ borderColor: "var(--color-accent)", backgroundColor: "var(--color-paper)" }}>
+          <div className="sk-card mt-6 rounded-xl border p-4" style={{ borderColor: "var(--color-accent)", backgroundColor: "var(--color-paper)" }}>
             <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Reality check</h2>
             <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
               These muscles are central to your goals but your current week doesn&apos;t

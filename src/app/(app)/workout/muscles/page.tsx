@@ -87,9 +87,9 @@ export default function MusclesPage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>Muscle recovery</h1>
+        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Muscle recovery</h1>
         <button type="button" onClick={() => setXray(true)}
-          className="ml-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium"
+          className="sk-chip ml-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium"
           style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)", background: "var(--color-paper)" }}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
             <rect x="3" y="6" width="13" height="12" rx="2.5" /><path d="M16 10.5 21 8v8l-5-2.5" />
@@ -101,7 +101,7 @@ export default function MusclesPage() {
         {use3D ? "Drag to rotate · tap a muscle · double-tap to reset · redder = less recovered" : "Tap a muscle · redder = less recovered"}
       </p>
 
-      <div className="relative mt-4 overflow-hidden rounded-2xl border" style={{ borderColor: "var(--color-paper-3)", height: "min(52dvh, 460px)", background: "linear-gradient(180deg,#f6f1e6,#efe7d6)" }}>
+      <div className="sk-card relative mt-4 overflow-hidden rounded-2xl border" style={{ borderColor: "var(--color-paper-3)", height: "min(52dvh, 460px)", background: "linear-gradient(180deg,#f6f1e6,#efe7d6)" }}>
         {use3D && meteredConnection() && !allow3D ? (
           <div className="grid h-full place-items-center p-6 text-center">
             <div>
@@ -137,7 +137,7 @@ export default function MusclesPage() {
       </div>
 
       {loadErr ? (
-        <div className="mt-4 rounded-xl border px-4 py-4 text-center" style={{ borderColor: "var(--color-warmth)" }}>
+        <div className="sk-card mt-4 rounded-xl border px-4 py-4 text-center" style={{ borderColor: "var(--color-warmth)" }}>
           <p className="text-xs" style={{ color: "var(--color-warmth)" }}>Recovery data could not be loaded — check your connection.</p>
           <button type="button" onClick={loadStats}
             className="mt-2 rounded-lg border px-3 py-1.5 text-xs font-medium"
@@ -161,7 +161,7 @@ export default function MusclesPage() {
           const sets = members.reduce((s, m) => s + m.effSetsWeek, 0);
           return (
             <button key={bucket} type="button" onClick={() => setSel({ bucket, label: BUCKET_LABEL[bucket] })}
-              className="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left"
+              className="sk-card flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left"
               style={{ borderColor: "var(--color-paper-3)", background: "var(--color-paper)" }}>
               <span className="w-24 shrink-0 text-[13px] font-medium" style={{ color: "var(--color-ink)" }}>{BUCKET_LABEL[bucket]}</span>
               <span className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: "var(--color-paper-2)" }}>

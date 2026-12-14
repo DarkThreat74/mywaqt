@@ -1054,7 +1054,7 @@ export default function HomeworkClient({
     return (
       <div
         key={hw.id}
-        className="flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-[var(--color-paper-2)]"
+        className="sk-card flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-[var(--color-paper-2)]"
         style={{
           borderColor: cls ? `color-mix(in oklab, ${cls.color} 20%, var(--color-paper-3))` : "var(--color-paper-3)",
           backgroundColor: tint.backgroundColor,
@@ -1327,7 +1327,7 @@ export default function HomeworkClient({
           one compact line so mobile keeps it to a single row under the title. */}
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
+          <h1 className="sk-title text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
             Homework
           </h1>
           {mounted && (
@@ -1345,7 +1345,7 @@ export default function HomeworkClient({
               })()}
               <button
                 onClick={() => setStatsOpen(true)}
-                className="rounded-full border px-2 py-px text-[10px] font-medium transition-colors hover:bg-[var(--color-paper-2)]"
+                className="sk-chip rounded-full border px-2 py-px text-[10px] font-medium transition-colors hover:bg-[var(--color-paper-2)]"
                 style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
               >
                 Stats
@@ -1378,7 +1378,7 @@ export default function HomeworkClient({
           total failure renders the error empty-state below. */}
       {(offline || (loadError && homework.length > 0)) && (
         <p
-          className="mb-4 flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs"
+          className="sk-card mb-4 flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs"
           role="status"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-muted)" }}
         >
@@ -1505,7 +1505,7 @@ export default function HomeworkClient({
       {/* Add class form */}
       {showAddClass && (
         <div
-          className="mb-4 rounded-xl border p-4"
+          className="sk-card mb-4 rounded-xl border p-4"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
         >
           <div className="mb-3 flex items-center justify-between">
@@ -1662,7 +1662,7 @@ export default function HomeworkClient({
       {/* Add homework form */}
       {showAddForm && (
         <div
-          className="mb-5 rounded-xl border p-4"
+          className="sk-card mb-5 rounded-xl border p-4"
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
         >
           <div className="mb-3 flex items-center justify-between">
