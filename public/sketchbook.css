@@ -3509,3 +3509,40 @@ html[data-skin="sketchbook"] [data-app-root] .muta-app button[class*="rounded-2x
   transform: rotate(0.35deg);
   border-radius: 8px 18px 10px 20px / 18px 8px 20px 10px !important;
 }
+
+/* ── Recite Coach · sketchbook: field-journal treatment. The report is a
+   page in the notebook — stamped hero, taped drill cards, dashed panels. ── */
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report .rc-hero {
+  border: 1.6px solid var(--color-ink) !important;
+  border-radius: 6px 22px 8px 24px / 22px 8px 24px 6px !important;
+  box-shadow: 7px 7px 0 color-mix(in srgb, var(--color-highlight) 38%, transparent);
+}
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report .rc-beauty,
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report .rc-maqam,
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report .rc-degrees {
+  border: 1.4px dashed var(--color-ink) !important;
+  border-radius: 10px 6px 14px 8px / 8px 12px 6px 14px !important;
+  background: var(--color-paper-2) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report .rc-maqam {
+  transform: rotate(-0.35deg);
+}
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report .rc-beauty {
+  transform: rotate(0.3deg);
+}
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report .rc-drill {
+  border-style: dashed !important;
+  border-width: 1.5px !important;
+  border-color: var(--color-accent) !important;
+  border-radius: 14px 4px 16px 6px / 6px 14px 4px 16px !important;
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-record {
+  outline: 2px dashed color-mix(in srgb, var(--color-ink) 45%, transparent);
+  outline-offset: 5px;
+}
+html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report h2 {
+  display: inline-block;
+  border-bottom: 1.4px dashed color-mix(in srgb, var(--color-ink) 40%, transparent);
+  padding-bottom: 2px;
+}

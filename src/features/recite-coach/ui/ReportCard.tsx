@@ -124,9 +124,9 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
   }
 
   return (
-    <div className="px-5 pb-8">
+    <div className="rc-report px-5 pb-8">
       {/* hero — stage + composite + stage-ticked bar */}
-      <div className="rounded-2xl border p-5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "#0E1116" }}>
+      <div className="rc-hero rounded-2xl border p-5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "#0E1116" }}>
         <p className="text-[11px] uppercase tracking-widest" style={{ color: "var(--color-ink-muted)" }}>{band}</p>
         <div className="mt-1 flex items-end justify-between">
           <p className="font-serif text-4xl tabular-nums" style={{ color: "var(--color-paper)" }}>
@@ -168,7 +168,29 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
 
       {/* capture quality + maqam — the model predicts the melodic mode; the
           scale/tonic evidence explains why the verdict should be trusted */}
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <div className="rc-beauty rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
+          <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Voice</p>
+          <p className="mt-1 text-sm font-medium" style={{ color: "var(--color-ink)" }}>
+            {report.beauty.label} <span className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>· {report.beauty.calmLabel}</span>
+          </p>
+          <div className="mt-2 space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="w-10 text-[9px] uppercase" style={{ color: "var(--color-ink-muted)" }}>beauty</span>
+              <div className="h-1 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }}>
+                <div className="h-full rounded-full" style={{ width: `${report.beauty.score}%`, backgroundColor: "var(--color-warmth)" }} />
+              </div>
+              <span className="w-6 text-right text-[9px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>{report.beauty.score}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-10 text-[9px] uppercase" style={{ color: "var(--color-ink-muted)" }}>calm</span>
+              <div className="h-1 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }}>
+                <div className="h-full rounded-full" style={{ width: `${report.beauty.calm}%`, backgroundColor: "var(--color-success)" }} />
+              </div>
+              <span className="w-6 text-right text-[9px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>{report.beauty.calm}</span>
+            </div>
+          </div>
+        </div>
         <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
           <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Capture</p>
           <p className="mt-1 text-sm font-medium" style={{ color: "var(--color-ink)" }}>{report.quality.label}</p>
@@ -176,7 +198,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
             SNR {report.quality.snrDb.toFixed(1)}dB · {Math.round(report.quality.speechRatio * 100)}% speech · clarity {(report.quality.clarity * 100).toFixed(0)}%
           </p>
         </div>
-        <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
+        <div className="rc-maqam rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
           <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Maqam</p>
           {maqam ? (
             <>
@@ -206,7 +228,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
           <h2 className="mt-4 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>
             Scale degrees in {maqam.top.name}
           </h2>
-          <div className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="rc-degrees rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-end gap-1" style={{ height: 56 }}>
               {degrees.degrees.map((d) => {
                 const h = Math.min(1, d.hits / Math.max(1, ...degrees.degrees.map((x) => x.hits)));
@@ -242,7 +264,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
           <h2 className="mt-5 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Next drill</h2>
           <div className="space-y-2">
             {drills.map((d, i) => (
-              <div key={i} className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "color-mix(in oklab, var(--color-accent) 4%, transparent)" }}>
+              <div key={i} className="rc-drill rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "color-mix(in oklab, var(--color-accent) 4%, transparent)" }}>
                 <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>{d.title}</p>
                 <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{d.detail}</p>
               </div>

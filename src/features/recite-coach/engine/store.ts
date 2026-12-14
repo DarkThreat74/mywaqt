@@ -13,6 +13,8 @@ export interface SessionRow {
   issues: number;
   maddsShort: number;
   maddsTotal: number;
+  beauty?: number;
+  calm?: number;
 }
 
 const DB = "recite-coach";

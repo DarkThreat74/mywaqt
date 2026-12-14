@@ -1059,3 +1059,30 @@ html[data-skin="sketchbook"] .delete-burst i:nth-child(3n) { background: var(--c
 @media (prefers-reduced-motion: reduce) {
   .sk-scrap-item.is-crumpling { animation: none; opacity: 0; }
 }
+
+/* ── Recite Coach · classic skin: quiet "listening room" treatment ──
+   The coach reads like a studio report — a dark console hero, left-rail
+   signal cards, and restrained rules instead of hand-drawn marks. */
+html[data-skin="classic"] .rc-app .rc-contour {
+  box-shadow: 0 10px 26px -14px color-mix(in oklab, var(--color-ink) 30%, transparent);
+}
+html[data-skin="classic"] .rc-report .rc-hero {
+  border-top: 2px solid var(--color-accent);
+  border-radius: 20px 20px 14px 14px;
+}
+html[data-skin="classic"] .rc-report .rc-beauty {
+  border-inline-start: 3px solid var(--color-success);
+}
+html[data-skin="classic"] .rc-report .rc-maqam {
+  border-inline-start: 3px solid var(--color-warmth);
+}
+html[data-skin="classic"] .rc-report .rc-drill {
+  border-inline-start: 3px solid var(--color-accent);
+  border-radius: 4px 12px 12px 4px;
+}
+html[data-skin="classic"] .rc-report .rc-degrees {
+  border-top-width: 2px;
+}
+html[data-skin="classic"] .rc-app .rc-record {
+  box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--color-ink) 35%, transparent);
+}

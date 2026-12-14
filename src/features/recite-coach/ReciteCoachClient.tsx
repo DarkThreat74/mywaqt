@@ -54,6 +54,7 @@ interface AyahPick { surah: number; ayah: number; ar: string; en: string }
 const AXIS_LABELS: Record<string, string> = {
   tempo: "Pace", pitch: "Pitch control", range: "Range use",
   vibrato: "Vibrato", cadence: "Endings", breath: "Breath", ghunnah: "Nasal color",
+  expression: "Beauty",
 };
 
 function newRefRow(sr: number, pcm: Float32Array): RefRow {
@@ -71,6 +72,8 @@ function newSessionRow(rep: Report, d: DeepGrade | undefined, label?: string): S
     maddsShort: d?.madds.filter((m) =>
       m.haraka != null && m.haraka < (m.cls === "lazim" ? 5.5 : m.cls === "jaiz" ? 3.5 : 1.5)).length ?? 0,
     maddsTotal: d?.madds.length ?? 0,
+    beauty: rep.beauty.score,
+    calm: rep.beauty.calm,
   };
 }
 
@@ -95,6 +98,7 @@ export default function ReciteCoachClient() {
   const [drills, setDrills] = useState<Drill[]>([]);
   const [takeAudio, setTakeAudio] = useState<{ pcm: Float32Array; rate: number } | null>(null);
   const [takePlaying, setTakePlaying] = useState(false);
+  const [notice, setNotice] = useState("");
   // the take's frame stream, kept for the report's per-word pitch views
   const [takeFrames, setTakeFrames] = useState<PitchFrame[] | null>(null);
 
@@ -359,6 +363,7 @@ export default function ReciteCoachClient() {
     if (playing) { playRef.current?.stop(); playRef.current = null; setPlaying(false); return; }
     if (!refBuf) return;
     const ctx = playCtxRef.current ?? (playCtxRef.current = new AudioContext());
+    void ctx.resume();
     const src = ctx.createBufferSource();
     src.buffer = refBuf;
     const gain = ctx.createGain();
@@ -375,6 +380,7 @@ export default function ReciteCoachClient() {
     if (takePlaying) { playRef.current?.stop(); playRef.current = null; setTakePlaying(false); return; }
     if (!takeAudio) return;
     const ctx = playCtxRef.current ?? (playCtxRef.current = new AudioContext());
+    void ctx.resume();
     const buf = ctx.createBuffer(1, takeAudio.pcm.length, takeAudio.rate);
     buf.copyToChannel(takeAudio.pcm as Float32Array<ArrayBuffer>, 0);
     const src = ctx.createBufferSource();
@@ -394,7 +400,7 @@ export default function ReciteCoachClient() {
       row.name = `my take · ${reportLabel || "free read"}`;
       row.id = await saveRef(row);
       setRefs((rs) => [row, ...rs]);
-      setErr("Saved — it now appears in your reference list.");
+      setNotice("Saved — it now appears in your reference list.");
     } catch {
       setErr("Couldn't save that take as a reference.");
     }
@@ -428,6 +434,7 @@ export default function ReciteCoachClient() {
     setDrills([]);
     setTakeAudio(null);
     setTakePlaying(false);
+    setNotice("");
     if (stream) {
       stream.stop();
       setStream(null);
@@ -557,7 +564,7 @@ export default function ReciteCoachClient() {
 
   const contourBox = (
     <div
-      className="relative h-52 overflow-hidden rounded-2xl border"
+      className="rc-contour relative h-52 overflow-hidden rounded-2xl border"
       style={{ borderColor: "var(--color-paper-3)", backgroundColor: "#0E1116" }}
     >
       <ContourCanvas getFrames={frames} active={listening} reference={kind === "practice" ? refFrames : null} />
@@ -588,7 +595,7 @@ export default function ReciteCoachClient() {
     <div className="flex flex-col items-center pb-4 pt-5">
       <button
         onClick={onPress ?? (() => void toggle())}
-        className="relative flex h-16 w-16 items-center justify-center rounded-full transition-transform active:scale-90"
+        className="rc-record relative flex h-16 w-16 items-center justify-center rounded-full transition-transform active:scale-90"
         style={
           listening
             ? { backgroundColor: "var(--color-accent)", color: "var(--color-paper)", boxShadow: "0 0 0 6px color-mix(in oklab, var(--color-success) 15%, transparent)" }
@@ -670,6 +677,7 @@ export default function ReciteCoachClient() {
       </div>
 
       {err && <p className="mx-4 mt-2 text-xs" role="alert" style={{ color: "var(--color-error)" }}>{err}</p>}
+      {notice && <p className="mx-4 mt-2 text-xs" role="status" style={{ color: "var(--color-success)" }}>{notice}</p>}
 
       {/* ── STATS ── */}
       {tab === "stats" && (
@@ -751,7 +759,7 @@ export default function ReciteCoachClient() {
                             {i === 0 ? " · latest" : ""}
                           </span>
                           <span className="shrink-0 tabular-nums" style={{ color: "var(--color-ink)" }}>
-                            {s.score} · {Math.round(s.durationSec)}s{s.maddsTotal ? ` · ${s.maddsShort}/${s.maddsTotal} short madds` : ""}{s.issues ? ` · ${s.issues} issues` : ""}
+                            {s.score} · {Math.round(s.durationSec)}s{s.beauty != null ? ` · beauty ${s.beauty}` : ""}{s.maddsTotal ? ` · ${s.maddsShort}/${s.maddsTotal} short madds` : ""}{s.issues ? ` · ${s.issues} issues` : ""}
                           </span>
                         </div>
                       ))}

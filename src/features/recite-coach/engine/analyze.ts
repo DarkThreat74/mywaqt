@@ -38,6 +38,16 @@ export interface Report {
   breath: { gasps: number; breathyPauses: number; plannedRatio: number };
   ghunnah: { nasalPhraseShare: number; meanNasalRatio: number };
   quality: { snrDb: number; speechRatio: number; clarity: number; clipping: number; label: string };
+  beauty: {
+    score: number;           // 0-100 — melodic expressiveness composite
+    calm: number;            // 0-100 — steadiness / settled delivery
+    melodicBreadth: number;  // distinct pitch-classes used
+    dynamics: number;        // loudness contour variety
+    arcShare: number;        // phrases with a shaped rise/fall
+    ornamentRate: number;    // intentional pitch turns per second
+    label: string;
+    calmLabel: string;
+  };
   axes: AxisScore[];
   score: number; // /1000 composite over measured signals only
   fixes: string[];
@@ -135,6 +145,50 @@ export function analyze(frames: PitchFrame[]): Report {
   const nasalShare = v.length ? v.filter((f) => f.nasalRatio > 0.12).length / v.length : 0;
   const meanNasal = mean(v.map((f) => f.nasalRatio));
 
+  // ---- beauty: what separates recitation from reading aloud. Five
+  // measurable signals — melodic breadth, shaped phrases, dynamics,
+  // ornamentation, and sustained-note life — so a flat monotone take can't
+  // score like an expressive one even when both are "technically clean".
+  const pcs = new Set(v.map((f) => ((Math.round(12 * Math.log2(f.hz / med)) % 12) + 12) % 12));
+  const melodicBreadth = clamp((pcs.size - 3) * 14, 0, 100);
+  let arcCount = 0;
+  for (const ph of phrases) {
+    const cs = ph.frames.filter((f) => f.voiced && f.hz > 0).map((f) => C(f.hz, med));
+    if (cs.length < 6) continue;
+    const third = Math.max(1, Math.floor(cs.length / 3));
+    const head = mean(cs.slice(0, third)), mid = mean(cs.slice(third, third * 2)), tail = mean(cs.slice(third * 2));
+    const shape = Math.max(...cs) - Math.min(...cs);
+    if (mid - Math.max(head, tail) > 50 || shape > 220) arcCount++;
+  }
+  const arcShare = phrases.length ? arcCount / phrases.length : 0;
+  const rmsSorted = v.map((f) => f.rms).sort((a, b) => a - b);
+  const dynLo = rmsSorted[Math.floor(rmsSorted.length * 0.2)] || 1e-4;
+  const dynHi = rmsSorted[Math.floor(rmsSorted.length * 0.8)] || 1e-4;
+  const dynamics = clamp((20 * Math.log10((dynHi + 1e-4) / (dynLo + 1e-4))) / 14 * 100, 0, 100);
+  let ornaments = 0;
+  for (let i = 2; i < v.length; i++) {
+    const d1 = C(v[i - 1].hz, v[i - 2].hz), d2 = C(v[i].hz, v[i - 1].hz);
+    if (v[i].t - v[i - 2].t < 0.15 && d1 * d2 < 0 && Math.abs(d1) > 50 && Math.abs(d2) > 50) ornaments++;
+  }
+  const ornamentRate = dur > 0 ? ornaments / dur : 0;
+  const ornament = clamp(ornamentRate * 45, 0, 100);
+  const vibLife = vibN ? (presentCount / vibN) * 100 : 0;
+  const beautyScore = clamp(
+    melodicBreadth * 0.28 + arcShare * 100 * 0.26 + dynamics * 0.18 + ornament * 0.12 + vibLife * 0.16,
+    0, 100);
+
+  // calm: settled delivery — smooth pitch, locked tempo, planned breaths,
+  // moderate pace. This is the "sakīnah" axis: not louder, not faster —
+  // held.
+  const paceModerate = syl > 0 ? clamp(100 - Math.abs(syl - 3) * 28, 0, 100) : 0;
+  const calmScore = clamp(
+    clamp(100 - jitter * 1.4, 0, 100) * 0.3 +
+    (Math.abs(drift) < 0.15 ? 100 : clamp(100 - Math.abs(drift) * 400, 0, 100)) * 0.22 +
+    breathScore * 0.18 +
+    paceModerate * 0.15 +
+    clamp(mean(v.map((f) => f.clarity)) * 140, 0, 100) * 0.15,
+    0, 100);
+
   // ---- axes (0-100 style subscores scaled into the /1000 model) ----
   const cadenceMean = phrases.length ? mean(phrases.map((x) => x.cadence.score)) / 4 : 0;
   const cleanLandings = phrases.filter((x) => x.cadence.score >= 2.5).length;
@@ -185,6 +239,13 @@ export function analyze(frames: PitchFrame[]): Report {
       meanNasal > 0.18
         ? `Strong nasal resonance — your noon/meem hums resonate.`
         : `Nasal band averaged ${(meanNasal * 100).toFixed(0)}% — ghunnah letters (noon/meem shaddah) should hum for two counts.`),
+    axis("expression", "Beauty", beautyScore,
+      `${pcs.size} tones · ${Math.round(arcShare * 100)}% shaped phrases · ${(20 * Math.log10((dynHi + 1e-4) / (dynLo + 1e-4))).toFixed(0)}dB dynamics`,
+      beautyScore >= 70
+        ? `Your melody lived — ${pcs.size} distinct tones, shaped phrases, and real dynamic movement. This is what makes recitation beautiful, not just correct.`
+        : beautyScore >= 45
+          ? `Some melodic life showed — ${pcs.size} tones used — but phrases often ran level. Let each āyah rise through the middle and resolve at the end.`
+          : `The take stayed near one note with flat dynamics — correct but plain. Beauty comes from movement: climb through the phrase, land at the end, let the loudness breathe.`),
   ];
 
   // composite /1000 over measured axes, confidence-scaled by voiced coverage
@@ -196,7 +257,10 @@ export function analyze(frames: PitchFrame[]): Report {
   const qualityLabel = clipping > 0.01 ? "clipping" : meanSnr < 2 ? "noisy" : coverage < 0.22 ? "quiet" : meanClarity < 0.55 ? "unstable pitch" : "clean";
   const wSum = axes.reduce((s, a) => s + a.value * (a.max / 100), 0);
   const maxSum = axes.reduce((s, a) => s + a.max, 0);
-  const score = Math.round(maxSum ? (wSum / maxSum) * 1000 * clamp(coverage * 2.5, 0.3, 1) : 0);
+  // Beauty gates the composite: two takes with identical mechanics still
+  // split by up to ~15% — an expressive recitation must outscore a plain one.
+  const beautyGate = 0.85 + (beautyScore / 100) * 0.15;
+  const score = Math.round(maxSum ? (wSum / maxSum) * 1000 * clamp(coverage * 2.5, 0.3, 1) * beautyGate : 0);
 
   const fixes: string[] = [];
   for (const a of axes.slice().sort((x, y) => x.value - y.value).slice(0, 3))
@@ -213,13 +277,23 @@ export function analyze(frames: PitchFrame[]): Report {
     breath: { gasps, breathyPauses, plannedRatio },
     ghunnah: { nasalPhraseShare: nasalShare, meanNasalRatio: meanNasal },
     quality: { snrDb: meanSnr > 0 ? 20 * Math.log10(meanSnr) : 0, speechRatio, clarity: meanClarity, clipping, label: qualityLabel },
+    beauty: {
+      score: Math.round(beautyScore),
+      calm: Math.round(calmScore),
+      melodicBreadth,
+      dynamics,
+      arcShare,
+      ornamentRate,
+      label: beautyScore >= 78 ? "radiant" : beautyScore >= 60 ? "expressive" : beautyScore >= 42 ? "melodic" : beautyScore >= 25 ? "plain" : "flat",
+      calmLabel: calmScore >= 75 ? "serene" : calmScore >= 55 ? "steady" : calmScore >= 35 ? "restless" : "agitated",
+    },
     axes, score, fixes,
   };
 }
 
 // ---------------------------------------------------------------- internals
 
-const AXIS_MAX = { tempo: 130, pitch: 140, range: 90, vibrato: 90, cadence: 150, breath: 120, ghunnah: 120 } as const;
+const AXIS_MAX = { tempo: 130, pitch: 140, range: 90, vibrato: 90, cadence: 150, breath: 120, ghunnah: 120, expression: 110 } as const;
 type AxisKey = keyof typeof AXIS_MAX;
 
 function axis(key: AxisKey, label: string, value: number, note: string, why: string): AxisScore {
@@ -235,6 +309,7 @@ function fixFor(key: string, a: AxisScore): string {
     case "vibrato": return "Vibrato irregular — sustained notes waver instead of settling.";
     case "breath": return "Breath ran short mid-phrase — plan the stop before the air runs out.";
     case "ghunnah": return "Nasal resonance thin — let noon/meem hums resonate a full count.";
+    case "expression": return "Plain delivery — let phrases rise, resolve, and breathe; recite the āyah like it means something.";
     default: return `${a.label} needs attention.`;
   }
 }
