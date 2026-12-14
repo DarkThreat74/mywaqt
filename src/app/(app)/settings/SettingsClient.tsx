@@ -1372,7 +1372,8 @@ export default function SettingsClient({
       </h1>
 
       {/* ── Single unified settings card ── */}
-      <div className="overflow-hidden rounded-2xl border" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+      <div className="sk-settings-grid overflow-hidden rounded-2xl border" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+        <div className="sk-settings-main">
         {/* ── Appearance: Theme ── */}
         <CollapsibleSection
           icon={<Sun className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />}
@@ -1428,6 +1429,8 @@ export default function SettingsClient({
           </div>
           <AppearanceLook />
         </CollapsibleSection>
+        </div>
+        <div className="sk-settings-menu">
 
         {/* ── Profile: Name + Prayer Code ── */}
         <CollapsibleSection
@@ -2241,6 +2244,7 @@ export default function SettingsClient({
           <p className="mt-2 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
             Share Waqt — show a QR code anyone can scan to open the app and sign up.
           </p>
+        </div>
         </div>
       </div>
     </div>

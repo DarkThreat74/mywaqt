@@ -689,20 +689,20 @@ html[data-skin="sketchbook"] [data-app-root] main :is(div, section, article, fie
   box-shadow: none !important;
 }
 
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill) {
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):not(.sk-cal-grid):not(.sk-settings-grid) {
   position: relative;
   border-radius: var(--wa) !important;
 }
 
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):nth-child(3n+2) {
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):not(.sk-cal-grid):not(.sk-settings-grid):nth-child(3n+2) {
   border-radius: var(--wb) !important;
 }
 
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):nth-child(3n) {
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):not(.sk-cal-grid):not(.sk-settings-grid):nth-child(3n) {
   border-radius: var(--wc) !important;
 }
 
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill)::after {
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):not(.sk-cal-grid):not(.sk-settings-grid)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -764,4 +764,63 @@ html[data-skin="sketchbook"] [data-app-root] .sk-title {
 html[data-skin="sketchbook"] [data-app-root] main :is(.sk-card, .sk-event, .sk-study, .sk-chip, .sk-segment) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* Settings composition copied from the desktop handoff: appearance is the
+   tall paper card on the left; every other setting is a separate menu card on
+   the right. Classic keeps the old unified card because these wrappers have
+   no unscoped styles. */
+html[data-skin="sketchbook"] [data-app-root] .sk-settings-grid {
+  overflow: visible !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-settings-main,
+html[data-skin="sketchbook"] [data-app-root] .sk-settings-menu {
+  display: contents;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-settings-grid > div > .p-4,
+html[data-skin="sketchbook"] [data-app-root] .sk-settings-grid > div > .sm\:p-6 {
+  position: relative;
+  margin-bottom: 12px;
+  border: 1.4px solid var(--color-ink) !important;
+  border-radius: var(--wa) !important;
+  background-color: var(--color-paper) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-settings-grid > div > .p-4::after,
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-settings-grid > div > .sm\:p-6::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.35px solid var(--color-ink);
+  border-radius: inherit;
+  filter: url(#roughB);
+  pointer-events: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-settings-grid > div > .border-t {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  html[data-skin="sketchbook"] [data-app-root] .sk-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+    align-items: start;
+  }
+
+  html[data-skin="sketchbook"] [data-app-root] .sk-settings-main > .p-4,
+  html[data-skin="sketchbook"] [data-app-root] .sk-settings-main > .sm\:p-6 {
+    grid-column: 1;
+    grid-row: 1 / span 20;
+  }
+
+  html[data-skin="sketchbook"] [data-app-root] .sk-settings-menu > .p-4,
+  html[data-skin="sketchbook"] [data-app-root] .sk-settings-menu > .sm\:p-6 {
+    grid-column: 2;
+  }
 }
