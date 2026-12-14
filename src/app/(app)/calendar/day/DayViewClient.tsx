@@ -15,6 +15,7 @@ import { syncEventsToCache, addEventToCache, updateEventInCache, deleteEventFrom
 import { instantToWall, wallClockToUtc } from "@/lib/timezone";
 import { isBirthdayOn, turningAge } from "@/lib/birthdays/math";
 import PlanBlocksSheet, { type BlockWithAssignments } from "@/components/plan-blocks-sheet";
+import { ScrapbookItemView, ScrapbookStudio, type ScrapbookItem } from "@/components/scrapbook";
 import { freeGaps, fmtDur, fmtMin, DAY_START, DAY_END, type Interval } from "@/lib/blocks/gaps";
 import { beginIntake, getSession, subscribeSession, resumeSession, setOverlayOpen } from "@/lib/study/session";
 import { lockBodyScroll } from "@/lib/body-scroll-lock";
@@ -330,6 +331,8 @@ export default function DayViewClient({ date }: { date: string }) {
   const prayerLabel = (key: string, fallback: string) =>
     key === "dhuhr" && isFridayDate(date) ? "Jumu'ah" : fallback;
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [scrapbookItems, setScrapbookItems] = useState<ScrapbookItem[]>([]);
+  const [scrapbookStudio, setScrapbookStudio] = useState<ScrapbookItem["kind"] | null>(null);
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(null);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -408,6 +411,35 @@ export default function DayViewClient({ date }: { date: string }) {
       } catch { setGoalChecks(new Set()); }
     });
   }, [date]);
+
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      try {
+        const raw = localStorage.getItem(`waqt:scrapbook:${date}`);
+        const parsed = raw ? JSON.parse(raw) : [];
+        setScrapbookItems(Array.isArray(parsed) ? parsed : []);
+      } catch { setScrapbookItems([]); }
+    });
+  }, [date]);
+
+  const saveScrapbookItem = (item: ScrapbookItem) => {
+    setScrapbookItems((prev) => {
+      const next = [...prev, item];
+      try { localStorage.setItem(`waqt:scrapbook:${date}`, JSON.stringify(next)); } catch { /* full */ }
+      return next;
+    });
+    setScrapbookStudio(null);
+    play("check");
+  };
+
+  const deleteScrapbookItem = (itemId: string) => {
+    setScrapbookItems((prev) => {
+      const next = prev.filter((item) => item.id !== itemId);
+      try { localStorage.setItem(`waqt:scrapbook:${date}`, JSON.stringify(next)); } catch { /* full */ }
+      return next;
+    });
+    play("delete");
+  };
 
   // Close the add-tag popup on any outside pointer-down.
   useEffect(() => {
@@ -493,7 +525,6 @@ export default function DayViewClient({ date }: { date: string }) {
   const [checkinPopup, setCheckinPopup] = useState<{ prayer: PrayerKey; label: string } | null>(null);
   const [studyBlocks, setStudyBlocks] = useState<BlockWithAssignments[]>([]);
   const [planOpen, setPlanOpen] = useState(false);
-  const [plusOpen, setPlusOpen] = useState(false);
   const [pickMode, setPickMode] = useState(false); // tap-a-slot-on-the-calendar mode
   const [saving, setSaving] = useState(false); // in-flight add/update guard
   // Loading dots wait 300ms — a fast fetch never shows them (CRAFT G8).
@@ -1708,7 +1739,6 @@ export default function DayViewClient({ date }: { date: string }) {
     setEventKind("event");
     setFormStep(1);
     setShowAddForm(true);
-    setPlusOpen(false);
     play("open");
   }
 
@@ -2772,6 +2802,19 @@ export default function DayViewClient({ date }: { date: string }) {
         </div>
       </div>
 
+      {scrapbookItems.length > 0 && (
+        <section className="sk-scrapbook-items sk-only mt-6 hidden" aria-labelledby="scrapbook-items-title">
+          <p id="scrapbook-items-title" className="mb-2 text-[10px] font-medium uppercase tracking-[0.14em]" style={{ color: "var(--color-ink-muted)" }}>
+            on this page
+          </p>
+          <div className="flex flex-wrap items-start gap-3">
+            {scrapbookItems.map((item) => (
+              <ScrapbookItemView key={item.id} item={item} onDelete={deleteScrapbookItem} />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Empty-day state — one sentence + one action (G8) */}
       {!loading && events.length === 0 && dayBlocks.length === 0 && (
         <div
@@ -2821,28 +2864,15 @@ export default function DayViewClient({ date }: { date: string }) {
         </>
       )}
 
-      {/* Floating action button — sits above mobile bottom nav, top-right on desktop */}
+      {/* Floating action button — opens the handoff add sheet directly */}
       <button
-        onClick={() => setPlusOpen((open) => !open)}
+        onClick={() => openNewEventForm()}
         className="sk-fab fixed right-5 bottom-20 z-30 flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform [@media(hover:hover)]:hover:scale-105 lg:bottom-6"
         style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
-        aria-label="Add to calendar"
-        aria-expanded={plusOpen}
+        aria-label="Add to the page"
       >
         <Plus className="h-5 w-5" />
       </button>
-
-      {plusOpen && (
-        <div className="fixed bottom-36 right-5 z-30 flex w-52 flex-col gap-1 rounded-xl border p-1.5 shadow-xl lg:bottom-20"
-          style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
-          <button type="button" onClick={() => openNewEventForm()}
-            className="rounded-lg px-3 py-2.5 text-left text-xs font-semibold [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
-            style={{ color: "var(--color-ink)" }}>
-            <Plus className="mr-2 inline h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
-            Add event or class
-          </button>
-        </div>
-      )}
 
       {loading && showLoading && (
         <div className="mt-4 flex items-center gap-2" role="status" aria-label="Loading calendar">
@@ -2991,7 +3021,6 @@ export default function DayViewClient({ date }: { date: string }) {
                       else if (opt.kind === "event") { setNewType("block"); setEventKind("event"); }
                       else if (opt.kind === "study") {
                         setShowAddForm(false);
-                        setPlusOpen(false);
                         setPlanOpen(true);
                         play("open");
                         return;
@@ -3016,33 +3045,22 @@ export default function DayViewClient({ date }: { date: string }) {
                     for the scrapbook
                   </p>
                   <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => { setNewType("reminder"); setEventKind("event"); setFormStep(2); }}
-                      className="sk-scrap-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium"
-                      style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
-                    >
-                      <span className="sk-scrap-icon" aria-hidden>✎</span>
-                      note
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setNewType("block"); setEventKind("event"); setFormStep(2); }}
-                      className="sk-scrap-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium"
-                      style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
-                    >
-                      <span className="sk-scrap-icon" aria-hidden>◫</span>
-                      polaroid
-                    </button>
-                    <Link
-                      href="/messages"
-                      onClick={() => { setShowAddForm(false); setPlusOpen(false); }}
-                      className="sk-scrap-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium"
-                      style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
-                    >
-                      <span className="sk-scrap-icon" aria-hidden>✉</span>
-                      postcard
-                    </Link>
+                    {([
+                      { kind: "note" as const, icon: "✎" },
+                      { kind: "polaroid" as const, icon: "◫" },
+                      { kind: "postcard" as const, icon: "✉" },
+                    ]).map((tile) => (
+                      <button
+                        key={tile.kind}
+                        type="button"
+                        onClick={() => { setShowAddForm(false); setScrapbookStudio(tile.kind); play("open"); }}
+                        className="sk-scrap-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium"
+                        style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+                      >
+                        <span className="sk-scrap-icon" aria-hidden>{tile.icon}</span>
+                        {tile.kind}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -4177,6 +4195,15 @@ export default function DayViewClient({ date }: { date: string }) {
             </div>
           </div>
         </div>
+      )}
+
+      {scrapbookStudio && (
+        <ScrapbookStudio
+          kind={scrapbookStudio}
+          dateLabel={formatWeekdayShortDate(new Date(`${date}T12:00:00`))}
+          onClose={() => setScrapbookStudio(null)}
+          onSave={saveScrapbookItem}
+        />
       )}
 
       {/* Study-block planner sheet */}

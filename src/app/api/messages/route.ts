@@ -83,16 +83,19 @@ export async function GET(request: NextRequest) {
           .select({ id: schema.users.id, firstName: schema.users.firstName, displayName: schema.users.displayName, avatarUrl: schema.users.avatarUrl })
           .from(schema.users)
           .where(inArray(schema.users.id, ids)),
-        // One row per friend, latest first — DISTINCT ON beats the old
-        // LIMIT-500 scan which silently dropped quiet friends past the cap.
-        db.execute(sql`
-          SELECT DISTINCT ON (other) m.*,
-            CASE WHEN m.sender_id = ${session.userId}::uuid THEN m.recipient_id ELSE m.sender_id END AS other
-          FROM friend_messages m
-          WHERE (m.sender_id = ${session.userId}::uuid AND m.recipient_id = ANY(${ids}::uuid[]))
-             OR (m.recipient_id = ${session.userId}::uuid AND m.sender_id = ANY(${ids}::uuid[]))
-          ORDER BY other, m.created_at DESC
-        `).then((r) => r.rows as unknown as (typeof schema.friendMessages.$inferSelect)[]),
+        // Recent thread rows, newest first. Grouping client-side keeps the
+        // query portable across driver parameter serialization.
+        db
+          .select()
+          .from(schema.friendMessages)
+          .where(
+            or(
+              and(eq(schema.friendMessages.senderId, session.userId), inArray(schema.friendMessages.recipientId, ids)),
+              and(inArray(schema.friendMessages.senderId, ids), eq(schema.friendMessages.recipientId, session.userId)),
+            ),
+          )
+          .orderBy(desc(schema.friendMessages.createdAt))
+          .limit(1000),
         db
           .select({ senderId: schema.friendMessages.senderId, n: sql<number>`count(*)::int` })
           .from(schema.friendMessages)

@@ -1,0 +1,259 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Plus, X } from "lucide-react";
+
+export type ScrapbookItem =
+  | { id: string; kind: "note"; createdAt: string; text: string; color: number; paper: number; shape: number }
+  | { id: string; kind: "polaroid"; createdAt: string; pic: number; caption: string; scribble: boolean; sticker: boolean }
+  | { id: string; kind: "postcard"; createdAt: string; to: string; text: string; flipped: boolean };
+
+const NOTE_COLORS = [
+  ["butter", "#F3DE8A"],
+  ["pink", "#F4C4CC"],
+  ["mint", "#BFDCC5"],
+  ["sky", "#C6D8E8"],
+  ["paper", "#F7F2E5"],
+] as const;
+
+const PAPERS = [
+  ["none", "none", "auto", "0 0"],
+  ["lines", "repeating-linear-gradient(to bottom,transparent 0,transparent 27px,rgba(31,29,26,.22) 27px,rgba(31,29,26,.22) 28px)", "auto", "0 14px"],
+  ["grid", "linear-gradient(rgba(31,29,26,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(31,29,26,.22) 1px,transparent 1px)", "22px 22px", "0 0"],
+  ["dots", "radial-gradient(rgba(31,29,26,.4) 1px,transparent 1.4px)", "22px 22px", "0 0"],
+] as const;
+
+const SHAPES = [
+  ["sticky", 252, 252],
+  ["page", 252, 300],
+  ["card", 300, 196],
+] as const;
+
+const PIC_PATHS = [
+  [
+    '<circle cx="148" cy="52" r="16"/>',
+    '<path d="M0 146 C36 112 76 110 116 138 C140 118 172 116 200 134"/>',
+    '<path d="M0 170 C44 148 90 152 130 168 C156 158 180 160 200 168"/>',
+    '<path d="M36 54 q6 -8 12 0 q6 -8 12 0 M70 36 q5 -6 10 0 q5 -6 10 0"/>',
+    '<path d="M22 150 V132 M22 138 L16 132 M22 142 L28 136"/>',
+  ],
+  [
+    '<path d="M44 150 L100 82 L156 150 Z"/>',
+    '<path d="M86 150 L100 118 L114 150"/>',
+    '<path d="M14 150 H186"/>',
+    '<path d="M148 40 A16 16 0 1 0 160 62 A12 12 0 0 1 148 40 Z"/>',
+    '<path d="M40 40 v8 M36 44 h8 M80 26 v6 M77 29 h6 M174 98 v6 M171 101 h6"/>',
+  ],
+  [
+    '<path d="M62 152 V124 A38 38 0 0 1 138 124 V152"/>',
+    '<path d="M100 86 V70 M96 74 H104"/>',
+    '<path d="M90 152 V138 A10 10 0 0 1 110 138 V152"/>',
+    '<path d="M28 152 V96 M44 152 V96 M28 96 L36 80 L44 96"/>',
+    '<path d="M156 152 V96 M172 152 V96 M156 96 L164 80 L172 96"/>',
+    '<path d="M12 152 H188"/>',
+  ],
+];
+
+function id() {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `scrap-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function Pic({ pic, scribble, sticker }: { pic: number; scribble: boolean; sticker: boolean }) {
+  return (
+    <svg viewBox="0 0 200 200" aria-hidden="true" className="sk-scrap-pic">
+      <g dangerouslySetInnerHTML={{ __html: PIC_PATHS[pic % PIC_PATHS.length].join("") }} />
+      <path
+        d="M24 178 C56 164 84 188 118 172 S168 166 184 176"
+        pathLength={1}
+        style={{ strokeDasharray: 1, strokeDashoffset: scribble ? 0 : 1, transition: "stroke-dashoffset .5s cubic-bezier(.4,0,.2,1)" }}
+      />
+      <path
+        d="M158 24 L161.6 32 L170 33 L163.8 38.6 L165.6 47 L158 42.8 L150.4 47 L152.2 38.6 L146 33 L154.4 32 Z"
+        fill="#F4C4CC"
+        style={{ opacity: sticker ? 1 : 0, transform: `scale(${sticker ? 1 : 0.6})`, transformOrigin: "158px 36px", transition: "opacity .16s ease-out,transform .2s cubic-bezier(.2,.7,.2,1)" }}
+      />
+    </svg>
+  );
+}
+
+function Chip({ pressed, onClick, children, label }: { pressed: boolean; onClick: () => void; children: ReactNode; label?: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={label} className="sk-mini-chip">
+      {children}
+    </button>
+  );
+}
+
+export function ScrapbookStudio({
+  kind,
+  dateLabel,
+  onClose,
+  onSave,
+}: {
+  kind: ScrapbookItem["kind"];
+  dateLabel: string;
+  onClose: () => void;
+  onSave: (item: ScrapbookItem) => void;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [note, setNote] = useState({ text: "", color: 0, paper: 1, shape: 0 });
+  const [pol, setPol] = useState({ pic: 0, caption: "", scribble: false, sticker: false });
+  const [postcard, setPostcard] = useState({ to: "", text: "", flipped: false });
+
+  useEffect(() => {
+    const first = dialogRef.current?.querySelector<HTMLElement>("textarea, input, button");
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const save = () => {
+    if (kind === "note" && !note.text.trim()) return;
+    if (kind === "postcard" && !postcard.text.trim()) return;
+    onSave(
+      kind === "note"
+        ? { id: id(), kind, createdAt: new Date().toISOString(), ...note, text: note.text.trim() }
+        : kind === "polaroid"
+          ? { id: id(), kind, createdAt: new Date().toISOString(), ...pol, caption: pol.caption.trim() }
+          : { id: id(), kind, createdAt: new Date().toISOString(), ...postcard, to: postcard.to.trim(), text: postcard.text.trim() },
+    );
+  };
+
+  const paper = PAPERS[note.paper];
+  const shape = SHAPES[note.shape];
+  const sticky = note.shape === 0;
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-5" role="presentation" onClick={onClose}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={kind === "note" ? "A note" : kind === "polaroid" ? "A polaroid" : "A postcard"} className="sk-scrap-studio" onClick={(e) => e.stopPropagation()}>
+        <header className="sk-scrap-head">
+          <button type="button" onClick={onClose} aria-label="Back" className="sk-scrap-x"><X className="h-5 w-5" /></button>
+          <h2>{kind === "note" ? "a note" : kind === "polaroid" ? "a polaroid" : "a postcard"}</h2>
+          <span className="sk-scrap-pill">for: {dateLabel}</span>
+        </header>
+
+        {kind === "note" && (
+          <>
+            <div className="sk-scrap-stage">
+              <div className="sk-scrap-sheet">
+                <div
+                  className="sk-scrap-paper"
+                  style={{
+                    width: `min(${shape[1]}px, 100%)`,
+                    height: shape[2],
+                    backgroundColor: NOTE_COLORS[note.color][1],
+                    backgroundImage: paper[1],
+                    backgroundSize: paper[2],
+                    backgroundPosition: paper[3],
+                    clipPath: sticky ? "polygon(0 0,100% 0,100% calc(100% - 26px),calc(100% - 26px) 100%,0 100%)" : "none",
+                  }}
+                >
+                  <textarea value={note.text} onChange={(e) => setNote((n) => ({ ...n, text: e.target.value }))} aria-label="Note text" spellCheck={false} />
+                  {sticky && <svg className="sk-scrap-fold" viewBox="0 0 26 26" aria-hidden="true"><path d="M0 26 L26 0 L0 0 Z" /></svg>}
+                </div>
+              </div>
+            </div>
+            <div className="sk-scrap-row"><b>color</b>{NOTE_COLORS.map((c, i) => <button key={c[0]} type="button" className="sk-dot" aria-pressed={note.color === i} aria-label={`${c[0]} paper`} style={{ background: c[1] }} onClick={() => setNote((n) => ({ ...n, color: i }))} />)}</div>
+            <div className="sk-scrap-row"><b>paper</b>{PAPERS.map((p, i) => <Chip key={p[0]} pressed={note.paper === i} onClick={() => setNote((n) => ({ ...n, paper: i }))}>{p[0]}</Chip>)}</div>
+            <div className="sk-scrap-row"><b>shape</b>{SHAPES.map((s, i) => <Chip key={s[0]} pressed={note.shape === i} onClick={() => setNote((n) => ({ ...n, shape: i }))}>{s[0]}</Chip>)}</div>
+          </>
+        )}
+
+        {kind === "polaroid" && (
+          <>
+            <div className="sk-scrap-stage sk-scrap-stage-pol">
+              <div className="sk-polaroid-card">
+                <div className="sk-polaroid-photo"><Pic pic={pol.pic} scribble={pol.scribble} sticker={pol.sticker} /></div>
+                <input value={pol.caption} onChange={(e) => setPol((p) => ({ ...p, caption: e.target.value }))} aria-label="Caption" placeholder="caption" />
+              </div>
+              <p className="sk-scrap-hint">swap the drawing, doodle on it, or stick the star on</p>
+            </div>
+            <div className="sk-scrap-tools">
+              <Chip pressed={false} onClick={() => setPol((p) => ({ ...p, pic: (p.pic + 1) % PIC_PATHS.length }))}>swap</Chip>
+              <Chip pressed={pol.scribble} onClick={() => setPol((p) => ({ ...p, scribble: !p.scribble }))}>draw</Chip>
+              <Chip pressed={pol.sticker} onClick={() => setPol((p) => ({ ...p, sticker: !p.sticker }))}>sticker</Chip>
+              <Chip pressed={false} onClick={() => setPol({ pic: 0, caption: "", scribble: false, sticker: false })}>undo</Chip>
+            </div>
+          </>
+        )}
+
+        {kind === "postcard" && (
+          <>
+            <div className="sk-scrap-stage sk-scrap-stage-postcard">
+              <div className={`sk-postcard-object ${postcard.flipped ? "is-flipped" : ""}`}>
+                <div className="sk-postcard-inner">
+                  <div className="sk-postcard-face sk-postcard-front">
+                    <svg viewBox="0 0 276 174" aria-hidden="true">
+                      <circle cx="212" cy="40" r="15" />
+                      <path d="M0 120 L52 62 L92 104 L128 70 L182 124 L220 94 L276 130" />
+                      <path d="M0 150 C60 132 120 150 190 140 S250 142 276 150" />
+                    </svg>
+                    <p>greetings from home</p>
+                  </div>
+                  <div className="sk-postcard-face sk-postcard-back">
+                    <p>{postcard.text || "wish you were here."}</p>
+                    <i />
+                    <div>
+                      <span className="sk-postcard-stamp">waqt</span>
+                      <b>{postcard.to || "to you"}</b>
+                    </div>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setPostcard((p) => ({ ...p, flipped: !p.flipped }))} aria-label="Flip the postcard" />
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
+              <input value={postcard.to} onChange={(e) => setPostcard((p) => ({ ...p, to: e.target.value }))} placeholder="to" aria-label="Postcard recipient" className="sk-scrap-field" />
+              <textarea value={postcard.text} onChange={(e) => setPostcard((p) => ({ ...p, text: e.target.value }))} placeholder="write on the back…" aria-label="Postcard message" className="sk-scrap-field min-h-24 resize-y" />
+            </div>
+          </>
+        )}
+
+        <button type="button" onClick={save} disabled={(kind === "note" && !note.text.trim()) || (kind === "postcard" && !postcard.text.trim())} className="sk-scrap-save">
+          add to page <Plus className="h-5 w-5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function ScrapbookItemView({ item, onDelete }: { item: ScrapbookItem; onDelete: (id: string) => void }) {
+  const [flipped, setFlipped] = useState(item.kind === "postcard" ? item.flipped : false);
+  return (
+    <div className={`sk-scrap-item sk-scrap-item-${item.kind}`}>
+      <button type="button" onClick={() => onDelete(item.id)} aria-label={`Delete ${item.kind}`} className="sk-scrap-del"><X className="h-3.5 w-3.5" /></button>
+      {item.kind === "note" && (() => {
+        const p = PAPERS[item.paper] ?? PAPERS[0];
+        const s = SHAPES[item.shape] ?? SHAPES[0];
+        return (
+          <div className="sk-scrap-sheet">
+            <div className="sk-scrap-paper" style={{ width: `min(${s[1]}px, 100%)`, height: Math.min(s[2], 190), backgroundColor: NOTE_COLORS[item.color]?.[1] ?? NOTE_COLORS[0][1], backgroundImage: p[1], backgroundSize: p[2], backgroundPosition: p[3], clipPath: item.shape === 0 ? "polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%)" : "none" }}>
+              <p>{item.text}</p>
+              {item.shape === 0 && <svg className="sk-scrap-fold" viewBox="0 0 26 26" aria-hidden="true"><path d="M0 26 L26 0 L0 0 Z" /></svg>}
+            </div>
+          </div>
+        );
+      })()}
+      {item.kind === "polaroid" && (
+        <div className="sk-polaroid-card sk-polaroid-small">
+          <div className="sk-polaroid-photo"><Pic pic={item.pic} scribble={item.scribble} sticker={item.sticker} /></div>
+          <p>{item.caption || "today"}</p>
+        </div>
+      )}
+      {item.kind === "postcard" && (
+        <button type="button" className={`sk-postcard-object sk-postcard-small ${flipped ? "is-flipped" : ""}`} onClick={() => setFlipped((f) => !f)} aria-label="Flip the postcard">
+          <span className="sk-postcard-inner">
+            <span className="sk-postcard-face sk-postcard-front">
+              <svg viewBox="0 0 276 174" aria-hidden="true"><circle cx="212" cy="40" r="15" /><path d="M0 120 L52 62 L92 104 L128 70 L182 124 L220 94 L276 130" /><path d="M0 150 C60 132 120 150 190 140 S250 142 276 150" /></svg>
+              <p>greetings from home</p>
+            </span>
+            <span className="sk-postcard-face sk-postcard-back"><p>{item.text}</p><i /><span><span className="sk-postcard-stamp">waqt</span><b>{item.to || "to you"}</b></span></span>
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
