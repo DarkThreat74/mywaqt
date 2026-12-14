@@ -21,7 +21,7 @@
  * - Fallback: replay on 'online' event from client
  */
 
-const CACHE_VERSION = "waqt-v132";
+const CACHE_VERSION = "waqt-v133";
 
 // Instant cached-page hits younger than this still paint immediately with a
 // background revalidate (the SWR path). Older hits fall into network-first —
@@ -120,6 +120,7 @@ const APP_PAGES_EXTRA = [
   "/settings/misc",
   "/profile",
   "/guide",
+  "/notifications",
 ];
 // Server-redirect routes: store the target's HTML under the alias so an
 // offline hit on the alias boots the real page instead of a 307 to nowhere.

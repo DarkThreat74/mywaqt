@@ -60,6 +60,51 @@ function useAppearancePrefs() {
   return { prefs, ready, update };
 }
 
+export function ThemeSelector({ value, disabled = false, onChange }: {
+  value: "light" | "dark" | "system";
+  disabled?: boolean;
+  onChange: (value: "light" | "dark" | "system") => void;
+}) {
+  const themes = [
+    { id: "light" as const, label: "light", caption: "bright paper", icon: <circle cx="12" cy="12" r="4" /> },
+    { id: "dark" as const, label: "dark", caption: "night ink", icon: <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" /> },
+    { id: "system" as const, label: "system", caption: "follow device", icon: <><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M9 19h6" /></> },
+  ];
+  return (
+    <div>
+      <p className="text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Theme</p>
+      <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+        {themes.map((theme) => {
+          const active = value === theme.id;
+          return (
+            <button
+              key={theme.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={disabled}
+              onClick={() => onChange(theme.id)}
+              className="appearance-theme-tile group relative min-h-20 overflow-hidden rounded-2xl border px-3 py-3 text-left transition-colors disabled:opacity-60"
+              style={{
+                borderColor: active ? "var(--color-accent)" : "var(--color-paper-3)",
+                backgroundColor: active ? "var(--color-accent-faint)" : "var(--color-paper-2)",
+                color: active ? "var(--color-ink)" : "var(--color-ink-soft)",
+              }}
+            >
+              <svg viewBox="0 0 24 24" className="mb-2 h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {theme.icon}
+              </svg>
+              <span className="block text-xs font-semibold leading-none">{theme.label}</span>
+              <span className="mt-1 block text-[9px] leading-tight" style={{ color: "var(--color-ink-muted)" }}>{theme.caption}</span>
+              {active && <Check className="absolute right-2 top-2 h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function AppearanceLook() {
   const { prefs, ready, update } = useAppearancePrefs();
 

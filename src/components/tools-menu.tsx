@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X, LayoutGrid, Check, User, Bell, ChevronRight } from "lucide-react";
+import { X, LayoutGrid, Check, User, ChevronRight } from "lucide-react";
 import { useHiddenTabs, refreshNavPrefs } from "@/lib/nav-prefs";
 import { useInbox } from "@/lib/inbox";
 import { APP_BY_KEY, StoreArt } from "@/lib/app-registry";
@@ -76,19 +76,25 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
 
   const itemId = (it: LayoutItem) => it.type === "app" ? `a:${it.key}` : `f:${it.id}`;
 
-  function pointerTargetIdx(x: number, y: number): number {
+  function pointerTarget(x: number, y: number): { idx: number; insertIdx: number; mergeZone: boolean } {
     const kids = gridRef.current ? [...gridRef.current.children] : [];
     // DOM index 0 is the pinned Store link — items[] starts at DOM 1.
-    // Inside a tile's rect → that tile (deterministic: no oscillation
-    // between neighbors while dwelling). In a gap → nearest center.
-    let best = -1, bestD = Infinity;
+    // Center 40% of a tile = folder target; its sides are reorder targets.
+    let best = -1, bestD = Infinity, bestAfter = false, bestMerge = false;
     for (let i = 1; i < kids.length; i++) {
       const r = kids[i].getBoundingClientRect();
-      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i - 1;
+      const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
       const d = (r.left + r.width / 2 - x) ** 2 + (r.top + r.height / 2 - y) ** 2;
-      if (d < bestD) { bestD = d; best = i - 1; }
+      if (inside || d < bestD) {
+        const horizontal = Math.abs(x - (r.left + r.width / 2)) > Math.abs(y - (r.top + r.height / 2));
+        best = i - 1;
+        bestD = d;
+        bestAfter = horizontal ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+        bestMerge = inside && x >= r.left + r.width * .3 && x <= r.right - r.width * .3 && y >= r.top + r.height * .3 && y <= r.bottom - r.height * .3;
+      }
+      if (inside) break;
     }
-    return best;
+    return { idx: best, insertIdx: best < 0 ? -1 : best + (bestAfter ? 1 : 0), mergeZone: bestMerge };
   }
 
   function setMerge(d: NonNullable<typeof drag.current>, item: LayoutItem | null) {
@@ -368,18 +374,17 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
       if (!d.active && dist > 8) { d.active = true; setDragItem(d.item); }
       if (!d.active) return;
       setDragPos({ x: e.clientX, y: e.clientY });
-      const tgt = pointerTargetIdx(e.clientX, e.clientY);
-      const tgtItem = tgt >= 0 ? itemsRef.current[tgt] : null;
+      const target = pointerTarget(e.clientX, e.clientY);
+      const tgtItem = target.idx >= 0 ? itemsRef.current[target.idx] : null;
       setHoverId(tgtItem && tgtItem !== d.item ? itemId(tgtItem) : null);
       if (!tgtItem || tgtItem === d.item) { setMerge(d, null); d.dropIdx = -1; return; }
 
-      d.dropIdx = tgt;
-      // Dwell over a tile → merge candidate (folder create/add). Apps only.
-      // No live reorder here — moving the dragged tile into the hovered
-      // slot makes the next hit-test return the dragged item itself,
-      // which instantly cancels the merge. Commit happens on drop.
-      if (d.item.type === "app" && d.mergeItem !== tgtItem) setMerge(d, tgtItem);
-      else if (d.item.type === "folder") setMerge(d, null);
+      d.dropIdx = target.mergeZone ? target.idx : target.insertIdx;
+      // Only dead-center dwell merges into a folder. The tile's edges are
+      // reorder targets, so hovering pushes the destination instead of
+      // surprising the user with a new folder.
+      if (target.mergeZone && d.item.type === "app" && d.mergeItem !== tgtItem) setMerge(d, tgtItem);
+      else setMerge(d, null);
     };
     const up = (e: PointerEvent) => {
       if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; }
@@ -426,10 +431,11 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
         // last setItems flush would silently lose the move.
         const prev = itemsRef.current;
         const from = prev.indexOf(d.item);
-        if (from !== -1 && from !== dropIdx) {
+        const insertIdx = dropIdx > from ? dropIdx - 1 : dropIdx;
+        if (from !== -1 && from !== insertIdx) {
           const next = [...prev];
           const [moved] = next.splice(from, 1);
-          next.splice(dropIdx, 0, moved);
+          next.splice(insertIdx, 0, moved);
           itemsRef.current = next;
           setItems(next);
           saveLayout(next);
@@ -598,6 +604,10 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                           className="sk-app-folder relative grid h-14 w-14 shrink-0 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
                           style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }}
                         >
+                          <svg viewBox="0 0 56 56" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" style={{ color: "var(--color-ink-muted)" }}>
+                            <path d="M7 18c0-2 1-3 3-3h10l4 5h21c2 0 4 2 4 4v19c0 2-2 4-4 4H11c-2 0-4-2-4-4V18Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                            <path d="M7 27h42" opacity=".45" />
+                          </svg>
                           {item.keys.slice(0, 4).map((k) => {
                             const A = APP_BY_KEY.get(k)?.art;
                             return A ? <span key={k} className="h-4 w-4" style={{ color: "var(--color-ink-soft)" }}><A /></span> : null;
@@ -681,17 +691,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                   <span>the guide</span>
                   <ChevronRight className="h-5 w-5" />
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    window.dispatchEvent(new Event("open-notifications"));
-                  }}
-                >
-                  <Bell className="h-5 w-5" />
-                  <span>notifications</span>
-                  <ChevronRight className="h-5 w-5" />
-                </button>
+
               </div>
 
               {items.length === 0 && (
@@ -750,10 +750,14 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
               onClick={(e) => { e.stopPropagation(); setFolderOpen(null); }}
             >
               <div
-                className="w-full max-w-xs rounded-3xl p-4"
+                className="sk-folder-panel relative w-full max-w-xs overflow-hidden rounded-3xl p-4 pt-8"
                 style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)", animation: "drawer-app-in 0.2s ease-out" }}
                 onClick={(e) => e.stopPropagation()}
               >
+                <svg viewBox="0 0 320 210" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" preserveAspectRatio="none" style={{ color: "var(--color-ink-muted)" }}>
+                  <path d="M12 34c0-5 4-9 9-9h82l15 18h181c6 0 10 4 10 10v139c0 6-4 10-10 10H22c-6 0-10-4-10-10V34Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" opacity=".5" />
+                  <path d="M12 61c80-4 210-4 297 0" fill="none" stroke="currentColor" strokeWidth="1.5" opacity=".3" />
+                </svg>
                 {editing ? (
                   <input
                     value={openFolder.name}

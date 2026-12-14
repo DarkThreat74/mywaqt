@@ -533,3 +533,501 @@ a,
   to { opacity: 1; transform: translateY(0); }
 }
 .page-fade { animation: waqt-page-fade 0.25s ease-out; }
+
+/* Scrapbook objects — shared by classic; sketchbook.css overrides with the drawn treatment. */
+/* Scrapbook objects — copied from the handoff's note/polaroid/postcard pages. */
+.sk-scrap-studio {
+  width: min(430px, 100%);
+  max-height: 88dvh;
+  overflow-y: auto;
+  border: 1.5px solid var(--color-ink);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  padding: 8px 20px calc(24px + env(safe-area-inset-bottom));
+  box-shadow: none;
+}
+
+@media (min-width: 640px) {
+  .sk-scrap-studio {
+    border-bottom: 1.5px solid var(--color-ink);
+    border-radius: 14px;
+    padding-bottom: 20px;
+  }
+}
+
+.sk-scrap-head {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  min-height: 48px;
+  margin-inline: -8px;
+}
+
+.sk-scrap-x {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.sk-scrap-head h2 {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.sk-scrap-pill {
+  border: 1.5px solid var(--color-ink);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.sk-scrap-stage {
+  display: flex;
+  min-height: 320px;
+  align-items: center;
+  justify-content: center;
+}
+
+.sk-scrap-stage-pol {
+  min-height: 352px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sk-scrap-stage-postcard {
+  min-height: 260px;
+}
+
+.sk-scrap-sheet {
+  display: block;
+  filter: drop-shadow(.75px 0 0 var(--color-ink)) drop-shadow(-.75px 0 0 var(--color-ink)) drop-shadow(0 .75px 0 var(--color-ink)) drop-shadow(0 -.75px 0 var(--color-ink));
+}
+
+.sk-scrap-paper {
+  position: relative;
+  overflow: hidden;
+  color: #1F1D1A;
+}
+
+.sk-scrap-paper textarea,
+.sk-scrap-paper p {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 14px 18px;
+  border: 0;
+  background: transparent;
+  color: #1F1D1A;
+  font-family: var(--font-sans);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 28px;
+  outline: none;
+  resize: none;
+}
+
+.sk-scrap-fold {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+}
+
+.sk-scrap-fold path {
+  fill: rgba(31,29,26,.12);
+  stroke: #1F1D1A;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.sk-scrap-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.sk-scrap-row > b {
+  width: 50px;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: .05em;
+  color: var(--color-ink-muted);
+}
+
+.sk-dot {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 50%;
+}
+
+.sk-dot[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--color-paper), 0 0 0 3.5px var(--color-ink);
+}
+
+.sk-mini-chip {
+  min-height: 36px;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 15px;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+
+.sk-mini-chip[aria-pressed="true"] {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.sk-polaroid-card {
+  width: 236px;
+  padding: 16px 16px 10px;
+  border: 1.5px solid #1F1D1A;
+  background: #fff;
+  color: #1F1D1A;
+  transform: rotate(-2deg);
+}
+
+.sk-polaroid-photo {
+  width: 202px;
+  height: 200px;
+  overflow: hidden;
+  border: 1.5px solid #1F1D1A;
+  background: #EAE5D6;
+}
+
+.sk-scrap-pic {
+  display: block;
+  width: 199px;
+  height: 197px;
+  fill: none;
+  stroke: #1F1D1A;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sk-polaroid-card input {
+  display: block;
+  width: 100%;
+  height: 46px;
+  margin-top: 6px;
+  border: 0;
+  background: transparent;
+  color: #1F1D1A;
+  font-family: var(--font-sans);
+  font-size: 27px;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+}
+
+.sk-scrap-hint {
+  min-height: 20px;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+
+.sk-scrap-tools {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 2px 0;
+}
+
+.sk-postcard-object {
+  position: relative;
+  display: block;
+  width: 280px;
+  height: 190px;
+  margin-inline: auto;
+  perspective: 900px;
+}
+
+.sk-postcard-object > button {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  background: transparent;
+}
+
+.sk-postcard-inner {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-style: preserve-3d;
+  transition: transform .55s cubic-bezier(.4,.1,.2,1);
+}
+
+.sk-postcard-object.is-flipped .sk-postcard-inner {
+  transform: rotateY(180deg);
+}
+
+.sk-postcard-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border: 1.5px solid #1F1D1A;
+  border-radius: 3px;
+  background: #fff;
+  color: #1F1D1A;
+  backface-visibility: hidden;
+}
+
+.sk-postcard-front {
+  padding: 10px;
+}
+
+.sk-postcard-front svg {
+  width: 100%;
+  height: 100%;
+  border: 1.5px solid #1F1D1A;
+  background: #EAE5D6;
+  fill: none;
+  stroke: #1F1D1A;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sk-postcard-front > p {
+  position: absolute;
+  left: 20px;
+  bottom: 18px;
+  margin: 0;
+  border: 1.5px solid #1F1D1A;
+  background: #fff;
+  padding: 0 10px;
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 30px;
+}
+
+.sk-postcard-back {
+  display: grid;
+  grid-template-columns: 1fr 1.5px 88px;
+  gap: 12px;
+  padding: 14px 16px;
+  transform: rotateY(180deg);
+}
+
+.sk-postcard-back > p {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.sk-postcard-back > i {
+  background: #1F1D1A;
+}
+
+.sk-postcard-back > div,
+.sk-postcard-back > span:last-child {
+  display: block;
+}
+
+.sk-postcard-back .sk-postcard-stamp {
+  float: right;
+  width: 44px;
+  height: 54px;
+  border-color: #1F1D1A;
+  color: #1F1D1A;
+}
+
+.sk-postcard-back b {
+  display: block;
+  margin-top: 88px;
+  overflow: hidden;
+  border-top: 1.5px solid #1F1D1A;
+  padding-top: 4px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sk-scrap-field {
+  width: 100%;
+  min-height: 44px;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 4px;
+  background: var(--color-paper-2);
+  padding: 8px 12px;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 18px;
+  outline: none;
+}
+
+.sk-scrap-save {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  font-size: 19px;
+  letter-spacing: .03em;
+}
+
+.sk-scrap-save:disabled {
+  opacity: .4;
+}
+
+.sk-scrapbook-items {
+  margin-top: 26px;
+}
+
+.sk-scrap-item {
+  position: relative;
+  display: inline-block;
+  margin: 0 10px 12px 0;
+  vertical-align: top;
+  animation: skScrapSettle .3s cubic-bezier(.2,.7,.2,1);
+}
+
+.sk-scrap-del {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 5;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+}
+
+.sk-scrap-item .sk-scrap-paper {
+  height: 190px;
+}
+
+.sk-polaroid-small {
+  width: 164px;
+  padding: 10px 10px 6px;
+}
+
+.sk-polaroid-small .sk-polaroid-photo,
+.sk-polaroid-small .sk-scrap-pic {
+  width: 140px;
+  height: 138px;
+}
+
+.sk-polaroid-small p {
+  margin: 4px 0 0;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sk-postcard-small {
+  width: 210px;
+  height: 145px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.sk-postcard-small .sk-postcard-front > p {
+  left: 14px;
+  bottom: 12px;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.sk-postcard-small .sk-postcard-back {
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.sk-postcard-small .sk-postcard-back > p {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.sk-postcard-small .sk-postcard-stamp {
+  width: 34px;
+  height: 40px;
+  font-size: 9px;
+}
+
+.sk-postcard-small .sk-postcard-back b {
+  margin-top: 64px;
+  font-size: 12px;
+}
+
+@keyframes skScrapSettle {
+  from { transform: translateY(-8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+
+/* ── Account deletion hold + burst ── */
+.delete-hold { touch-action: none; }
+.delete-hold-fill {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--color-error) 14%, transparent);
+  transform-origin: left center;
+  transition: transform 1.4s linear;
+}
+.delete-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.delete-burst i {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-error);
+  transform: rotate(calc(var(--burst-i) * 25.7deg)) translateX(0) scale(1);
+  animation: delete-burst .72s cubic-bezier(.16,1,.3,1) both;
+}
+html[data-skin="sketchbook"] .delete-burst i {
+  width: 8px;
+  height: 8px;
+  border-radius: 45% 55% 50% 50%;
+  background: var(--color-ink);
+}
+html[data-skin="sketchbook"] .delete-burst i:nth-child(3n) { background: var(--color-accent); }
+@keyframes delete-burst {
+  0% { opacity: .95; transform: rotate(calc(var(--burst-i) * 25.7deg)) translateX(0) scale(.5); }
+  100% { opacity: 0; transform: rotate(calc(var(--burst-i) * 25.7deg)) translateX(90px) scale(1.35); }
+}

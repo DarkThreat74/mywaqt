@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type CSSProperties } from "react";
 import Link from "next/link";
-import { MapPin, RefreshCw, Check, AlertCircle, LogOut, Link2, Copy, ExternalLink, Trash2, User, Bell, BellOff, Send, Sun, Moon, Monitor, Fingerprint, Smartphone, ChevronDown, ChevronUp, Pencil, Lightbulb, Settings2 } from "lucide-react";
+import { MapPin, RefreshCw, Check, AlertCircle, LogOut, Link2, Copy, ExternalLink, Trash2, User, Bell, BellOff, Send, Sun, Monitor, Fingerprint, Smartphone, ChevronDown, ChevronUp, Pencil, Lightbulb, Settings2 } from "lucide-react";
 import { invalidateApiCache, clearApiCache } from "@/lib/sw-helpers";
 import { isNativeApp, isIOS as isIOSDevice } from "@/lib/native-bridge";
 import { clearOfflineCache } from "@/lib/offline/db";
@@ -10,7 +10,7 @@ import { clearOfflineCache } from "@/lib/offline/db";
 import { HTTP_USER_AGENT } from "@/lib/site-config";
 import { ShareQrButton } from "@/components/share-qr";
 import { clearCachedPrayerSettings, setCachedPrayerSettings } from "@/lib/offline/settings-cache";
-import AppearanceLook from "@/components/settings/appearance-look";
+import AppearanceLook, { ThemeSelector } from "@/components/settings/appearance-look";
 
 export interface PrayerSettings {
   latitude: string;
@@ -547,8 +547,12 @@ export default function SettingsClient({
 
   // Logout state
   const [loggingOut, setLoggingOut] = useState(false);
-  const [deleteStep, setDeleteStep] = useState(0); // 0 idle · 1 warned · 2 typed
+  const [deleteStep, setDeleteStep] = useState(0); // 0 idle · 1 warned · 2 typed · 3 hold
   const [deleteTyped, setDeleteTyped] = useState("");
+  const [deleteHolding, setDeleteHolding] = useState(false);
+  const [deleteBurst, setDeleteBurst] = useState(false);
+  const deleteHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deleteBurstTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deletesAt, setDeletesAt] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -1269,11 +1273,47 @@ export default function SettingsClient({
       .then((d) => setDeletesAt(d?.deletesAt ?? null))
       .catch(() => {});
   }, []);
+  useEffect(() => () => {
+    if (deleteHoldTimer.current) clearTimeout(deleteHoldTimer.current);
+    if (deleteBurstTimer.current) clearTimeout(deleteBurstTimer.current);
+  }, []);
+
   useEffect(() => {
     if (!deletesAt) return;
     const t = setInterval(() => setNowTick(Date.now()), 30000);
     return () => clearInterval(t);
   }, [deletesAt]);
+
+  function stopDeleteHold() {
+    if (deleteHoldTimer.current) clearTimeout(deleteHoldTimer.current);
+    deleteHoldTimer.current = null;
+    setDeleteHolding(false);
+  }
+
+  function completeDeleteHold() {
+    stopDeleteHold();
+    setDeleteBurst(true);
+    navigator.vibrate?.([20, 40, 30]);
+    deleteBurstTimer.current = setTimeout(() => {
+      void handleDeleteAccount();
+    }, 760);
+  }
+
+  function startDeleteHold() {
+    if (deleting || deleteBurst || deleteHoldTimer.current) return;
+    setDeleteHolding(true);
+    navigator.vibrate?.(12);
+    deleteHoldTimer.current = setTimeout(completeDeleteHold, 1400);
+  }
+
+  function resetDeleteFlow() {
+    stopDeleteHold();
+    if (deleteBurstTimer.current) clearTimeout(deleteBurstTimer.current);
+    deleteBurstTimer.current = null;
+    setDeleteBurst(false);
+    setDeleteStep(0);
+    setDeleteTyped("");
+  }
 
   async function handleDeleteAccount() {
     setDeleting(true);
@@ -1287,8 +1327,7 @@ export default function SettingsClient({
       const data = await res.json().catch(() => null);
       if (res.ok && data?.deletesAt) {
         setDeletesAt(data.deletesAt);
-        setDeleteStep(0);
-        setDeleteTyped("");
+        resetDeleteFlow();
       } else {
         alert(data?.error || "Failed to schedule deletion. Please try again.");
       }
@@ -1386,52 +1425,7 @@ export default function SettingsClient({
           defaultOpen
         >
 
-          <div className="mb-1.5">
-            <span className="text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>
-              Theme
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              onClick={() => handleThemeChange("light")}
-              className="flex min-h-11 flex-col items-center gap-1.5 rounded-lg border-2 px-3 py-2.5 transition-colors"
-              style={{
-                borderColor: theme === "light" ? "var(--color-accent)" : "var(--color-paper-3)",
-                backgroundColor: theme === "light" ? "color-mix(in oklab, var(--color-accent) 8%, transparent)" : "transparent",
-              }}
-            >
-              <Sun className="h-4 w-4" style={{ color: theme === "light" ? "var(--color-accent)" : "var(--color-ink-muted)" }} />
-              <span className="text-xs font-medium" style={{ color: theme === "light" ? "var(--color-accent)" : "var(--color-ink-muted)" }}>
-                Light
-              </span>
-            </button>
-            <button
-              onClick={() => handleThemeChange("dark")}
-              className="flex min-h-11 flex-col items-center gap-1.5 rounded-lg border-2 px-3 py-2.5 transition-colors"
-              style={{
-                borderColor: theme === "dark" ? "var(--color-accent)" : "var(--color-paper-3)",
-                backgroundColor: theme === "dark" ? "color-mix(in oklab, var(--color-accent) 8%, transparent)" : "transparent",
-              }}
-            >
-              <Moon className="h-4 w-4" style={{ color: theme === "dark" ? "var(--color-accent)" : "var(--color-ink-muted)" }} />
-              <span className="text-xs font-medium" style={{ color: theme === "dark" ? "var(--color-accent)" : "var(--color-ink-muted)" }}>
-                Dark
-              </span>
-            </button>
-            <button
-              onClick={() => handleThemeChange("system")}
-              className="flex min-h-11 flex-col items-center gap-1.5 rounded-lg border-2 px-3 py-2.5 transition-colors"
-              style={{
-                borderColor: theme === "system" ? "var(--color-accent)" : "var(--color-paper-3)",
-                backgroundColor: theme === "system" ? "color-mix(in oklab, var(--color-accent) 8%, transparent)" : "transparent",
-              }}
-            >
-              <Monitor className="h-4 w-4" style={{ color: theme === "system" ? "var(--color-accent)" : "var(--color-ink-muted)" }} />
-              <span className="text-xs font-medium" style={{ color: theme === "system" ? "var(--color-accent)" : "var(--color-ink-muted)" }}>
-                System
-              </span>
-            </button>
-          </div>
+          <ThemeSelector value={theme} onChange={handleThemeChange} />
           <AppearanceLook />
         </CollapsibleSection>
         </div>
@@ -2158,24 +2152,24 @@ export default function SettingsClient({
                 </button>
               </div>
             </div>
-          ) : (
-            /* ── Confirmation 2+3: type DELETE, then schedule ── */
+          ) : deleteStep === 2 ? (
+            /* ── Confirmation 2: type the full phrase ── */
             <div className="flex flex-col gap-3 rounded-lg border p-4" style={{ borderColor: "var(--color-error)" }}>
               <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
-                Type <span className="font-bold tracking-wide">DELETE</span> to confirm.
+                Type <span className="font-bold tracking-wide">DELETE MY ACCOUNT</span> to continue.
               </p>
               <input
                 type="text"
                 value={deleteTyped}
                 onChange={(e) => setDeleteTyped(e.target.value)}
-                placeholder="DELETE"
+                placeholder="DELETE MY ACCOUNT"
                 autoComplete="off"
                 className="w-full max-w-xs rounded-lg border px-3 py-2.5 text-sm"
                 style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)", minHeight: 44 }}
               />
               <div className="flex flex-wrap gap-2">
                 <button
-                  onClick={() => { setDeleteStep(0); setDeleteTyped(""); }}
+                  onClick={resetDeleteFlow}
                   disabled={deleting}
                   className="rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)] disabled:opacity-50"
                   style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)", minHeight: 44 }}
@@ -2183,12 +2177,49 @@ export default function SettingsClient({
                   Cancel
                 </button>
                 <button
-                  onClick={handleDeleteAccount}
-                  disabled={deleting || deleteTyped !== "DELETE"}
+                  onClick={() => setDeleteStep(3)}
+                  disabled={deleting || deleteTyped.trim().toUpperCase() !== "DELETE MY ACCOUNT"}
                   className="rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
                   style={{ backgroundColor: "var(--color-error)", color: "var(--color-paper)", minHeight: 44 }}
                 >
-                  {deleting ? "Scheduling..." : "Schedule deletion"}
+                  One last confirmation
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* ── Confirmation 3: press-and-hold, then a themed burst ── */
+            <div className="relative overflow-hidden rounded-lg border p-4" style={{ borderColor: "var(--color-error)" }}>
+              {deleteBurst && (
+                <span className="delete-burst" aria-hidden>
+                  {Array.from({ length: 14 }, (_, i) => <i key={i} style={{ "--burst-i": i } as CSSProperties} />)}
+                </span>
+              )}
+              <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
+                Last check — hold <span className="font-bold">yes, delete it</span>.
+              </p>
+              <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                Releasing early stops the deletion. When the hold finishes, the account is scheduled for permanent removal.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  onClick={resetDeleteFlow}
+                  disabled={deleting || deleteBurst}
+                  className="rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)] disabled:opacity-50"
+                  style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)", minHeight: 44 }}
+                >
+                  No, keep it
+                </button>
+                <button
+                  onPointerDown={startDeleteHold}
+                  onPointerUp={stopDeleteHold}
+                  onPointerCancel={stopDeleteHold}
+                  onPointerLeave={stopDeleteHold}
+                  disabled={deleting || deleteBurst}
+                  className="delete-hold relative min-w-44 overflow-hidden rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-60"
+                  style={{ border: "1px solid var(--color-error)", color: "var(--color-error)", minHeight: 44 }}
+                >
+                  <span className="delete-hold-fill" style={{ transform: deleteHolding || deleteBurst ? "scaleX(1)" : "scaleX(0)" }} aria-hidden />
+                  <span className="relative z-10">{deleting ? "Scheduling..." : deleteBurst ? "deleting" : "yes, delete it"}</span>
                 </button>
               </div>
             </div>

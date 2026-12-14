@@ -179,6 +179,16 @@ export function MessageArt() {
   );
 }
 
+export function NotificationsArt() {
+  return (
+    <svg viewBox="0 0 48 48" {...STROKE} aria-hidden="true">
+      <path d="M15 32V21a9 9 0 0 1 18 0v11l4 5H11l4-5Z" />
+      <path d="M21 40a3 3 0 0 0 6 0" />
+      <path d="M24 7v4" opacity=".5" />
+    </svg>
+  );
+}
+
 export function FriendsArt() {
   // Orbiting nodes around a center — the friend map.
   return (
@@ -295,6 +305,7 @@ export const ALL_APPS: AppDef[] = [
   { key: "/subscriptions", href: "/subscriptions", label: "Money", arabic: "مصاريف", description: "Subscriptions & spending log", art: SubsArt },
   { key: "/birthdays", href: "/birthdays", label: "Birthdays", arabic: "أعياد", description: "Never miss one again", art: BirthdayArt },
   { key: "messages", href: "/messages", label: "Messages", arabic: "رسائل", description: "Prayer-friend chats", art: MessageArt },
+  { key: "/notifications", href: "/notifications", label: "Notifications", description: "Requests, messages and app alerts", art: NotificationsArt },
   { key: "/friends", href: "/friends", label: "Friends", arabic: "أصدقاء", description: "Your people, mapped — who, where, how close", art: FriendsArt },
   { key: "/workout", href: "/workout", label: "Workout", description: "Splits, tier-ranked exercises & live session tracking", art: WorkoutArt },
   { key: "/guide", href: "/guide", label: "Guide", arabic: "دليل", description: "How Waqt works", art: GuideArt },
@@ -307,6 +318,6 @@ export const CATEGORIES: { title: string; keys: string[] }[] = [
   { title: "Quran", keys: ["/quran", "/quran-tester", "/recite", "/mutashabihat", "/names"] },
   { title: "Study", keys: ["/study", "/learn", "/talks", "/nasheeds"] },
   { title: "Life", keys: ["/workout", "/subscriptions", "/birthdays", "/myapps/fidget/index.html"] },
-  { title: "Social", keys: ["messages", "/friends"] },
+  { title: "Social", keys: ["messages", "/friends", "/notifications"] },
   { title: "Help", keys: ["/guide"] },
 ];

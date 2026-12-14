@@ -345,6 +345,7 @@ export default function DayViewClient({ date }: { date: string }) {
   const [friendsList, setFriendsList] = useState<Array<{ id: string; name: string; groupLabel?: string | null; metTag?: string | null; notes?: string | null; hasPhoto?: boolean; updatedAt?: string | null }> | null>(null);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const tagWrapRef = useRef<HTMLDivElement>(null);
+  const summaryWrapRef = useRef<HTMLDivElement>(null);
   const [friendSearch, setFriendSearch] = useState("");
   const [placeSearch, setPlaceSearch] = useState("");
   const [placeList, setPlaceList] = useState<Array<{ id: string; name: string; address?: string; kind?: string }>>([]);
@@ -447,9 +448,10 @@ export default function DayViewClient({ date }: { date: string }) {
     const onDown = (e: PointerEvent) => {
       if (tagWrapRef.current && !tagWrapRef.current.contains(e.target as Node)) setTagMenuOpen(false);
     };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
   }, [tagMenuOpen]);
+
 
   /** Keep planned-goal checkboxes in lockstep with the underlying goal —
    *  a daily goal and its planned event are the same goal, so completing
@@ -506,6 +508,7 @@ export default function DayViewClient({ date }: { date: string }) {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [showEarlyHours, setShowEarlyHours] = useState(false);
+  const [showLateHours, setShowLateHours] = useState(false);
   const [newColor, setNewColor] = useState<string | null>(null);
   const [newNotify, setNewNotify] = useState(true);
   const [newSharePublic, setNewSharePublic] = useState(true);
@@ -578,6 +581,18 @@ export default function DayViewClient({ date }: { date: string }) {
   const [dayHomeworkItems, setDayHomeworkItems] = useState<Array<{ id: string; title: string; dueDate: string; status: string }>>([]);
   const [homeworkOpen, setHomeworkOpen] = useState(false);
   const [homeworkGoalDraft, setHomeworkGoalDraft] = useState("");
+
+  useEffect(() => {
+    if (!goalsOpen && !homeworkOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (summaryWrapRef.current && !summaryWrapRef.current.contains(e.target as Node)) {
+        setGoalsOpen(false);
+        setHomeworkOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [goalsOpen, homeworkOpen]);
   // Study-block planning window — settings-controlled, defaults 7:00–22:00
   const [studyStartMin, setStudyStartMin] = useState(DAY_START);
   const [dayStartHour, setDayStartHour] = useState(DEFAULT_START_HOUR);
@@ -1246,6 +1261,9 @@ export default function DayViewClient({ date }: { date: string }) {
   }
 
   const collapsedStart = Math.min(Math.max(dayStartHour, 0), HOURS.length - 2);
+  const collapsedEnd = 22; // 10 PM — late hours collapse behind their own control
+  const visibleStart = showEarlyHours ? 0 : collapsedStart;
+  const visibleEnd = showLateHours ? HOURS.length : collapsedEnd;
 
   function formatHourFull(hour: number): string {
     return `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
@@ -2114,7 +2132,7 @@ export default function DayViewClient({ date }: { date: string }) {
             {dayHomeworkCount > 0 && (
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); setHomeworkOpen((open) => !open); }}
+                onClick={(e) => { e.stopPropagation(); setGoalsOpen(false); setHomeworkOpen((open) => !open); }}
                 className="flex items-center gap-1 px-2 py-1 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
                 style={{ color: "var(--color-warmth)", minHeight: 28 }}
               >
@@ -2124,7 +2142,7 @@ export default function DayViewClient({ date }: { date: string }) {
             )}
             {(!isPastDay || goalTotalCount > 0) && (
               <button
-                onClick={(e) => { e.stopPropagation(); setGoalsOpen((o) => !o); }}
+                onClick={(e) => { e.stopPropagation(); setHomeworkOpen(false); setGoalsOpen((o) => !o); }}
                 className="flex items-center gap-1 px-2 py-1 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
                 style={{
                   color: "var(--color-ink)",
@@ -2246,7 +2264,7 @@ export default function DayViewClient({ date }: { date: string }) {
 
       {/* Day grid */}
       <div
-        className="sk-cal-grid relative overflow-hidden rounded-2xl border"
+        className="sk-cal-grid relative mx-1 overflow-hidden rounded-2xl border"
         style={{ borderColor: "var(--color-paper-3)" }}
       >
         {/* View More / Hide button for early hours */}
@@ -2271,26 +2289,13 @@ export default function DayViewClient({ date }: { date: string }) {
             collapsed start anchors to the now-line, not a fixed 5 AM */}
         <div
           className="relative overflow-hidden"
-          style={{
-            height: showEarlyHours
-              ? HOURS.length * HOUR_HEIGHT
-              : (HOURS.length - collapsedStart) * HOUR_HEIGHT,
-          }}
+          style={{ height: (visibleEnd - visibleStart) * HOUR_HEIGHT }}
         >
           <div
             className="relative"
-            onClick={(e) => {
-              // Tap-to-add on empty grid space. Interactive children
-              // (events, pills, chips) stopPropagation before this fires.
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (e.clientX - rect.left < TIME_COL) return;
-              const minutes = Math.round(((e.clientY - rect.top) / HOUR_HEIGHT) * 60);
-              const startMin = Math.max(0, Math.min(1380, Math.floor(minutes / 15) * 15));
-              openNewEventForm(startMin);
-            }}
             style={{
               height: HOURS.length * HOUR_HEIGHT,
-              transform: showEarlyHours ? "none" : `translateY(-${collapsedStart * HOUR_HEIGHT}px)`,
+              transform: `translateY(-${visibleStart * HOUR_HEIGHT}px)`,
             }}
           >
           {/* Hour lines + labels */}
@@ -2801,10 +2806,28 @@ export default function DayViewClient({ date }: { date: string }) {
           })}
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setShowLateHours((show) => !show)}
+          className="flex w-full items-center justify-start gap-1 border-t py-1.5 pl-4 text-[11px] font-medium"
+          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
+        >
+          {showLateHours ? (
+            <>
+              <ChevronUp className="h-3 w-3" />
+              Hide hours after {formatHourFull(collapsedEnd)}
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3 w-3" />
+              Show {formatHourFull(collapsedEnd)} – 12 AM
+            </>
+          )}
+        </button>
       </div>
 
       {scrapbookItems.length > 0 && (
-        <section className="sk-scrapbook-items sk-only mt-6 hidden" aria-labelledby="scrapbook-items-title">
+        <section className="sk-scrapbook-items mt-6" aria-labelledby="scrapbook-items-title">
           <p id="scrapbook-items-title" className="mb-2 text-[10px] font-medium uppercase tracking-[0.14em]" style={{ color: "var(--color-ink-muted)" }}>
             on this page
           </p>
@@ -2978,7 +3001,7 @@ export default function DayViewClient({ date }: { date: string }) {
             {/* Discard guard — inline confirm instead of a second overlay */}
             {confirmDiscard && (
               <div className="mb-3 rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
-                <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Discard this event?</p>
+                <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Discard this edit?</p>
                 <div className="mt-2.5 flex gap-2">
                   <button
                     type="button"
@@ -2987,6 +3010,14 @@ export default function DayViewClient({ date }: { date: string }) {
                     style={{ backgroundColor: "var(--color-paper)", border: "1px solid var(--color-paper-3)", color: "var(--color-ink)" }}
                   >
                     Keep editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => formDialogRef.current?.requestSubmit()}
+                    className="flex-1 rounded-lg py-2 text-xs font-bold"
+                    style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
+                  >
+                    Save
                   </button>
                   <button
                     type="button"
