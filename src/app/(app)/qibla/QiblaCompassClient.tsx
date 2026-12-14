@@ -404,7 +404,7 @@ export default function QiblaCompassClient() {
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full" style={{ backgroundColor: "var(--color-paper-2)" }}>
             <Compass className="h-6 w-6" style={{ color: "var(--color-ink-muted)" }} />
           </div>
-          <h1 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Qibla Direction</h1>
+          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Qibla Direction</h1>
           <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
             I need your location to point at the Kaaba — GPS works offline.
           </p>

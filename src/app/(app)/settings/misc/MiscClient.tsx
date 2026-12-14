@@ -128,14 +128,14 @@ export default function MiscClient({ initialTab = "planner" }: { initialTab?: Ta
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Miscellaneous</h1>
+          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Miscellaneous</h1>
           <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>Optional tweaks — nothing here needs fixing</p>
         </div>
       </div>
 
       {/* Tab bar — sections grow here as more misc settings land */}
       <div
-        className="mb-5 flex gap-1 overflow-x-auto rounded-xl border p-1"
+        className="sk-segment mb-5 flex gap-1 overflow-x-auto rounded-xl border p-1"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", scrollbarWidth: "none" }}
         role="tablist"
       >

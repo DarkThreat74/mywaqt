@@ -317,7 +317,7 @@ export default function GoalsTab({
 
   return (
     <div
-      className={`flex flex-col gap-4 ${isBucket ? "rounded-2xl border p-3 sm:p-4" : ""}`}
+      className={`flex flex-col gap-4 ${isBucket ? "sk-card rounded-2xl border p-3 sm:p-4" : ""}`}
       style={isBucket ? {
         // Keep the dream treatment airy on narrow screens: three broad cloud
         // blooms are calmer and cheaper to paint than a dense star field.
@@ -333,7 +333,7 @@ export default function GoalsTab({
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+          <h1 className="sk-title text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
             {horizon.title}
           </h1>
           <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
@@ -360,7 +360,7 @@ export default function GoalsTab({
       {/* Add root goal */}
       {addingRoot ? (
         <div
-          className={`flex flex-col gap-3 rounded-xl border p-3 sm:p-4 ${isBucket ? "gap-2.5" : ""}`}
+          className={`sk-card flex flex-col gap-3 rounded-xl border p-3 sm:p-4 ${isBucket ? "gap-2.5" : ""}`}
           style={isBucket
             ? { borderColor: "color-mix(in oklab, var(--color-accent) 40%, var(--color-paper-3))", backgroundColor: "color-mix(in oklab, var(--color-paper) 75%, transparent)", backdropFilter: "blur(6px)", borderRadius: "1rem" }
             : { borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}

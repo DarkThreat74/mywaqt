@@ -207,7 +207,7 @@ export default function DhikrCounterClient() {
     return (
       <div className="mx-auto max-w-md py-8 sm:py-12">
         <div className="sk-card rounded-2xl border p-8 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
-          <h1 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>No sequences seeded yet</h1>
+          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>No sequences seeded yet</h1>
           <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
             Dhikr sequences are curated by hand and haven&rsquo;t been added yet. Check back soon.
           </p>
@@ -220,11 +220,11 @@ export default function DhikrCounterClient() {
   if (allComplete) {
     return (
       <div className="mx-auto max-w-md py-8 sm:py-12">
-        <div className="rounded-2xl border p-6 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+        <div className="sk-card rounded-2xl border p-6 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: "color-mix(in oklab, var(--color-success) 15%, transparent)" }}>
             <Check className="h-7 w-7" style={{ color: "var(--color-success)" }} />
           </div>
-          <h1 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Dhikr Complete</h1>
+          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Dhikr Complete</h1>
           <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
             You have completed all {sequences.length} dhikr sequences. May Allah accept your remembrance.
           </p>

@@ -22,9 +22,9 @@ const wilks = (bw: number, sex: "m" | "f") => {
 
 function UnitBtn<T extends string>({ value, opts, set }: { value: T; opts: readonly T[]; set: (v: T) => void }) {
   return (
-    <span className="inline-flex rounded-lg border" style={{ borderColor: "var(--color-paper-3)" }}>
+    <span className="sk-segment inline-flex rounded-lg border" style={{ borderColor: "var(--color-paper-3)" }}>
       {opts.map((o) => (
-        <button key={o} type="button" onClick={() => set(o)}
+        <button key={o} type="button" onClick={() => set(o)} aria-pressed={value === o}
           className="px-2.5 py-1.5 text-[11px] font-medium"
           style={{ backgroundColor: value === o ? "var(--color-ink)" : "transparent", color: value === o ? "var(--color-paper)" : "var(--color-ink-muted)", borderRadius: 7 }}>
           {o}
@@ -225,7 +225,7 @@ export default function WorkoutProfilePage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>Profile</h1>
+        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Profile</h1>
       </div>
 
       {!loaded && <p className="mt-8 text-center text-xs" style={{ color: "var(--color-ink-muted)" }}>Loading…</p>}
@@ -241,12 +241,12 @@ export default function WorkoutProfilePage() {
               <button type="button" onClick={load} className="shrink-0 underline">Try again</button>
             </p>
           )}
-          <Link href="/workout/photos" className="flex items-center justify-between rounded-xl border px-4 py-3 text-sm"
+          <Link href="/workout/photos" className="sk-card flex items-center justify-between rounded-xl border px-4 py-3 text-sm"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
             Progress photos
             <span style={{ color: "var(--color-ink-muted)" }}>Guided check-in →</span>
           </Link>
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-center justify-between">
               <div className="flex gap-6">
                 <div>
@@ -272,13 +272,13 @@ export default function WorkoutProfilePage() {
             </div>
           </div>
           {stats?.sessions === 0 && (
-            <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 6%, var(--color-paper))" }}>
+            <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 6%, var(--color-paper))" }}>
               <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>Your profile is ready.</p>
               <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>Log a completed workout to see lift comparisons, progress, and workload guidance.</p>
               <Link href="/workout/active" className="mt-3 inline-block rounded-lg px-3 py-2 text-xs font-semibold" style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>Start a workout</Link>
             </div>
           )}
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div>
                 <p className="text-[10px] uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Strength level</p>
@@ -310,7 +310,7 @@ export default function WorkoutProfilePage() {
               </p>
             ) : null}
           </div>
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>How your main lifts compare</p>
                 <p className="mt-0.5 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>Compared with people of a similar bodyweight and sex. Rows marked &ldquo;est.&rdquo; are inferred from your dumbbell, machine, or angle-variant history via studied strength ratios — log the barbell version to make them real.</p>
             <div className="mt-3 space-y-3">
@@ -354,7 +354,7 @@ export default function WorkoutProfilePage() {
             </div>
           </div>
           {(stats || bmi) && (
-            <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+            <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
               <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Body & training</p>
               <div className="mt-2 grid grid-cols-1 gap-y-1.5 text-[11px] sm:grid-cols-2" style={{ color: "var(--color-ink)" }}>
                 <span>BMI <b>{bmi ?? "—"}</b></span>
@@ -397,7 +397,7 @@ export default function WorkoutProfilePage() {
             </div>
           )}
           {stats && stats.muscleSets.length > 0 && (
-            <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+            <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
               <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>
                 Sets per muscle — {stats.muscleSets.some((m) => !m.avg) ? "last 7 days" : "weekly avg, last 28 days"}
               </p>
@@ -418,7 +418,7 @@ export default function WorkoutProfilePage() {
               <p className="mt-2 text-[9px]" style={{ color: "var(--color-ink-muted)" }}>Effective weekly volume per muscle — indirect work counts fractionally.</p>
             </div>
           )}
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Progress since your first workout</p>
             {growth.length === 0 && <p className="mt-2 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Log sets to start your trend lines.</p>}
             {(() => { const g = growth.filter((x) => x.gainPct != null).sort((a, b) => (b.gainPct ?? 0) - (a.gainPct ?? 0))[0]; return g && g.gainPct! > 0 ? (
@@ -448,7 +448,7 @@ export default function WorkoutProfilePage() {
               })}
             </div>
           </div>
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-baseline justify-between gap-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Possible future trend</p>
               <span className="text-[9px]" style={{ color: "var(--color-ink-faint)" }}>based on your logged performance, not muscle size</span>
@@ -477,7 +477,7 @@ export default function WorkoutProfilePage() {
       );})()}
       {loaded && editing && (
         <div className="mt-4 space-y-3">
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Body weight</p>
               <UnitBtn value={wUnit} opts={["kg","lb"] as const} set={(v) => {
@@ -497,7 +497,7 @@ export default function WorkoutProfilePage() {
               <span className="text-xs" style={{ color: "var(--color-ink-muted)" }}>{wUnit}</span>
             </div>
           </div>
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Height</p>
               <UnitBtn value={hUnit} opts={["cm","ft"] as const} set={(v) => {
@@ -531,7 +531,7 @@ export default function WorkoutProfilePage() {
               </div>
             )}
           </div>
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="sk-card rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>Sex</p>
               <UnitBtn value={sex} opts={["m", "f"] as const} set={setSex} />

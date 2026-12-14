@@ -18,7 +18,7 @@ export default function Error({
       className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center"
       style={{ color: "var(--color-ink)" }}
     >
-      <h1 className="text-lg font-semibold">Something went wrong</h1>
+      <h1 className="sk-title text-lg font-semibold">Something went wrong</h1>
       <p className="mt-2 text-sm" style={{ color: "var(--color-ink-soft)" }}>
         Your data is safe. Please try again.
       </p>

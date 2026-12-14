@@ -436,17 +436,17 @@ export default function WorkoutClient() {
     return (
       <div className="mx-auto w-full max-w-md px-4 py-12" style={{ animation: "fadeIn .25s ease" }}>
         <button type="button" onClick={() => setStep(null)} className="mb-8 text-xs font-medium" style={{ color: "var(--color-ink-muted)" }}>← Workouts</button>
-        <h1 className="text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What are we building?</h1>
+        <h1 className="sk-title text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What are we building?</h1>
         <div className="mt-6 grid grid-cols-2 gap-2">
           {DAY_TEMPLATES.map((t) => (
             <button key={t.name} type="button" onClick={() => pickType(t)}
-              className="rounded-xl border px-4 py-4 text-left text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)]"
+              className="sk-card rounded-xl border px-4 py-4 text-left text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)]"
               style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
               {t.name}
             </button>
           ))}
           <button type="button" onClick={() => { setDayName(""); setStep(1); }}
-            className="col-span-2 rounded-xl border border-dashed px-4 py-4 text-sm font-medium"
+            className="sk-card col-span-2 rounded-xl border border-dashed px-4 py-4 text-sm font-medium"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
             Other — name it myself
           </button>
@@ -460,7 +460,7 @@ export default function WorkoutClient() {
     return (
       <div className="mx-auto w-full max-w-md px-4 py-12" style={{ animation: "fadeIn .25s ease" }}>
         <button type="button" onClick={() => setStep(0)} className="mb-8 text-xs font-medium" style={{ color: "var(--color-ink-muted)" }}>← Back</button>
-        <h1 className="text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What should we call it?</h1>
+        <h1 className="sk-title text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What should we call it?</h1>
         <input
           autoFocus value={dayName} onChange={(e) => setDayName(e.target.value)}
           placeholder="Push day, Legs…"
@@ -468,7 +468,7 @@ export default function WorkoutClient() {
           style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}
         />
         <button type="button" onClick={() => setStep(2)} disabled={!dayName.trim()}
-          className="mt-4 w-full rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-40"
+          className="sk-primary mt-4 w-full rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-40"
           style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
           Pick exercises →
         </button>
@@ -653,7 +653,7 @@ export default function WorkoutClient() {
 
         <button type="button" onClick={saveDay}
           disabled={!dayName.trim()}
-          className="mt-4 w-full rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-40"
+          className="sk-primary mt-4 w-full rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-40"
           style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
           {editId ? "Save workout" : "Create workout"}
         </button>
