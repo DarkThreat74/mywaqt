@@ -21,7 +21,7 @@
  * - Fallback: replay on 'online' event from client
  */
 
-const CACHE_VERSION = "waqt-v128";
+const CACHE_VERSION = "waqt-v129";
 
 // Instant cached-page hits younger than this still paint immediately with a
 // background revalidate (the SWR path). Older hits fall into network-first —
@@ -95,9 +95,9 @@ const PRECACHE_URLS = [
   ...SKETCHBOOK_ASSETS,
 ];
 
-// Core app pages — prefetched on install for offline boot.
-// Only the 3 most-visited pages; the rest are cached on-demand when visited.
-// Warming all 13 pages on install contends with critical hydration requests.
+// Core app pages — prefetched after activate for offline boot.
+// These paint first; the wider drawer surfaces warm afterwards so a large
+// warm does not compete with the pages people open most.
 const APP_PAGES = [
   "/calendar/day",
   "/calendar/month",
@@ -107,6 +107,16 @@ const APP_PAGES = [
   "/quran-tester",
   "/workout",
   "/settings",
+];
+const APP_PAGES_EXTRA = [
+  "/calendar/list",
+  "/store",
+  "/friends",
+  "/messages",
+  "/subscriptions",
+  "/settings/misc",
+  "/profile",
+  "/guide",
 ];
 // Server-redirect routes: store the target's HTML under the alias so an
 // offline hit on the alias boots the real page instead of a 307 to nowhere.
@@ -348,18 +358,33 @@ async function syncOutbox() {
 // each into RUNTIME_CACHE. A soft-200 HTML error page (custom 404,
 // maintenance interstitial) cached under a chunk URL poisons hydration —
 // only cache real JS/CSS/WASM bodies.
-async function prefetchChunks(body) {
-  const chunks = new Set(body.match(/\/_next\/static\/[^"'\\\s)]+/g) ?? []);
+const chunkFetches = new Map();
+function chunkUrls(body) {
+  return new Set(body.match(/\/_next\/static\/[^"'\\\s)]+/g) ?? []);
+}
+async function prefetchChunkList(chunks) {
   const runtime = await cacheFor(RUNTIME_CACHE);
-  await Promise.allSettled(
-    [...chunks].slice(0, 160).map(async (u) => {
-      if (await runtime.match(u)) return;
-      const r = await fetch(u, { cache: "no-store" });
-      const ct = r.headers.get("content-type") ?? "";
-      if (r.ok && /javascript|css|wasm|octet-stream/.test(ct))
-        await runtime.put(u, r);
-    })
-  );
+  // Small batches warm every needed chunk without opening hundreds of
+  // requests at once. Shared pages usually resolve from the first batches.
+  for (let i = 0; i < chunks.length; i += 24) {
+    await Promise.allSettled(
+      chunks.slice(i, i + 24).map((u) => {
+        if (!chunkFetches.has(u)) {
+          chunkFetches.set(u, (async () => {
+            if (await runtime.match(u)) return;
+            const r = await fetch(u, { cache: "no-store" });
+            const ct = r.headers.get("content-type") ?? "";
+            if (r.ok && /javascript|css|wasm|octet-stream/.test(ct))
+              await runtime.put(u, r);
+          })().finally(() => chunkFetches.delete(u)));
+        }
+        return chunkFetches.get(u);
+      })
+    );
+  }
+}
+async function prefetchChunks(body) {
+  await prefetchChunkList([...chunkUrls(body)]);
 }
 
 // App Router has no buildId inside asset URLs (that was Pages Router) — the
@@ -393,6 +418,57 @@ const API_WARM = (() => {
   ];
 })();
 
+async function warmPage(page, cache, uid, sharedChunks) {
+  const res = await fetch(page, {
+    credentials: "include",
+    redirect: "manual", // Don't follow redirects to /login
+  });
+  // Only cache successful responses (not redirects to /login).
+  // A transparent-304 body is EMPTY — caching it writes a blank page.
+  if (!res.ok) return false;
+  const body = await res.text();
+  if (!body) return false;
+  const headers = new Headers(res.headers);
+  headers.set("x-waqt-cached-at", String(Date.now()));
+  const build = buildFingerprint(res, body);
+  if (build) headers.set("x-waqt-build", build);
+  // Proxy stamps the wire response, but a missing waqt-uid cookie leaves it
+  // absent — an unstamped page is never served by matchStampedPage.
+  if (!headers.get("x-waqt-uid") && uid) headers.set("x-waqt-uid", uid);
+  const cachedRes = new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+  await cache.put(page, cachedRes);
+  for (const [alias, target] of Object.entries(PAGE_ALIASES)) {
+    if (target === page) await cache.put(alias, cachedRes.clone());
+  }
+  chunkUrls(body).forEach((u) => sharedChunks.add(u));
+  // Also warm the Flight payload — without it, offline client-side <Link>
+  // navigation 503s even though the full page is cached.
+  try {
+    const rsc = await fetch(`${page}?_rsc=sw`, {
+      credentials: "include",
+      redirect: "manual",
+      headers: { "RSC": "1" },
+    });
+    if (rsc.ok) {
+      const rbody = await rsc.text();
+      if (rbody) {
+        const rh = new Headers(rsc.headers);
+        rh.set("x-waqt-cached-at", String(Date.now()));
+        const rb = buildFingerprint(rsc, rbody);
+        if (rb) rh.set("x-waqt-build", rb);
+        if (uid) rh.set("x-waqt-uid", uid);
+        const rc = await cacheFor(RSC_CACHE);
+        await rc.put(page, new Response(rbody, { status: rsc.status, headers: rh }));
+      }
+    }
+  } catch { /* RSC warm is best-effort */ }
+  return true;
+}
+
 let isWarming = false;
 let lastWarmTime = 0;
 async function warmCache() {
@@ -412,66 +488,26 @@ async function warmCache() {
         await c.delete(key);
       }
     }
+    const uid = await requestUid();
+    const sharedChunks = new Set();
     const results = await Promise.allSettled(
-      APP_PAGES.map(async (page) => {
-        const res = await fetch(page, {
-          credentials: "include",
-          redirect: "manual", // Don't follow redirects to /login
-        });
-        // Only cache successful responses (not redirects to /login).
-        // A transparent-304 body is EMPTY — caching it writes a blank page.
-        if (res.ok) {
-          // Clone and add a custom header for cache freshness tracking
-          const body = await res.text();
-          if (!body) return;
-          const headers = new Headers(res.headers);
-          headers.set("x-waqt-cached-at", String(Date.now()));
-          const build = buildFingerprint(res, body);
-          if (build) headers.set("x-waqt-build", build);
-          // Proxy stamps the wire response, but a missing waqt-uid cookie
-          // leaves it absent — an unstamped page is never served by
-          // matchStampedPage, so backfill from the session uid we know.
-          const uid = await requestUid();
-          if (!headers.get("x-waqt-uid") && uid) headers.set("x-waqt-uid", uid);
-          const cachedRes = new Response(body, {
-            status: res.status,
-            statusText: res.statusText,
-            headers,
-          });
-          await cache.put(page, cachedRes);
-          for (const [alias, target] of Object.entries(PAGE_ALIASES)) {
-            if (target === page) await cache.put(alias, cachedRes.clone());
-          }
-          await prefetchChunks(body);
-          // Also warm the Flight payload — without it, offline client-side
-          // <Link> navigation 503s even though the full page is cached.
-          try {
-            const rsc = await fetch(`${page}?_rsc=sw`, {
-              credentials: "include",
-              redirect: "manual",
-              headers: { "RSC": "1" },
-            });
-            if (rsc.ok) {
-              const rbody = await rsc.text();
-              if (rbody) {
-                const rh = new Headers(rsc.headers);
-                rh.set("x-waqt-cached-at", String(Date.now()));
-                const rb = buildFingerprint(rsc, rbody);
-                if (rb) rh.set("x-waqt-build", rb);
-                if (uid) rh.set("x-waqt-uid", uid);
-                const rc = await cacheFor(RSC_CACHE);
-                await rc.put(page, new Response(rbody, { status: rsc.status, headers: rh }));
-              }
-            }
-          } catch { /* RSC warm is best-effort */ }
-        }
-      })
+      APP_PAGES.map((page) => warmPage(page, cache, uid, sharedChunks))
     );
+    await prefetchChunkList([...sharedChunks]);
+    // Wider drawer/store pages warm in small batches: they matter offline,
+    // but should not compete with the core launch surfaces.
+    for (let i = 0; i < APP_PAGES_EXTRA.length; i += 3) {
+      results.push(...await Promise.allSettled(
+        APP_PAGES_EXTRA.slice(i, i + 3).map((page) =>
+          warmPage(page, cache, uid, sharedChunks)
+        )
+      ));
+    }
+    await prefetchChunkList([...sharedChunks]);
     // Warm API reads — stamped uid + cached-at, same shape the GET handler
     // writes, so offline tabs have real data without a first online visit.
     try {
       const apiCache = await cacheFor(API_CACHE);
-      const uid = await requestUid();
       await Promise.allSettled(
         API_WARM.map(async (u) => {
           const res = await fetch(u, { credentials: "include" });
@@ -483,7 +519,7 @@ async function warmCache() {
         })
       );
     } catch { /* API warm is best-effort */ }
-    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+    const succeeded = results.filter((r) => r.status === "fulfilled" && r.value).length;
     // Don't arm the 10-min dedup on a dead-network warm — retry next activate.
     if (succeeded > 0) lastWarmTime = Date.now();
     return succeeded;
@@ -510,7 +546,7 @@ self.addEventListener("install", (event) => {
       )
       .then(() => self.skipWaiting())
   );
-  // NOTE: warmCache is NOT awaited here — blocking install on 7 page fetches
+  // NOTE: warmCache is NOT awaited here — blocking install on page fetches
   // leaves the new SW stuck "installing" on slow connections. Activate warms.
 });
 

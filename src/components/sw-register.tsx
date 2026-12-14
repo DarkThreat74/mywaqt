@@ -5,7 +5,7 @@ import { isNativeApp } from "@/lib/native-bridge";
 
 // Must match CACHE_VERSION in public/sw.js — a mismatch makes the client
 // unregister the worker and reload forever.
-const EXPECTED_SW_VERSION = "waqt-v127";
+const EXPECTED_SW_VERSION = "waqt-v129";
 
 /**
  * Registers the service worker and handles:
@@ -22,7 +22,7 @@ export default function ServiceWorkerRegister() {
     // Version the registration URL itself. A stale controlled page can keep
     // an old /sw.js registration alive even when its response changed; the
     // query key forces the browser to create/update the new worker script.
-    const SW_BUILD = "127";
+    const SW_BUILD = "129";
     // Skip SW registration inside native app — it caches stale assets in the WebView.
     // Also unregister any worker that ever got registered on this origin in the
     // WebView (earlier build, future WebView gaining SW support) — a lingering
@@ -37,6 +37,15 @@ export default function ServiceWorkerRegister() {
     }
     if (!("serviceWorker" in navigator)) return;
 
+    // focus + visibilitychange usually fire together; one update check per
+    // minute is enough and avoids duplicate /sw.js requests on every refocus.
+    let lastWorkerRefresh = 0;
+    const refreshWorker = () => {
+      if (Date.now() - lastWorkerRefresh < 60_000) return;
+      lastWorkerRefresh = Date.now();
+      void navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => {});
+    };
+
     // Register the service worker
     // updateViaCache: 'none' ensures the browser always fetches a fresh sw.js
     // from the network, never from the HTTP cache — critical for SW updates.
@@ -48,14 +57,6 @@ export default function ServiceWorkerRegister() {
         // deployment instead of waiting for browser heuristics.
         void registration.update().catch(() => {});
         registration.active?.postMessage({ type: "GET_VERSION" });
-        // focus + visibilitychange usually fire together; one update check per
-        // minute is enough and avoids duplicate /sw.js requests on every refocus.
-        let lastWorkerRefresh = 0;
-        const refreshWorker = () => {
-          if (Date.now() - lastWorkerRefresh < 60_000) return;
-          lastWorkerRefresh = Date.now();
-          void registration.update().catch(() => {});
-        };
         window.addEventListener("focus", refreshWorker);
         document.addEventListener("visibilitychange", refreshWorker);
         // Listen for new SW updates
@@ -170,18 +171,20 @@ export default function ServiceWorkerRegister() {
     // Installed PWAs are usually granted this; harmless if denied.
     navigator.storage?.persist?.().catch(() => {});
 
-    // ── Warm RSC payloads for every app route ──
+    // ── Warm RSC payloads for launch routes ──
     // Next's own router cache can't serve force-dynamic pages — every tap pays
     // a full roundtrip unless the SW has the Flight payload. Firing a real
-    // (non-prefetch) RSC request per route lets the SW store each response;
-    // first taps become cache hits. Staggered to idle so hydration wins.
+    // (non-prefetch) RSC request lets the SW store each response; first taps
+    // become cache hits. Staggered to idle so hydration wins.
     const APP_ROUTES = [
       "/calendar/day", "/calendar/month", "/prayer", "/goals",
       "/quran", "/quran-tester", "/workout", "/settings",
+      "/calendar/list", "/store", "/friends", "/messages",
+      "/subscriptions", "/settings/misc", "/profile", "/guide",
     ];
-    // Each warm = 8 full force-dynamic page renders server-side. Once an
-    // hour is plenty — SW page/RSC caches persist across boots, so repeat
-    // warms inside the window re-fetch identical payloads.
+    // Client warm stays on the launch routes; the SW warms the wider drawer
+    // pages itself. Once an hour is plenty — SW caches persist across boots.
+    const RSC_WARM_ROUTES = APP_ROUTES.slice(0, 8);
     const RSC_WARM_KEY = "waqt:rsc-warm";
     const warmRsc = () => {
       try {
@@ -189,15 +192,22 @@ export default function ServiceWorkerRegister() {
         if (Date.now() - last < 60 * 60 * 1000) return;
         localStorage.setItem(RSC_WARM_KEY, String(Date.now()));
       } catch { /* storage blocked — warm anyway */ }
+      const idle = (cb: () => void) => {
+        if (typeof requestIdleCallback === "function") {
+          requestIdleCallback(cb, { timeout: 3000 });
+        } else {
+          setTimeout(cb, 800);
+        }
+      };
       let i = 0;
       const step = () => {
-        if (i >= APP_ROUTES.length) return;
-        const href = APP_ROUTES[i++];
+        if (i >= RSC_WARM_ROUTES.length) return;
+        const href = RSC_WARM_ROUTES[i++];
         fetch(href, { headers: { RSC: "1", "Next-Url": location.pathname } })
           .catch(() => {})
-          .finally(() => { requestIdleCallback(step, { timeout: 3000 }); });
+          .finally(() => idle(step));
       };
-      requestIdleCallback(step, { timeout: 3000 });
+      idle(step);
     };
     if (navigator.onLine) warmRsc();
 
@@ -270,6 +280,8 @@ export default function ServiceWorkerRegister() {
       clearInterval(interval);
       navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
       navigator.serviceWorker.removeEventListener("message", handleMessage);
+      window.removeEventListener("focus", refreshWorker);
+      document.removeEventListener("visibilitychange", refreshWorker);
       window.removeEventListener("online", handleOnline);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("error", handleFatal);
