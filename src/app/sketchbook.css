@@ -181,6 +181,64 @@ html[data-skin="sketchbook"] [data-app-root] .sk-subtitle {
   letter-spacing: 0.01em;
 }
 
+/* Page header copied from the handoff .hd/.x/.pill pattern. */
+html[data-skin="sketchbook"] [data-app-root] .sk-topbar {
+  min-height: 48px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-back {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font-family: var(--font-sketch);
+  font-size: 32px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-back {
+  filter: url(#rough);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-topchip {
+  flex: none;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  border: 1.4px solid var(--color-ink);
+  border-radius: var(--pa);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  padding: 2px 11px;
+  font-family: var(--font-sketch);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-topchip {
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-crow {
+  scrollbar-width: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-crow::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-coach-label {
+  font-family: var(--font-sketch);
+  letter-spacing: 0.04em;
+}
+
 html[data-skin="sketchbook"] [data-app-root] .sk-segment {
   gap: 2px;
   padding: 2px;
@@ -995,4 +1053,162 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid .sk-e
   border-radius: 4px;
   background: currentColor;
   filter: url(#roughS);
+}
+
+/* Workout, friends and money — copied from source/v18.css and mapped to the
+   production hooks. */
+html[data-skin="sketchbook"] [data-app-root] .sk-doodle {
+  display: inline-block;
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-doodle::before {
+  width: 100%;
+  height: 100%;
+  margin-left: 0;
+  vertical-align: top;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-coach {
+  display: block;
+  overflow: visible;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-coach > div {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-coach p:first-of-type {
+  color: var(--color-ink) !important;
+  font-family: var(--font-sketch);
+  font-size: 17px !important;
+  line-height: 1.2 !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-dx {
+  width: 34px;
+  height: 34px;
+  margin: -8px -8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-muted) !important;
+  font-size: 24px !important;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-stats {
+  align-items: stretch;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-st {
+  min-height: 88px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-st p:nth-child(2) {
+  font-family: var(--font-sketch);
+  font-size: 30px !important;
+  line-height: 1.1;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-warn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-color: var(--color-ink) !important;
+  background: color-mix(in srgb, var(--color-highlight) 45%, var(--color-paper)) !important;
+  color: var(--color-ink) !important;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-dayrow {
+  min-height: 62px;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-dayrow > div > span:first-child {
+  font-size: 17px;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mrow {
+  min-height: 46px;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-orb .sk-ring {
+  stroke: var(--color-ink) !important;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.72;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-orb line {
+  stroke: var(--color-ink) !important;
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.32;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-orb .sk-nd circle:not(:first-child),
+html[data-skin="sketchbook"] [data-app-root] .sk-orb .sk-you circle:not(:first-child) {
+  stroke: var(--color-ink) !important;
+  vector-effect: non-scaling-stroke;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-orb :is(.sk-nd, .sk-you, .sk-ring) {
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-orb .sk-nd:hover circle,
+html[data-skin="sketchbook"] [data-app-root] .sk-orb .sk-nd:focus circle {
+  fill: var(--color-highlight);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-frow {
+  min-height: 62px;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-nextup {
+  position: relative;
+  border: 1.4px solid var(--color-ink);
+  border-radius: var(--wa) !important;
+  background: var(--color-ink) !important;
+  color: var(--color-paper) !important;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-nextup::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.4px solid var(--color-ink);
+  border-radius: inherit;
+  filter: url(#roughB);
+  pointer-events: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-nextup .sk-doodle {
+  width: 34px;
+  height: 34px;
+  color: var(--color-paper);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-pill {
+  border: 1.2px solid transparent;
+  border-radius: var(--pa);
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-mrow2 {
+  min-height: 62px;
+  font-family: var(--font-sketch);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-stamp {
+  border-radius: 50% 46% 52% 48%/47% 53% 46% 54%;
+  outline: 1.4px solid var(--color-ink);
+  outline-offset: 2px;
 }

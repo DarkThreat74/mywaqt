@@ -665,19 +665,24 @@ export default function WorkoutClient() {
 
   return (
     <div className="mx-auto w-full px-4 py-6">
-      <div className="flex items-center justify-between">
-        <h1 className="sk-title sk-art-dumbbell text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Workout</h1>
-        <div className="flex gap-1.5">
-          <Link href="/workout/muscles" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>Muscles</Link>
-          <Link href="/workout/library" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>Library</Link>
-          <Link href="/workout/profile" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>Profile</Link>
-          <Link href="/workout/peak" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-            style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)" }}>Peak</Link>
-        </div>
+      <div className="sk-topbar relative flex items-center justify-between">
+        <button type="button" onClick={() => router.back()} className="sk-back" aria-label="Back">‹</button>
+        <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>workout</h1>
+        <span className="sk-topchip">{days.length} day{days.length === 1 ? "" : "s"}</span>
       </div>
+      <div className="sk-crow mt-3 flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+        <Link href="/workout" aria-current="page" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
+          style={{ borderColor: "var(--color-ink)", backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>today</Link>
+        <Link href="/workout/muscles" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
+          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>muscles</Link>
+        <Link href="/workout/library" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
+          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>library</Link>
+        <Link href="/workout/peak" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
+          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>peak</Link>
+        <Link href="/workout/profile" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
+          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>profile</Link>
+      </div>
+      <p className="sk-coach-label mt-3 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>coach notes</p>
 
 
 
@@ -689,12 +694,13 @@ export default function WorkoutClient() {
         return (
           <div className="mt-4 space-y-2">
             {visible.map((c) => (
-              <div key={c.key} className="sk-card rounded-xl border p-3.5"
+              <div key={c.key} className="sk-card sk-coach rounded-xl border p-3.5"
                 style={{
                   borderColor: c.priority < 30 ? "color-mix(in oklab, var(--color-accent) 45%, var(--color-paper-3))" : "var(--color-paper-3)",
                   backgroundColor: c.priority < 30 ? "color-mix(in oklab, var(--color-accent) 7%, var(--color-paper))" : "var(--color-paper)",
                 }}>
                 <div className="flex items-start justify-between gap-2">
+                  <span className="sk-doodle sk-art-stopwatch" aria-hidden="true" />
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium leading-snug" style={{ color: "var(--color-ink)" }}>{c.title}</p>
                     <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>{c.body}</p>
@@ -702,7 +708,7 @@ export default function WorkoutClient() {
                   </div>
                   <button type="button" aria-label="Dismiss"
                     onClick={() => setCoachDismissed((prev) => new Set([...prev, c.key]))}
-                    className="shrink-0 rounded-full px-1.5 text-sm leading-none"
+                    className="sk-dx shrink-0 rounded-full px-1.5 text-sm leading-none"
                     style={{ color: "var(--color-ink-faint)" }}>×</button>
                 </div>
               </div>
@@ -712,16 +718,16 @@ export default function WorkoutClient() {
       })()}
 
       {insights.hasData && (
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="sk-stats mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {insights.big3 > 0 && (
-            <div className="sk-card rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div className="sk-card sk-st rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Big-3 est. max</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{dispW(insights.big3)}{units}</p>
               <p className="text-[9px]" style={{ color: "var(--color-ink-faint)" }}>bench + squat + deadlift</p>
             </div>
           )}
           {insights.benchTrend != null && (
-            <div className="sk-card rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div className="sk-card sk-st rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Bench trend</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums" style={{ color: insights.benchTrend < 0 ? "var(--color-warmth)" : "var(--color-ink)" }}>
                 {insights.benchTrend >= 0 ? "+" : ""}{insights.benchTrend}%
@@ -730,21 +736,21 @@ export default function WorkoutClient() {
             </div>
           )}
           {insights.plate && (
-            <div className="sk-card rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div className="sk-card sk-st rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Next {insights.plate.name.toLowerCase()} load</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{dispW(insights.plate.kg)}{units}</p>
               <p className="truncate text-[9px]" style={{ color: "var(--color-ink-faint)" }} title={insights.plate.text}>{insights.plate.text}</p>
             </div>
           )}
           {insights.nutrition && (
-            <div className="sk-card rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div className="sk-card sk-st rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Est. TDEE · protein</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{insights.nutrition.tdee.toLocaleString()}<span className="text-[10px] font-normal" style={{ color: "var(--color-ink-muted)" }}> kcal</span></p>
               <p className="text-[9px]" style={{ color: "var(--color-ink-faint)" }}>{insights.nutrition.protein}g protein/day</p>
             </div>
           )}
           {insights.tonWeek > 0 && (
-            <div className="sk-card rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div className="sk-card sk-st rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>This week</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>{dispTon(insights.tonWeek)}</p>
               <p className="text-[9px]" style={{ color: "var(--color-ink-faint)" }}>
@@ -753,7 +759,7 @@ export default function WorkoutClient() {
             </div>
           )}
           {insights.recovering > 0 && (
-            <div className="sk-card rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div className="sk-card sk-st rounded-xl border p-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <p className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>Still recovering</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums" style={{ color: "var(--color-warmth)" }}>{insights.recovering}</p>
               <p className="text-[9px]" style={{ color: "var(--color-ink-faint)" }}>muscles trained &lt;48h ago</p>
@@ -765,7 +771,7 @@ export default function WorkoutClient() {
       <div className="mt-6 space-y-2">
         {days.map((d) => (
           <button key={d.id} type="button" onClick={() => { setActionDay(d); setConfirmDeleteDay(false); }}
-            className="sk-card flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors hover:bg-[var(--color-paper-2)]"
+            className="sk-card sk-dayrow flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors hover:bg-[var(--color-paper-2)]"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "color-mix(in oklab, var(--color-accent) 6%, var(--color-paper))" }}>
             <div className="min-w-0">
               <span className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>{d.name}</span>
@@ -799,7 +805,7 @@ export default function WorkoutClient() {
       </div>
 
       {volumeSpike && (
-        <div className="mt-3 rounded-lg border px-3 py-2 text-[11px]"
+        <div className="sk-warn mt-3 rounded-lg border px-3 py-2 text-[11px]"
           style={{ borderColor: "var(--color-warmth)", color: "var(--color-warmth)" }}>
           Volume spiked &gt;30% over last week — injury-risk territory. Consider holding this week&apos;s load.
         </div>
@@ -814,7 +820,7 @@ export default function WorkoutClient() {
           </p>
           <div className="flex flex-col gap-1.5">
             {skillProgress.map((sp) => (
-              <div key={sp.treeKey} className="rounded-xl border px-3 py-2"
+              <div key={sp.treeKey} className="sk-card sk-mrow rounded-xl border px-3 py-2"
                 style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold" style={{ color: "var(--color-ink)" }}>{sp.treeName}</span>

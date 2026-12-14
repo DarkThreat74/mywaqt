@@ -821,22 +821,8 @@ export default function FriendsClient() {
           >
             <ArrowLeft className="h-4.5 w-4.5" />
           </Link>
-          <h1 className="sk-title sk-art-orbit flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>Friends</h1>
-          <button
-            onClick={importFromContacts}
-            disabled={importing}
-            className="sk-chip flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-80 disabled:opacity-50"
-            style={{ color: "var(--color-ink-muted)", border: "1px solid var(--color-paper-3)" }}
-          >
-            <ContactRound className="h-3.5 w-3.5" /> {importing ? "Importing…" : "Import"}
-          </button>
-          <button
-            onClick={() => openSheet("new")}
-            className="sk-primary flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-opacity hover:opacity-80"
-            style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
-          >
-            <Plus className="h-3.5 w-3.5" /> Add
-          </button>
+          <h1 className="sk-title flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>friends</h1>
+          <span className="sk-topchip">{friends.length} people</span>
         </div>
       </div>
 
@@ -882,9 +868,9 @@ export default function FriendsClient() {
             {/* The orbit is decorative-fast for sighted users; every node is
                 also keyboard-focusable, and the tier lists below are the full
                 accessible equivalent. */}
-            <svg viewBox="0 0 100 100" className="h-full w-full" role="group" aria-label="Friend orbit map">
+            <svg viewBox="0 0 100 100" className="sk-orb h-full w-full" role="group" aria-label="Friend orbit map">
               {TIERS.map((t, i) => (
-                <circle key={i} cx="50" cy="50" r={t.r * 50} fill="none" stroke="var(--color-paper-3)" strokeWidth="0.3" />
+                <circle key={i} className="sk-ring" cx="50" cy="50" r={t.r * 50} fill="none" stroke="var(--color-paper-3)" strokeWidth="0.3" />
               ))}
               {edges.map(([a, b], k) => (
                 <line
@@ -895,6 +881,7 @@ export default function FriendsClient() {
               ))}
               {/* You — tap opens your card */}
               <g
+                className="sk-you"
                 onClick={() => openSheet("self")}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet("self"); } }}
                 role="button" tabIndex={0} aria-label="Your card"
@@ -913,6 +900,7 @@ export default function FriendsClient() {
               {nodes.map((n, i) => (
                 <g
                   key={n.f.id}
+                  className="sk-nd"
                   onClick={() => openSheet(n.f)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(n.f); } }}
                   role="button" tabIndex={0} aria-label={`${n.f.name} — ${TIERS[n.tier].label}`}
@@ -946,6 +934,25 @@ export default function FriendsClient() {
             </p>
           </div>
         )}
+        {(friends.length > 0 || loaded) && (
+          <div className="mt-4 flex justify-center gap-2">
+            <button
+              onClick={importFromContacts}
+              disabled={importing}
+              className="sk-chip flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-80 disabled:opacity-50"
+              style={{ color: "var(--color-ink-muted)", border: "1px solid var(--color-paper-3)" }}
+            >
+              <ContactRound className="h-3.5 w-3.5" /> {importing ? "importing…" : "import"}
+            </button>
+            <button
+              onClick={() => openSheet("new")}
+              className="sk-primary flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-opacity hover:opacity-80"
+              style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
+            >
+              <Plus className="h-3.5 w-3.5" /> add
+            </button>
+          </div>
+        )}
         <input
           ref={selfRef}
           type="file"
@@ -973,7 +980,7 @@ export default function FriendsClient() {
                   <button
                     key={f.id}
                     onClick={() => openSheet(f)}
-                    className="flex w-full items-center gap-3 border-b py-3 text-left last:border-b-0"
+                    className="sk-frow flex w-full items-center gap-3 border-b py-3 text-left last:border-b-0"
                     style={{ borderColor: "var(--color-paper-3)" }}
                   >
                     <Avatar f={f} size={40} />

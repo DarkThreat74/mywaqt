@@ -481,9 +481,13 @@ export default function SubscriptionsClient() {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Header */}
-      <h1 className="sk-title sk-art-wallet text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
-        Money
-      </h1>
+      <div className="sk-topbar relative flex items-center justify-between">
+        <button type="button" onClick={() => window.history.back()} className="sk-back" aria-label="Back">‹</button>
+        <h1 className="sk-title text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
+          money
+        </h1>
+        <span className="sk-topchip">{new Date(calYear, calMonth).toLocaleDateString("en-US", { month: "short" }).toLowerCase()}</span>
+      </div>
 
       {/* Money section picker — a dropdown instead of a sideways-scrolling
           tab strip (the per-tag row duplicated the Log modal's selector).
@@ -786,16 +790,13 @@ export default function SubscriptionsClient() {
         <div className="mt-5 flex flex-col">
           {/* Next renewal hero strip */}
           {enriched[0] && (
-            <div
-              className="mb-2 flex items-center gap-3 rounded-xl px-4 py-3"
-              style={{ backgroundColor: "var(--color-accent-faint)" }}
-            >
-              <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: enriched[0].color }} aria-hidden />
-              <p className="min-w-0 flex-1 truncate text-sm" style={{ color: "var(--color-ink)" }}>
-                <span className="font-semibold">Next up:</span>{" "}
+            <div className="sk-nextup mb-2 flex items-center gap-3 rounded-xl px-4 py-3">
+              <span className="sk-doodle sk-art-receipt" aria-hidden="true" />
+              <p className="min-w-0 flex-1 truncate text-sm">
+                <span className="font-semibold">next up:</span>{" "}
                 {enriched[0].company}{enriched[0].plan ? ` ${enriched[0].plan}` : ""} — {formatMoney(enriched[0].amountCents, enriched[0].currency)}
               </p>
-              <span className="shrink-0 text-xs font-semibold tabular-nums" style={{ color: "var(--color-accent)" }}>
+              <span className="sk-pill shrink-0 px-2.5 py-1 text-xs font-semibold tabular-nums">
                 {enriched[0].inDays === 0 ? "today" : `in ${enriched[0].inDays}d`}
               </span>
             </div>
@@ -803,10 +804,10 @@ export default function SubscriptionsClient() {
           {enriched.map((s) => (
             <div
               key={s.id}
-              className="flex items-center gap-3 border-b py-3 last:border-0"
+              className="sk-mrow2 flex items-center gap-3 border-b py-3 last:border-0"
               style={{ borderColor: "var(--color-paper-3)" }}
             >
-              <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} aria-hidden />
+              <div className="sk-stamp h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" style={{ color: "var(--color-ink)" }}>
                   {s.company}
