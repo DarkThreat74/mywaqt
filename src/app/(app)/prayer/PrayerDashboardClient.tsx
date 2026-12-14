@@ -1262,7 +1262,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
   return (
     <div className="mx-auto w-full max-w-4xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8">
       <h1 className="sr-only">Prayer</h1>
-      <p aria-hidden="true" className="sk-title sk-only hidden text-xl font-semibold tracking-tight">prayer</p>
+      <p aria-hidden="true" className="sk-title sk-art-mosque sk-only hidden text-xl font-semibold tracking-tight">prayer</p>
 
       {/* Nudge toast — quick floating confirmation, self-dismisses ~2.6s */}
       {nudgeToast && (

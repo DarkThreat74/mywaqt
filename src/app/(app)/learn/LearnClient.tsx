@@ -113,7 +113,7 @@ export default function LearnClient({
       {/* ── Header ── */}
       <div className="mb-6">
         <h1
-          className="sk-title mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
+          className="sk-title sk-art-book mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
           style={{ color: "var(--color-ink)" }}
         >
           Learn

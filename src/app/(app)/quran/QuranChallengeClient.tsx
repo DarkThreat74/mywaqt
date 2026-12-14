@@ -250,7 +250,7 @@ export default function QuranChallengeClient() {
         <p className="text-center text-3xl leading-none" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }} aria-hidden="true">
           تحدي القرآن
         </p>
-        <h1 className="sk-title mt-2 text-center text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+        <h1 className="sk-title sk-art-book mt-2 text-center text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
           AyaTrace
         </h1>
         <p className="mt-1 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>

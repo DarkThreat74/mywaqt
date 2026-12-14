@@ -303,3 +303,465 @@ html[data-skin="sketchbook"][data-calm="on"] [data-app-root] *::after {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Prototype drawn layer — copied from source/v9.css and adapted only where
+   the production markup uses the sk-* hooks instead of the prototype names. */
+html[data-skin="sketchbook"] [data-app-root] {
+  --wa: 12px 5px 11px 6px/6px 11px 5px 12px;
+  --wb: 6px 12px 5px 11px/11px 5px 12px 6px;
+  --wc: 9px 14px 7px 12px/13px 7px 12px 8px;
+  --pa: 20px 15px 21px 14px/15px 21px 14px 20px;
+  --pb: 14px 21px 15px 20px/21px 14px 20px 15px;
+  --pc: 17px 19px 13px 22px/19px 14px 21px 16px;
+  --rule1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 6' preserveAspectRatio='none'%3E%3Cpath d='M2 3.2 C25 2.2 40 4.2 70 3 S120 2 150 3.4 S210 4.3 240 2.9 S285 2.4 298 3.3' fill='none' stroke='%231F1D1A' stroke-opacity='0.55' stroke-width='1.3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --rule2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 6' preserveAspectRatio='none'%3E%3Cpath d='M2 2.8 C30 3.8 55 2 90 3.2 S140 4.2 175 2.9 S235 2 262 3.4 S290 3.9 298 2.9' fill='none' stroke='%231F1D1A' stroke-opacity='0.55' stroke-width='1.3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --rule3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 6' preserveAspectRatio='none'%3E%3Cpath d='M2 3.5 C20 2.6 50 3.9 85 2.7 S135 2.4 170 3.6 S225 4 255 3 S288 2.7 298 3.1' fill='none' stroke='%231F1D1A' stroke-opacity='0.55' stroke-width='1.3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --swash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 9' preserveAspectRatio='none'%3E%3Cpath d='M3 5 C40 2.5 70 7 110 4 S170 2.5 210 5.5 S270 3 297 4.6' fill='none' stroke='%23E39AA8' stroke-opacity='0.95' stroke-width='3.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --under: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M2 6 C18 2 34 9 52 4 S86 2.5 98 5' fill='none' stroke='%231F1D1A' stroke-opacity='0.95' stroke-width='2.4' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+
+html[data-skin="sketchbook"][data-theme="dark"] [data-app-root] {
+  --rule1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 6' preserveAspectRatio='none'%3E%3Cpath d='M2 3.2 C25 2.2 40 4.2 70 3 S120 2 150 3.4 S210 4.3 240 2.9 S285 2.4 298 3.3' fill='none' stroke='%23E9E4D3' stroke-opacity='0.55' stroke-width='1.3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --rule2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 6' preserveAspectRatio='none'%3E%3Cpath d='M2 2.8 C30 3.8 55 2 90 3.2 S140 4.2 175 2.9 S235 2 262 3.4 S290 3.9 298 2.9' fill='none' stroke='%23E9E4D3' stroke-opacity='0.55' stroke-width='1.3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --rule3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 6' preserveAspectRatio='none'%3E%3Cpath d='M2 3.5 C20 2.6 50 3.9 85 2.7 S135 2.4 170 3.6 S225 4 255 3 S288 2.7 298 3.1' fill='none' stroke='%23E9E4D3' stroke-opacity='0.55' stroke-width='1.3' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --under: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 9' preserveAspectRatio='none'%3E%3Cpath d='M2 6 C18 2 34 9 52 4 S86 2.5 98 5' fill='none' stroke='%23E9E4D3' stroke-opacity='0.95' stroke-width='2.4' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Paper column: the prototype keeps every app page inside a narrow notebook
+   column even on desktop. */
+html[data-skin="sketchbook"] [data-app-root] main > * {
+  max-width: 430px;
+}
+
+@media (min-width: 1024px) {
+  html[data-skin="sketchbook"] [data-app-root] main > * {
+    max-width: min(430px, calc(100vw - 16rem));
+  }
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(
+  .sk-card,
+  .sk-event,
+  .sk-study,
+  [role="dialog"],
+  [role="alert"]
+) {
+  border-radius: var(--wa) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(
+  .sk-card,
+  .sk-event,
+  .sk-study
+):nth-child(3n+2) {
+  border-radius: var(--wb) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(
+  .sk-card,
+  .sk-event,
+  .sk-study
+):nth-child(3n) {
+  border-radius: var(--wc) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(
+  .sk-chip,
+  .sk-primary,
+  .sk-segment > *,
+  .sk-fab,
+  .sk-icon-btn,
+  input,
+  select,
+  textarea
+) {
+  border-radius: var(--pa) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(
+  .sk-chip,
+  .sk-primary,
+  .sk-segment > *
+):nth-child(3n+2) {
+  border-radius: var(--pb) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(
+  .sk-chip,
+  .sk-primary,
+  .sk-segment > *
+):nth-child(3n) {
+  border-radius: var(--pc) !important;
+}
+
+/* Pen outlines: a second wobbly stroke over the real border, using the exact
+   SVG displacement filters embedded by the app shell. */
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.sk-card, .sk-event, .sk-study) {
+  position: relative;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.sk-card, .sk-event)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.4px solid var(--color-ink);
+  border-radius: inherit;
+  filter: url(#roughB);
+  pointer-events: none;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-study::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.4px solid var(--color-highlight);
+  border-radius: inherit;
+  filter: url(#roughB);
+  pointer-events: none;
+}
+
+/* Squiggly rules replacing straight borders. */
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid .border-t,
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-card > * + *,
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-card :is(.border-t, .border-b) {
+  border-color: transparent !important;
+  background-image: var(--rule1);
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+  background-position: 0 0;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid .border-t:nth-child(2n),
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-card > * + *:nth-child(2n) {
+  background-image: var(--rule2);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid .border-t:nth-child(3n),
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-card > * + *:nth-child(3n) {
+  background-image: var(--rule3);
+}
+
+/* Title composition copied from .dt h1/.ttl h1: centered, pink swash, optional
+   clipped-art doodle immediately after the words. */
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-title {
+  display: inline-block;
+  width: auto;
+  margin-inline: auto;
+  padding-bottom: 8px;
+  padding-right: 0;
+  background: var(--swash) 50% 100%/100% 9px no-repeat;
+  text-align: center;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-title::after {
+  content: none;
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-title {
+  line-height: 1.25;
+}
+
+html[data-skin="sketchbook"] [data-app-root] :is(
+  .sk-art-mosque,
+  .sk-art-moon,
+  .sk-art-lantern,
+  .sk-art-book,
+  .sk-art-pencil,
+  .sk-art-clip,
+  .sk-art-leaf,
+  .sk-art-sprout,
+  .sk-art-cup,
+  .sk-art-dumbbell,
+  .sk-art-barbell,
+  .sk-art-kettlebell,
+  .sk-art-stopwatch,
+  .sk-art-flame,
+  .sk-art-trophy,
+  .sk-art-scale,
+  .sk-art-tape,
+  .sk-art-camera,
+  .sk-art-pulse,
+  .sk-art-shoe,
+  .sk-art-receipt,
+  .sk-art-coins,
+  .sk-art-gaspump,
+  .sk-art-scissors,
+  .sk-art-wallet,
+  .sk-art-tag,
+  .sk-art-orbit,
+  .sk-art-heart,
+  .sk-art-chat,
+  .sk-art-eyeoff,
+  .sk-art-sparkle
+)::before {
+  content: "";
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-left: 0.35em;
+  vertical-align: -0.08em;
+  background: var(--sk-art) center/contain no-repeat;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] [class*="sk-art-"]::before {
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] [data-app-root] .sk-art-mosque { --sk-art: url("/assets/sketchbook/doodles/mosque.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-moon { --sk-art: url("/assets/sketchbook/doodles/moon.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-lantern { --sk-art: url("/assets/sketchbook/doodles/lantern.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-book { --sk-art: url("/assets/sketchbook/doodles/book.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-pencil { --sk-art: url("/assets/sketchbook/doodles/pencil.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-clip { --sk-art: url("/assets/sketchbook/doodles/clip.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-leaf { --sk-art: url("/assets/sketchbook/doodles/leaf.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-sprout { --sk-art: url("/assets/sketchbook/doodles/sprout.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-cup { --sk-art: url("/assets/sketchbook/doodles/cup.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-dumbbell { --sk-art: url("/assets/sketchbook/doodles/dumbbell.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-barbell { --sk-art: url("/assets/sketchbook/doodles/barbell.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-kettlebell { --sk-art: url("/assets/sketchbook/doodles/kettlebell.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-stopwatch { --sk-art: url("/assets/sketchbook/doodles/stopwatch.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-flame { --sk-art: url("/assets/sketchbook/doodles/flame.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-trophy { --sk-art: url("/assets/sketchbook/doodles/trophy.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-scale { --sk-art: url("/assets/sketchbook/doodles/scale.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-tape { --sk-art: url("/assets/sketchbook/doodles/tape.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-camera { --sk-art: url("/assets/sketchbook/doodles/camera.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-pulse { --sk-art: url("/assets/sketchbook/doodles/pulse.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-shoe { --sk-art: url("/assets/sketchbook/doodles/shoe.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-receipt { --sk-art: url("/assets/sketchbook/doodles/receipt.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-coins { --sk-art: url("/assets/sketchbook/doodles/coins.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-gaspump { --sk-art: url("/assets/sketchbook/doodles/gaspump.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-scissors { --sk-art: url("/assets/sketchbook/doodles/scissors.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-wallet { --sk-art: url("/assets/sketchbook/doodles/wallet.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-tag { --sk-art: url("/assets/sketchbook/doodles/tag.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-orbit { --sk-art: url("/assets/sketchbook/doodles/orbit.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-heart { --sk-art: url("/assets/sketchbook/doodles/heart.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-chat { --sk-art: url("/assets/sketchbook/doodles/chat.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-eyeoff { --sk-art: url("/assets/sketchbook/doodles/eyeoff.svg"); }
+html[data-skin="sketchbook"] [data-app-root] .sk-art-sparkle { --sk-art: url("/assets/sketchbook/doodles/sparkle.svg"); }
+
+/* Shell chrome copied from the prototype's .tabs/.hd treatment. */
+html[data-skin="sketchbook"] [data-app-root] header.app-chrome {
+  border-bottom: 0 !important;
+  background: var(--color-paper) var(--rule1) 0 100%/100% 5px no-repeat !important;
+}
+html[data-skin="sketchbook"] [data-app-root] header.app-chrome > span:first-child,
+html[data-skin="sketchbook"] [data-app-root] header.app-chrome > span:first-child a {
+  color: var(--color-ink) !important;
+  font-family: var(--font-sketch) !important;
+  font-weight: 700;
+}
+@media (max-width: 1023px) {
+  html[data-skin="sketchbook"] [data-app-root] nav.app-chrome {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 0 !important;
+    background: var(--color-paper) var(--rule1) 0 0/100% 5px no-repeat !important;
+    box-shadow: none !important;
+  }
+  html[data-skin="sketchbook"] [data-app-root] nav.app-chrome a {
+    min-height: 58px;
+    color: var(--color-ink) !important;
+    font-family: var(--font-sketch) !important;
+  }
+  html[data-skin="sketchbook"] [data-app-root] nav.app-chrome a[aria-current]::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: 26%;
+    right: 26%;
+    height: 9px;
+    background: var(--under) center/100% 100% no-repeat;
+  }
+  html[data-skin="sketchbook"] [data-app-root] nav.app-chrome a[aria-current]::after { content: none; }
+}
+html[data-skin="sketchbook"] [data-app-root] aside.app-chrome {
+  border-right: 0 !important;
+  background: var(--color-paper) var(--rule2) 100% 0/5px 100% no-repeat !important;
+}
+html[data-skin="sketchbook"] [data-app-root] aside.app-chrome nav a { border-radius: var(--pa) !important; }
+html[data-skin="sketchbook"] [data-app-root] aside.app-chrome nav a[aria-current] {
+  color: var(--color-ink) !important;
+  background-color: var(--color-highlight) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] aside.app-chrome nav a[aria-current]::after { content: none; }
+
+/* Calendar page: match .tl — no card shell, wavy grid, ink time gutter, pink
+   now-line and outlined event slips. */
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent;
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid :is(.sk-prayer-pill, .sk-reminder-pill) {
+  border: 1.3px solid var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid :is(.sk-prayer-pill, .sk-reminder-pill) {
+  border-radius: var(--pa) !important;
+  filter: url(#roughS);
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-event {
+  border-color: var(--color-ink) !important;
+  color: var(--color-ink) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-event * { color: inherit; }
+
+/* Prototype .btn/.chip/.seg mapped onto the real hooks. */
+html[data-skin="sketchbook"] [data-app-root] .sk-chip {
+  min-height: 44px;
+  border-width: 1.4px;
+  font-family: var(--font-sketch);
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-chip { filter: url(#roughS); }
+html[data-skin="sketchbook"] [data-app-root] .sk-chip:is([aria-pressed="true"], [aria-selected="true"]) {
+  color: var(--color-paper) !important;
+  background-color: var(--color-ink) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 0 !important;
+  color: var(--color-paper) !important;
+  background: transparent !important;
+  font-family: var(--font-sketch);
+  font-weight: 650;
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-ink);
+  filter: url(#roughB);
+}
+html[data-skin="sketchbook"][data-drawn="off"] [data-app-root] .sk-primary { background-color: var(--color-ink) !important; }
+html[data-skin="sketchbook"] [data-app-root] .sk-segment {
+  border-width: 1.4px !important;
+  font-family: var(--font-sketch);
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-segment { filter: url(#roughS); }
+html[data-skin="sketchbook"] [data-app-root] .sk-segment > :is([aria-pressed="true"], [aria-current], [aria-selected="true"]) {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-paper) !important;
+  background-color: transparent !important;
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-segment > :is([aria-pressed="true"], [aria-current], [aria-selected="true"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-ink);
+  filter: url(#roughB);
+}
+html[data-skin="sketchbook"] [data-app-root] :is(.sk-stamp, .sk-icon-btn, .sk-fab) { position: relative; }
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.sk-stamp, .sk-icon-btn, .sk-fab)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.4px solid var(--color-ink);
+  border-radius: inherit;
+  filter: url(#roughS);
+  pointer-events: none;
+}
+html[data-skin="sketchbook"] [data-app-root] :is(input, select, textarea) {
+  border-color: var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+  box-shadow: none !important;
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(input, select, textarea) { filter: url(#roughS); }
+
+/* Keep the prototype's “everything is drawn” treatment on real Tailwind cards
+   that already exist in the app markup, not only the newer sk-card hook. */
+html[data-skin="sketchbook"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"] {
+  border-color: var(--color-ink) !important;
+  background-color: var(--color-paper) !important;
+  box-shadow: none !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill) {
+  position: relative;
+  border-radius: var(--wa) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):nth-child(3n+2) {
+  border-radius: var(--wb) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill):nth-child(3n) {
+  border-radius: var(--wc) !important;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, section, article, fieldset, ul)[class*="rounded-"][class*=" border"]:not(.sk-segment):not(.sk-prayer-pill):not(.sk-reminder-pill)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.35px solid var(--color-ink);
+  border-radius: inherit;
+  filter: url(#roughB);
+  pointer-events: none;
+}
+
+/* The prototype keeps the small moon doodle in the app chrome. */
+html[data-skin="sketchbook"] [data-app-root] header.app-chrome > div:last-child::before,
+html[data-skin="sketchbook"] [data-app-root] aside.app-chrome > div:first-child::after {
+  content: "";
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: url("/assets/sketchbook/doodles/moon.svg") center/contain no-repeat;
+}
+
+html[data-skin="sketchbook"] [data-app-root] aside.app-chrome > div:first-child::after {
+  margin-right: 0;
+  margin-left: auto;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] header.app-chrome > div:last-child::before,
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] aside.app-chrome > div:first-child::after {
+  filter: url(#roughS);
+}
+
+/* Inputs, table-like rows, and list separators get the wavy rule rather than
+   hairline rectangles. */
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(.border-t, .border-b):not(.sk-cal-grid):not([class*="rounded-"]) {
+  border-color: transparent !important;
+  background-image: var(--rule1);
+  background-repeat: no-repeat;
+  background-size: 100% 5px;
+  background-position: 0 0;
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(.border-t, .border-b):not(.sk-cal-grid):not([class*="rounded-"]):nth-child(2n) {
+  background-image: var(--rule2);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(.border-t, .border-b):not(.sk-cal-grid):not([class*="rounded-"]):nth-child(3n) {
+  background-image: var(--rule3);
+}
+
+/* Handoff copy uses quiet, lowercase-looking notebook titles. The real copy
+   stays unchanged; the font treatment carries the page. */
+html[data-skin="sketchbook"] [data-app-root] .sk-title {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* The drawn cards should read as paper, even when the classic component had
+   a translucent/blurred material. */
+html[data-skin="sketchbook"] [data-app-root] main :is(.sk-card, .sk-event, .sk-study, .sk-chip, .sk-segment) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

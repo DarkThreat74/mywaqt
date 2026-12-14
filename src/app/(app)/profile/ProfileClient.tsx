@@ -323,7 +323,7 @@ export default function ProfileClient({ userId }: { userId?: string } = {}) {
             )}
           </div>
         )}
-        <h1 className="sk-title mt-4 text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>{p.name}</h1>
+        <h1 className="sk-title sk-art-heart mt-4 text-2xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>{p.name}</h1>
         {p.isHifidh && (
           <span
             className="mt-1.5 text-base"

@@ -371,7 +371,7 @@ export default function PeakPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-6">
         <Link href="/workout" className="text-xs" style={{ color: "var(--color-ink-muted)" }}>← Workout</Link>
-        <h1 className="sk-title mt-3 text-2xl font-semibold" style={{ color: "var(--color-ink)" }}>Define your peak physique</h1>
+        <h1 className="sk-title sk-art-trophy mt-3 text-2xl font-semibold" style={{ color: "var(--color-ink)" }}>Define your peak physique</h1>
         <div className="mt-3 flex gap-1.5">
           {STEPS.map((st, i) => (
             <span key={st} className="h-1 flex-1 rounded-full"

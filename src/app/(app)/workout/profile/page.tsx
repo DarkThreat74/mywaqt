@@ -225,7 +225,7 @@ export default function WorkoutProfilePage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Profile</h1>
+        <h1 className="sk-title sk-art-scale text-base font-semibold" style={{ color: "var(--color-ink)" }}>Profile</h1>
       </div>
 
       {!loaded && <p className="mt-8 text-center text-xs" style={{ color: "var(--color-ink-muted)" }}>Loading…</p>}

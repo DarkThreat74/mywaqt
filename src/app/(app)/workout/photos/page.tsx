@@ -231,7 +231,7 @@ export default function PhotosPage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout/profile" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Progress photos</h1>
+        <h1 className="sk-title sk-art-camera text-base font-semibold" style={{ color: "var(--color-ink)" }}>Progress photos</h1>
       </div>
       <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>
         Guided check-in — front, side, back. Match the pose guide to capture; your last photo becomes the guide next time.

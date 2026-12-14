@@ -481,7 +481,7 @@ export default function TalksClient() {
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="sk-title text-xl font-semibold tracking-tight sm:text-2xl" style={{ color: "var(--color-ink)" }}>{selectedFolder.name}</h1>
+              <h1 className="sk-title sk-art-book text-xl font-semibold tracking-tight sm:text-2xl" style={{ color: "var(--color-ink)" }}>{selectedFolder.name}</h1>
               <p className="mt-0.5 text-sm" style={{ color: folderColorTokens.text }}>
                 {completedCount}/{totalCount} {totalCount === 1 ? "talk" : "talks"} listened
               </p>
@@ -566,7 +566,7 @@ export default function TalksClient() {
       {/* Header */}
       <div className="mb-6">
         <h1
-          className="sk-title mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
+          className="sk-title sk-art-book mb-2 text-2xl font-semibold tracking-tight sm:text-3xl"
           style={{ color: "var(--color-ink)" }}
         >
           Talks library

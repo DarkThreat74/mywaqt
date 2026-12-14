@@ -128,7 +128,7 @@ export default function MiscClient({ initialTab = "planner" }: { initialTab?: Ta
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Miscellaneous</h1>
+          <h1 className="sk-title sk-art-sprout text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Miscellaneous</h1>
           <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>Optional tweaks — nothing here needs fixing</p>
         </div>
       </div>

@@ -32,7 +32,7 @@ export default function StudyClient() {
       {/* Header */}
       <div className="mb-5 flex items-start justify-between gap-3">
         <div>
-          <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Study</h1>
+          <h1 className="sk-title sk-art-cup text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Study</h1>
           <p className="mt-0.5 text-xs" style={{ color: "var(--color-ink-muted)" }}>
             Focus tools — timers, noise, breathing, fidgets
           </p>

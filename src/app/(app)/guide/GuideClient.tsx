@@ -1020,7 +1020,7 @@ export default function GuideClient() {
           <p className="text-[11px] font-medium uppercase tracking-[0.24em]" style={{ color: "var(--color-accent)" }}>
             Chapter {idx + 1} · {s.kicker}
           </p>
-          <h2 className="sk-title mt-3 text-3xl font-semibold tracking-tight sm:text-4xl" style={{ color: "var(--color-ink)" }}>
+          <h2 className="sk-title sk-art-book mt-3 text-3xl font-semibold tracking-tight sm:text-4xl" style={{ color: "var(--color-ink)" }}>
             {s.title}
           </h2>
 

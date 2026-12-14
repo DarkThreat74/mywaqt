@@ -1327,7 +1327,7 @@ export default function HomeworkClient({
           one compact line so mobile keeps it to a single row under the title. */}
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="sk-title text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
+          <h1 className="sk-title sk-art-clip text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
             Homework
           </h1>
           {mounted && (

@@ -821,7 +821,7 @@ export default function FriendsClient() {
           >
             <ArrowLeft className="h-4.5 w-4.5" />
           </Link>
-          <h1 className="sk-title flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>Friends</h1>
+          <h1 className="sk-title sk-art-orbit flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>Friends</h1>
           <button
             onClick={importFromContacts}
             disabled={importing}

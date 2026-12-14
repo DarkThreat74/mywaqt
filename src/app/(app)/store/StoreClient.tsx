@@ -94,7 +94,7 @@ export default function StoreClient() {
           >
             <ArrowLeft className="h-4.5 w-4.5" />
           </Link>
-          <h1 className="sk-title flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
+          <h1 className="sk-title sk-art-tag flex-1 text-center text-xl font-bold tracking-tight" style={{ color: "var(--color-ink)" }}>
             Store
           </h1>
           <button

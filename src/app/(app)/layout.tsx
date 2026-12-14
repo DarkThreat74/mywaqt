@@ -153,6 +153,28 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <OnboardingGuard completed={onboardingCompleted} step={gate.onboardingStep} userId={session.userId} />
     <ShellMode />
     <div data-app-root className="flex min-h-dvh w-full overflow-x-hidden" style={{ backgroundColor: "var(--color-paper)" }}>
+      {/* Prototype pen-outline filters. They only render when the sketchbook
+          skin opt-in applies filter:url(#…) to a drawn element. */}
+      <svg className="sk-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" />
+          </filter>
+          <filter id="roughB" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="1.9" />
+          </filter>
+          <filter id="roughC" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="1.5" />
+          </filter>
+          <filter id="roughS" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="0.9" />
+          </filter>
+        </defs>
+      </svg>
       {/* ── Skip link for keyboard users (WCAG 2.4.1) ── */}
       <a href="#main-content" className="skip-link">
         Skip to main content

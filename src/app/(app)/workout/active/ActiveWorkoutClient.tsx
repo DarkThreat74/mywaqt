@@ -873,7 +873,7 @@ function ActiveInner() {
   if (finished) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <h1 className="sk-title text-xl font-semibold" style={{ color: "var(--color-ink)" }}>{dayName} — done.</h1>
+        <h1 className="sk-title sk-art-trophy text-xl font-semibold" style={{ color: "var(--color-ink)" }}>{dayName} — done.</h1>
         <p className="mt-2 text-sm" style={{ color: "var(--color-ink-muted)" }}>
           {totalDone} sets in {fmt(finalDuration || elapsed)}.
         </p>
@@ -917,7 +917,7 @@ function ActiveInner() {
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <div className="min-w-0 w-full sm:w-auto sm:flex-1">
-            <h1 className="sk-title text-lg font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>{dayName || "Workout"}</h1>
+            <h1 className="sk-title sk-art-dumbbell text-lg font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>{dayName || "Workout"}</h1>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
               {sessionId ? `${totalDone}/${totalPlanned} sets logged` : "Starting your session…"}
               <span>·</span>

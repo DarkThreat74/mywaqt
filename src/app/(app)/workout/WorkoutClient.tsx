@@ -436,7 +436,7 @@ export default function WorkoutClient() {
     return (
       <div className="mx-auto w-full max-w-md px-4 py-12" style={{ animation: "fadeIn .25s ease" }}>
         <button type="button" onClick={() => setStep(null)} className="mb-8 text-xs font-medium" style={{ color: "var(--color-ink-muted)" }}>← Workouts</button>
-        <h1 className="sk-title text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What are we building?</h1>
+        <h1 className="sk-title sk-art-dumbbell text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What are we building?</h1>
         <div className="mt-6 grid grid-cols-2 gap-2">
           {DAY_TEMPLATES.map((t) => (
             <button key={t.name} type="button" onClick={() => pickType(t)}
@@ -460,7 +460,7 @@ export default function WorkoutClient() {
     return (
       <div className="mx-auto w-full max-w-md px-4 py-12" style={{ animation: "fadeIn .25s ease" }}>
         <button type="button" onClick={() => setStep(0)} className="mb-8 text-xs font-medium" style={{ color: "var(--color-ink-muted)" }}>← Back</button>
-        <h1 className="sk-title text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What should we call it?</h1>
+        <h1 className="sk-title sk-art-dumbbell text-xl font-semibold" style={{ color: "var(--color-ink)" }}>What should we call it?</h1>
         <input
           autoFocus value={dayName} onChange={(e) => setDayName(e.target.value)}
           placeholder="Push day, Legs…"
@@ -666,7 +666,7 @@ export default function WorkoutClient() {
   return (
     <div className="mx-auto w-full px-4 py-6">
       <div className="flex items-center justify-between">
-        <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Workout</h1>
+        <h1 className="sk-title sk-art-dumbbell text-lg font-semibold" style={{ color: "var(--color-ink)" }}>Workout</h1>
         <div className="flex gap-1.5">
           <Link href="/workout/muscles" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>Muscles</Link>

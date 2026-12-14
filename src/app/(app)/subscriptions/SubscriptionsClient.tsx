@@ -481,7 +481,7 @@ export default function SubscriptionsClient() {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Header */}
-      <h1 className="sk-title text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
+      <h1 className="sk-title sk-art-wallet text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
         Money
       </h1>
 

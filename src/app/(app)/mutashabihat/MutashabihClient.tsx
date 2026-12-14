@@ -315,7 +315,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </div>
       <div className="mt-2 text-center">
         <p className="text-lg" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>مُتَشَابِه</p>
-        <h1 className="sk-title text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>Mutashabih</h1>
+        <h1 className="sk-title sk-art-book text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>Mutashabih</h1>
         <p className="mt-0.5 text-xs" style={{ color: "var(--color-ink-muted)" }}>The verses that look alike — train the difference.</p>
       </div>
       {children}

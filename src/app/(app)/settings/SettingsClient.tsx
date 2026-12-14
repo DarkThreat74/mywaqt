@@ -1367,7 +1367,7 @@ export default function SettingsClient({
 
   return (
     <div className="mx-auto w-full max-w-2xl overflow-x-hidden px-4 py-6 sm:px-6 sm:py-10 lg:max-w-4xl">
-      <h1 className="sk-title mb-6 text-xl font-semibold tracking-tight sm:mb-8 sm:text-2xl" style={{ color: "var(--color-ink)" }}>
+      <h1 className="sk-title sk-art-sprout mb-6 text-xl font-semibold tracking-tight sm:mb-8 sm:text-2xl" style={{ color: "var(--color-ink)" }}>
         Settings
       </h1>
 

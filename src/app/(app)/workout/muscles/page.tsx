@@ -87,7 +87,7 @@ export default function MusclesPage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Muscle recovery</h1>
+        <h1 className="sk-title sk-art-pulse text-base font-semibold" style={{ color: "var(--color-ink)" }}>Muscle recovery</h1>
         <button type="button" onClick={() => setXray(true)}
           className="sk-chip ml-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium"
           style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)", background: "var(--color-paper)" }}>

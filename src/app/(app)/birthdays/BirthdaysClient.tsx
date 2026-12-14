@@ -486,7 +486,7 @@ export default function BirthdaysClient() {
           <p className="text-[11px] font-medium uppercase tracking-[0.18em]" style={{ color: "var(--color-accent)" }}>
             People
           </p>
-          <h1 className="sk-title mt-1 text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
+          <h1 className="sk-title sk-art-heart mt-1 text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
             Birthdays
           </h1>
         </div>

@@ -343,7 +343,7 @@ export default function GoalsPageClient({
 
   return (
     <div className="flex min-h-dvh flex-col" style={{ backgroundColor: "var(--color-paper)" }}>
-      <p aria-hidden="true" className="sk-title sk-only hidden pt-5 text-xl font-semibold tracking-tight">planner</p>
+      <p aria-hidden="true" className="sk-title sk-art-pencil sk-only hidden pt-5 text-xl font-semibold tracking-tight">planner</p>
       {/* ── Tab bar ── */}
       <div
         className="sticky top-0 z-30 border-b lg:top-0"

@@ -47,7 +47,7 @@ export default function LibraryPage() {
     <div className="page-fade mx-auto w-full px-4 py-6">
       <div className="flex items-center gap-3">
         <Link href="/workout" className="text-sm" style={{ color: "var(--color-ink-muted)" }}>←</Link>
-        <h1 className="sk-title text-base font-semibold" style={{ color: "var(--color-ink)" }}>Exercise library</h1>
+        <h1 className="sk-title sk-art-book text-base font-semibold" style={{ color: "var(--color-ink)" }}>Exercise library</h1>
         <span className="ml-auto text-[10px]" style={{ color: "var(--color-ink-muted)" }}>{list.length}</span>
       </div>
 
