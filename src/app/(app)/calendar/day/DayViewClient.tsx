@@ -2929,7 +2929,7 @@ export default function DayViewClient({ date }: { date: string }) {
       {/* Floating action button — opens the handoff add sheet directly */}
       <button
         onClick={() => openNewEventForm()}
-        className="sk-fab fixed right-5 bottom-20 z-30 flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform [@media(hover:hover)]:hover:scale-105 lg:bottom-6"
+        className="sk-fab sk-day-fab fixed right-5 bottom-20 z-30 flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform [@media(hover:hover)]:hover:scale-105 lg:bottom-6"
         style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
         aria-label="Add to the page"
       >

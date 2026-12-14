@@ -3206,7 +3206,8 @@ html[data-skin="sketchbook"] .sk-postcard-small .sk-postcard-back b {
   to { transform: none; opacity: 1; }
 }
 
-html[data-skin="sketchbook"] [data-app-root] .sk-fab {
+html[data-skin="sketchbook"] [data-app-root] .sk-day-fab {
+  position: fixed !important;
   left: auto !important;
 }
 
