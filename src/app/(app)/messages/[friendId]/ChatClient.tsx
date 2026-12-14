@@ -85,8 +85,20 @@ export default function ChatClient({ friendId }: { friendId: string }) {
       setMessages((prev) => {
         const pending = prev.filter((m) => m.optimistic);
         if (!since) {
-          // Full refresh — keep still-pending optimistic bubbles at the tail.
-          const fresh = data.messages.filter((m) => !prev.some((p) => p.optimistic && p.content === m.content && p.senderId === m.senderId));
+          // Full refresh — hide only the server row each still-pending
+          // optimistic bubble represents. Identical later sends must stay.
+          const pendingByContent = new Map<string, number>();
+          for (const p of pending) {
+            const key = `${p.senderId}\0${p.content}`;
+            pendingByContent.set(key, (pendingByContent.get(key) ?? 0) + 1);
+          }
+          const fresh = data.messages.filter((m) => {
+            const key = `${m.senderId}\0${m.content}`;
+            const count = pendingByContent.get(key) ?? 0;
+            if (count === 0) return true;
+            pendingByContent.set(key, count - 1);
+            return false;
+          });
           return [...fresh, ...pending];
         }
         // Incremental merge: append new rows, dedupe by id, keep receipts fresh.

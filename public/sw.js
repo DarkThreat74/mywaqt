@@ -21,7 +21,7 @@
  * - Fallback: replay on 'online' event from client
  */
 
-const CACHE_VERSION = "waqt-v129";
+const CACHE_VERSION = "waqt-v130";
 
 // Instant cached-page hits younger than this still paint immediately with a
 // background revalidate (the SWR path). Older hits fall into network-first —
@@ -55,6 +55,10 @@ const CURRENT_CSP = [
 ].join("; ");
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+// Content-hashed /_next/static chunks validate themselves by URL — keeping
+// them out of the versioned runtime bucket avoids re-downloading the whole
+// app on every service-worker version bump.
+const CHUNK_CACHE = "waqt-next-chunks";
 const API_CACHE = `${CACHE_VERSION}-api`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 const RSC_CACHE = `${CACHE_VERSION}-rsc`;
@@ -63,11 +67,9 @@ const AUDIO_CACHE = "waqt-audio";
 // It is intentionally not cleaned on logout (talks are shared content).
 
 const SKETCHBOOK_ASSETS = [
-  "barbell", "book", "cable", "camera", "chat", "clip", "coins", "cup",
-  "dumbbell", "eyeoff", "flame", "gaspump", "heart", "kettlebell", "lantern",
-  "leaf", "moon", "mosque", "orbit", "pencil", "pullup", "pulse", "receipt",
-  "scale", "scissors", "shoe", "sparkle", "sprout", "stopwatch", "tag",
-  "tape", "trophy", "wallet",
+  "book", "camera", "chat", "clip", "cup", "dumbbell", "heart", "moon",
+  "mosque", "pencil", "pulse", "receipt", "scale", "sprout", "stopwatch",
+  "tag", "trophy",
 ].map((name) => `/assets/sketchbook/doodles/${name}.svg`).concat([
   "/assets/sketchbook/body/body-front.svg",
   "/assets/sketchbook/body/body-back.svg",
@@ -84,6 +86,7 @@ const PRECACHE_URLS = [
   "/icon-badge.png",
   "/favicon-32.png",
   "/apple-touch-icon.png",
+  "/sketchbook.css?v=130",
   "/offline.html",
   "/data/ayah-pages.json",
   "/data/surah-meta.json",
@@ -363,16 +366,16 @@ function chunkUrls(body) {
   return new Set(body.match(/\/_next\/static\/[^"'\\\s)]+/g) ?? []);
 }
 async function prefetchChunkList(chunks) {
-  const runtime = await cacheFor(RUNTIME_CACHE);
+  const runtime = await cacheFor(CHUNK_CACHE);
   // Small batches warm every needed chunk without opening hundreds of
   // requests at once. Shared pages usually resolve from the first batches.
-  for (let i = 0; i < chunks.length; i += 24) {
+  for (let i = 0; i < chunks.length; i += 8) {
     await Promise.allSettled(
-      chunks.slice(i, i + 24).map((u) => {
+      chunks.slice(i, i + 8).map((u) => {
         if (!chunkFetches.has(u)) {
           chunkFetches.set(u, (async () => {
             if (await runtime.match(u)) return;
-            const r = await fetch(u, { cache: "no-store" });
+            const r = await timedFetch(u, 10000, true);
             const ct = r.headers.get("content-type") ?? "";
             if (r.ok && /javascript|css|wasm|octet-stream/.test(ct))
               await runtime.put(u, r);
@@ -489,26 +492,29 @@ async function warmCache() {
       }
     }
     const uid = await requestUid();
+    const saver = await dataSaver();
     const sharedChunks = new Set();
     const results = await Promise.allSettled(
       APP_PAGES.map((page) => warmPage(page, cache, uid, sharedChunks))
     );
     await prefetchChunkList([...sharedChunks]);
-    // Wider drawer/store pages warm in small batches: they matter offline,
-    // but should not compete with the core launch surfaces.
-    for (let i = 0; i < APP_PAGES_EXTRA.length; i += 3) {
-      results.push(...await Promise.allSettled(
-        APP_PAGES_EXTRA.slice(i, i + 3).map((page) =>
-          warmPage(page, cache, uid, sharedChunks)
-        )
-      ));
+    if (!saver) {
+      // Wider drawer/store pages warm in small batches: they matter offline,
+      // but should not compete with the core launch surfaces.
+      for (let i = 0; i < APP_PAGES_EXTRA.length; i += 3) {
+        results.push(...await Promise.allSettled(
+          APP_PAGES_EXTRA.slice(i, i + 3).map((page) =>
+            warmPage(page, cache, uid, sharedChunks)
+          )
+        ));
+      }
+      await prefetchChunkList([...sharedChunks]);
     }
-    await prefetchChunkList([...sharedChunks]);
     // Warm API reads — stamped uid + cached-at, same shape the GET handler
     // writes, so offline tabs have real data without a first online visit.
     try {
       const apiCache = await cacheFor(API_CACHE);
-      await Promise.allSettled(
+      if (!saver) await Promise.allSettled(
         API_WARM.map(async (u) => {
           const res = await fetch(u, { credentials: "include" });
           if (!res.ok) return;
@@ -560,7 +566,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   // quran-tester-engine-v1: on-demand model/mushaf assets, owned by the
   // feature — versioned independently, never wiped on SW updates.
-  const validCaches = [STATIC_CACHE, RUNTIME_CACHE, API_CACHE, PAGE_CACHE, RSC_CACHE, AUDIO_CACHE, "quran-tester-engine-v1", "waqt-pose-assets-v1"];
+  const validCaches = [STATIC_CACHE, RUNTIME_CACHE, CHUNK_CACHE, API_CACHE, PAGE_CACHE, RSC_CACHE, AUDIO_CACHE, "quran-tester-engine-v1", "waqt-pose-assets-v1"];
 
   event.waitUntil(
     caches
@@ -1624,8 +1630,6 @@ self.addEventListener("fetch", (event) => {
           try { return await timedFetch(request, 6000); }
           catch { return new Response("", { status: 503, headers: { "Content-Type": "text/x-component" } }); }
         }
-        const isPrefetch = false;
-
         const store = async (res) => {
           const body = await res.clone().text();
           const headers = new Headers(res.headers);
@@ -1638,7 +1642,7 @@ self.addEventListener("fetch", (event) => {
           if (!headers.get("x-waqt-uid") && uid) headers.set("x-waqt-uid", uid);
           await cache.put(key, new Response(body, { status: res.status, headers }));
         };
-        const maybeStore = (r) => { if (!isPrefetch) return store(r); };
+        const maybeStore = (r) => store(r);
 
         // Both lookups start now — the page build only matters when the RSC
         // entry carries a stamp, but running it in parallel costs nothing
@@ -1669,14 +1673,12 @@ self.addEventListener("fetch", (event) => {
           if ((await soft(dataSaver(), 400, false)) && saverFresh(cached)) return cached;
           // Serve instantly — always. Freshness revalidates in the
           // background; a frozen tap is worse than a few minutes of stale.
-          if (true) {
-            event.waitUntil(
-              (async () => {
-                try { const r = await timedFetch(request, 6000); if (r.ok) await maybeStore(r); } catch { /* keep cached */ }
-              })()
-            );
-            return cached;
-          }
+          event.waitUntil(
+            (async () => {
+              try { const r = await timedFetch(request, 6000); if (r.ok) await maybeStore(r); } catch { /* keep cached */ }
+            })()
+          );
+          return cached;
         }
 
         const net = (async () => {
@@ -1804,7 +1806,7 @@ self.addEventListener("fetch", (event) => {
           event.waitUntil(
             fetch(request)
               .then(async (response) => {
-                if (response.ok) {
+                if (response.ok && (response.headers.get("content-type") || "").includes("application/json")) {
                   const body = await response.blob();
                   const headers = new Headers(response.headers);
                   headers.set("x-waqt-cached-at", String(Date.now()));
@@ -1929,7 +1931,7 @@ self.addEventListener("fetch", (event) => {
       // indexes) — offline mushaf loads failed without this branch and
       // left the recite engine unanchored.
       url.pathname.startsWith("/data/") ||
-      url.pathname.match(/\.(png|jpg|jpeg|svg|gif|webp|ico|webmanifest|woff2?|ttf|otf|txt)$/))
+      url.pathname.match(/\.(css|png|jpg|jpeg|svg|gif|webp|ico|webmanifest|woff2?|ttf|otf|txt)$/))
   ) {
     event.respondWith(
       (async () => {
@@ -1945,7 +1947,9 @@ self.addEventListener("fetch", (event) => {
           const response = await timedFetch(request, heavy ? 12000 : 6000);
           if (response.ok) {
             const responseClone = response.clone();
-            const cache = await cacheFor(RUNTIME_CACHE);
+            const cache = await cacheFor(
+              url.pathname.startsWith("/_next/static/") ? CHUNK_CACHE : RUNTIME_CACHE
+            );
             await cache.put(request, responseClone);
           }
           return response;
@@ -2291,6 +2295,15 @@ self.addEventListener("message", (event) => {
   }
 });
 
+function safeNotificationUrl(value) {
+  try {
+    const url = new URL(value || "/", self.location.origin);
+    return url.origin === self.location.origin ? url.href : "/";
+  } catch {
+    return "/";
+  }
+}
+
 // ─── Push notifications ───
 self.addEventListener("push", (event) => {
   let data = {};
@@ -2311,7 +2324,7 @@ self.addEventListener("push", (event) => {
   const tag = typeof data.tag === "string" && data.tag ? data.tag : "waqt-notification";
   // Senders place the deep-link at either `url` (top level) or `data.url` —
   // support both so taps always land on the right screen.
-  const targetUrl = data.url ?? (data.data && data.data.url) ?? "/";
+  const targetUrl = safeNotificationUrl(data.url ?? (data.data && data.data.url));
 
   const options = {
     body: typeof data.body === "string" ? data.body : "",
@@ -2361,7 +2374,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  const targetUrl = event.notification.data.url || "/";
+  const targetUrl = safeNotificationUrl(event.notification.data?.url);
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {

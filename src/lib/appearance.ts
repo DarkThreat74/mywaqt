@@ -128,6 +128,13 @@ export function applyAppearance(
   root.setAttribute("data-size", prefs.size);
   root.setAttribute("data-colour", prefs.colour);
   root.setAttribute("data-calm", prefs.calm ? "on" : "off");
+  if (skin === "sketchbook" && root.ownerDocument && !root.ownerDocument.getElementById("sketchbook-css")) {
+    const link = root.ownerDocument.createElement("link");
+    link.id = "sketchbook-css";
+    link.rel = "stylesheet";
+    link.href = "/sketchbook.css?v=130";
+    root.ownerDocument.head.appendChild(link);
+  }
 }
 
 export function applyAppearanceFromStorage(root: HTMLElement = document.documentElement): void {

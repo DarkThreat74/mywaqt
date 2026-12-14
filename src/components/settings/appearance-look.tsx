@@ -48,15 +48,13 @@ function useAppearancePrefs() {
   }, []);
 
   function update(patch: Patch) {
-    setPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      savePatch(patch);
-      const overrides = process.env.NODE_ENV === "production"
-        ? {}
-        : appearanceQueryOverrides(window.location.search);
-      applyAppearance(document.documentElement, next, navigator.userAgent, overrides);
-      return next;
-    });
+    const next = { ...prefs, ...patch };
+    savePatch(patch);
+    const overrides = process.env.NODE_ENV === "production"
+      ? {}
+      : appearanceQueryOverrides(window.location.search);
+    applyAppearance(document.documentElement, next, navigator.userAgent, overrides);
+    setPrefs(next);
   }
 
   return { prefs, ready, update };

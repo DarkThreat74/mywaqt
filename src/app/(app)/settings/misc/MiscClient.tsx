@@ -493,7 +493,10 @@ function SalahGuardPanel() {
     Promise.resolve().then(refresh).then(() => setMounted(true));
     const t = setInterval(() => {
       attempts++;
-      if (!shieldNativeAvailable() && attempts > 12) return;
+      if (attempts > 12) {
+        clearInterval(t);
+        return;
+      }
       void refresh();
     }, 2500);
     // Coming back from a settings page shouldn't wait for the poll —

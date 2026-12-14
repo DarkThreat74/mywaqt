@@ -23,7 +23,7 @@ function kindFor(el: HTMLElement): FxKind | null {
   if (el.matches("[data-act*='del'], [aria-label*='delete' i], [aria-label*='remove' i]")) return "crunch";
   if (el.matches("[role='checkbox'], input[type='checkbox'], [aria-pressed]")) return "tick";
   if (el.matches(".sk-primary, .sk-fab, button[type='submit']")) return "ink";
-  if (el.matches(".sk-topchip, .stamp, .sk-mxk")) return "stamp";
+  if (el.matches(".sk-topchip, .sk-stamp, .sk-mxn")) return "stamp";
   if (el.matches(".sk-segment > *, [role='tab'], .sk-chip, .sk-topbar .sk-topchip")) {
     return el.closest(GROUP_SELECTOR)?.querySelectorAll(ACTIVE_SELECTOR).length ? "slide" : "hl";
   }

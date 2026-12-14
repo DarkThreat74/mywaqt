@@ -132,7 +132,11 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
     }).catch(() => {});
   }
   function scheduleRemoteSave() {
-    scheduleRemoteSave();
+    if (prefsTimer.current) clearTimeout(prefsTimer.current);
+    prefsTimer.current = setTimeout(() => {
+      prefsTimer.current = null;
+      flushLayout();
+    }, 600);
   }
   function commit(next: LayoutItem[]) {
     // A folder holding one app dissolves back into a tile.
@@ -239,6 +243,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
   useEffect(() => { editingRef.current = editing; }, [editing]);
 
   useEffect(() => {
+    if (triggerRef.current?.offsetParent === null) return;
     fetch("/api/settings/prefs", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((d) => {
       const remote = d?.prefs?.appLayout;
       if (hasLocalLayout()) {
@@ -321,7 +326,9 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
   }, [launch]);
 
   useEffect(() => {
-    const handler = () => setOpen(true);
+    const handler = () => {
+      if (triggerRef.current?.offsetParent !== null) setOpen(true);
+    };
     window.addEventListener("open-tools-menu", handler);
     return () => window.removeEventListener("open-tools-menu", handler);
   }, []);

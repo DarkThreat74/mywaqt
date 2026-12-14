@@ -5,7 +5,7 @@ import { isNativeApp } from "@/lib/native-bridge";
 
 // Must match CACHE_VERSION in public/sw.js — a mismatch makes the client
 // unregister the worker and reload forever.
-const EXPECTED_SW_VERSION = "waqt-v129";
+const EXPECTED_SW_VERSION = "waqt-v130";
 
 /**
  * Registers the service worker and handles:
@@ -22,7 +22,7 @@ export default function ServiceWorkerRegister() {
     // Version the registration URL itself. A stale controlled page can keep
     // an old /sw.js registration alive even when its response changed; the
     // query key forces the browser to create/update the new worker script.
-    const SW_BUILD = "129";
+    const SW_BUILD = "130";
     // Skip SW registration inside native app — it caches stale assets in the WebView.
     // Also unregister any worker that ever got registered on this origin in the
     // WebView (earlier build, future WebView gaining SW support) — a lingering
@@ -171,45 +171,14 @@ export default function ServiceWorkerRegister() {
     // Installed PWAs are usually granted this; harmless if denied.
     navigator.storage?.persist?.().catch(() => {});
 
-    // ── Warm RSC payloads for launch routes ──
-    // Next's own router cache can't serve force-dynamic pages — every tap pays
-    // a full roundtrip unless the SW has the Flight payload. Firing a real
-    // (non-prefetch) RSC request lets the SW store each response; first taps
-    // become cache hits. Staggered to idle so hydration wins.
+    // The service worker warms page HTML + matching RSC payloads on activate;
+    // duplicating that work here only doubled metered-data requests.
     const APP_ROUTES = [
       "/calendar/day", "/calendar/month", "/prayer", "/goals",
       "/quran", "/quran-tester", "/workout", "/settings",
       "/calendar/list", "/store", "/friends", "/messages",
       "/subscriptions", "/settings/misc", "/profile", "/guide",
     ];
-    // Client warm stays on the launch routes; the SW warms the wider drawer
-    // pages itself. Once an hour is plenty — SW caches persist across boots.
-    const RSC_WARM_ROUTES = APP_ROUTES.slice(0, 8);
-    const RSC_WARM_KEY = "waqt:rsc-warm";
-    const warmRsc = () => {
-      try {
-        const last = Number(localStorage.getItem(RSC_WARM_KEY) || 0);
-        if (Date.now() - last < 60 * 60 * 1000) return;
-        localStorage.setItem(RSC_WARM_KEY, String(Date.now()));
-      } catch { /* storage blocked — warm anyway */ }
-      const idle = (cb: () => void) => {
-        if (typeof requestIdleCallback === "function") {
-          requestIdleCallback(cb, { timeout: 3000 });
-        } else {
-          setTimeout(cb, 800);
-        }
-      };
-      let i = 0;
-      const step = () => {
-        if (i >= RSC_WARM_ROUTES.length) return;
-        const href = RSC_WARM_ROUTES[i++];
-        fetch(href, { headers: { RSC: "1", "Next-Url": location.pathname } })
-          .catch(() => {})
-          .finally(() => idle(step));
-      };
-      idle(step);
-    };
-    if (navigator.onLine) warmRsc();
 
     // ── On 'online' event, tell SW to sync outbox (don't warm cache — SW does it on activate) ──
     const handleOnline = () => {
