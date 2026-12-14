@@ -147,7 +147,7 @@ export default function MiscClient({ initialTab = "look" }: { initialTab?: Tab }
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className="min-w-0 flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium transition-colors"
+            className="min-w-[92px] flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium transition-colors sm:min-w-0"
             style={{
               backgroundColor: tab === id ? "var(--color-paper)" : "transparent",
               color: tab === id ? "var(--color-ink)" : "var(--color-ink-muted)",

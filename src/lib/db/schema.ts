@@ -754,6 +754,19 @@ export const events = pgTable('events', {
   seriesIdIdx: index('events_series_id_idx').on(table.userId, table.seriesId),
 }));
 
+export const scrapbookItems = pgTable('scrapbook_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  kind: text('kind').notNull(),
+  itemJson: jsonb('item_json').$type<Record<string, unknown>>().notNull(),
+  photoData: text('photo_data'),
+  photoMime: text('photo_mime'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  userDayIdx: index('scrapbook_items_user_day_idx').on(table.userId, table.day),
+}));
+
 // ─── Dhikr Sequences (curated content, NOT AI-generated) ───
 
 export const dhikrSequences = pgTable('dhikr_sequences', {

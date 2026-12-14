@@ -4,7 +4,6 @@
 // Keys: 'messages' for the nav item; the rest are keyed by href.
 export const HIDEABLE_TABS = [
   { key: "messages", label: "Messages" },
-  { key: "/notifications", label: "Notifications" },
   { key: "/masjids", label: "Masjids" },
   { key: "/myapps/sirat/index.html", label: "Sirat" },
   { key: "/myapps/fidget/index.html", label: "Fidget" },

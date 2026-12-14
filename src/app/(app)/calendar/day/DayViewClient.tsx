@@ -333,6 +333,7 @@ export default function DayViewClient({ date }: { date: string }) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [scrapbookItems, setScrapbookItems] = useState<ScrapbookItem[]>([]);
   const [scrapbookStudio, setScrapbookStudio] = useState<ScrapbookItem["kind"] | null>(null);
+  const [scrapbookDeleting, setScrapbookDeleting] = useState<Set<string>>(new Set());
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(null);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -414,18 +415,41 @@ export default function DayViewClient({ date }: { date: string }) {
   }, [date]);
 
   useEffect(() => {
+    let cancelled = false;
     Promise.resolve().then(() => {
       try {
         const raw = localStorage.getItem(`waqt:scrapbook:${date}`);
         const parsed = raw ? JSON.parse(raw) : [];
-        setScrapbookItems(Array.isArray(parsed) ? parsed : []);
-      } catch { setScrapbookItems([]); }
+        if (!cancelled) setScrapbookItems(Array.isArray(parsed) ? parsed : []);
+      } catch { if (!cancelled) setScrapbookItems([]); }
     });
+    fetch(`/api/scrapbook?date=${encodeURIComponent(date)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !Array.isArray(data?.items)) return;
+        setScrapbookItems(data.items);
+        try { localStorage.setItem(`waqt:scrapbook:${date}`, JSON.stringify(data.items)); } catch { /* full */ }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [date]);
 
-  const saveScrapbookItem = (item: ScrapbookItem) => {
+  const saveScrapbookItem = async (item: ScrapbookItem) => {
+    const imageData = item.kind === "polaroid" ? item.imageData : undefined;
+    const imageMime = item.kind === "polaroid" ? item.imageMime : undefined;
+    const res = await fetch("/api/scrapbook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, item, imageData, imageMime }),
+    }).catch(() => null);
+    const data = res?.ok ? await res.json().catch(() => null) : null;
+    if (!data?.item) {
+      setError("Couldn't save that to the page. Try again.");
+      play("error");
+      return;
+    }
     setScrapbookItems((prev) => {
-      const next = [...prev, item];
+      const next = [...prev, data.item as ScrapbookItem];
       try { localStorage.setItem(`waqt:scrapbook:${date}`, JSON.stringify(next)); } catch { /* full */ }
       return next;
     });
@@ -434,12 +458,26 @@ export default function DayViewClient({ date }: { date: string }) {
   };
 
   const deleteScrapbookItem = (itemId: string) => {
-    setScrapbookItems((prev) => {
-      const next = prev.filter((item) => item.id !== itemId);
-      try { localStorage.setItem(`waqt:scrapbook:${date}`, JSON.stringify(next)); } catch { /* full */ }
-      return next;
-    });
+    if (scrapbookDeleting.has(itemId)) return;
     play("delete");
+    setScrapbookDeleting((prev) => new Set(prev).add(itemId));
+    window.setTimeout(async () => {
+      const res = await fetch(`/api/scrapbook?id=${encodeURIComponent(itemId)}`, { method: "DELETE" }).catch(() => null);
+      setScrapbookDeleting((prev) => {
+        const next = new Set(prev);
+        next.delete(itemId);
+        return next;
+      });
+      if (!res?.ok) {
+        setError("Couldn't remove that scrapbook item. Try again.");
+        return;
+      }
+      setScrapbookItems((prev) => {
+        const next = prev.filter((item) => item.id !== itemId);
+        try { localStorage.setItem(`waqt:scrapbook:${date}`, JSON.stringify(next)); } catch { /* full */ }
+        return next;
+      });
+    }, 700);
   };
 
   // Close the add-tag popup on any outside pointer-down.
@@ -2833,7 +2871,7 @@ export default function DayViewClient({ date }: { date: string }) {
           </p>
           <div className="flex flex-wrap items-start gap-3">
             {scrapbookItems.map((item) => (
-              <ScrapbookItemView key={item.id} item={item} onDelete={deleteScrapbookItem} />
+              <ScrapbookItemView key={item.id} item={item} deleting={scrapbookDeleting.has(item.id)} onDelete={deleteScrapbookItem} />
             ))}
           </div>
         </section>
@@ -2975,7 +3013,7 @@ export default function DayViewClient({ date }: { date: string }) {
             aria-label={editingEvent ? "Edit event" : "New event"}
             onSubmit={editingEvent ? handleUpdateEvent : handleAddEvent}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-t-2xl border p-5 sm:rounded-2xl"
+            className="w-full max-w-[430px] rounded-t-2xl border p-5 sm:rounded-2xl"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", maxHeight: "90dvh", overflowY: "auto", paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
           >
             <div className="mb-3 flex items-start justify-between">
@@ -3792,7 +3830,7 @@ export default function DayViewClient({ date }: { date: string }) {
                 <button
                   type="submit"
                   disabled={saving || (enableRecurrence && (recurrenceDays.length === 0 || !recurrenceEndDate))}
-                  className="flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition-opacity [@media(hover:hover)]:hover:opacity-90 disabled:opacity-40"
+                  className="sk-primary flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition-opacity [@media(hover:hover)]:hover:opacity-90 disabled:opacity-40"
                   style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)", minHeight: 44 }}
                 >
                   {editingEvent ? (editAllInSeries ? "Save all" : "Save") : enableRecurrence ? "Add recurring" : "Add"}

@@ -3205,3 +3205,101 @@ html[data-skin="sketchbook"] .sk-postcard-small .sk-postcard-back b {
   from { transform: translateY(-8px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+html[data-skin="sketchbook"] [data-app-root] .sk-fab {
+  left: auto !important;
+}
+
+@media (min-width: 900px) {
+  html[data-skin="sketchbook"] [data-app-root] .sk-fab {
+    width: 64px !important;
+    height: 64px !important;
+    right: calc(20px + max(0px, (100vw - 232px - 1260px) / 2)) !important;
+    bottom: 20px !important;
+  }
+  html[data-skin="sketchbook"] [data-app-root] .sk-fab svg {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+html[data-skin="sketchbook"] .sk-app-tile.sk-folder-tile {
+  position: relative;
+  overflow: visible;
+  padding-top: 22px !important;
+  border-radius: 8px 12px 10px 14px / 10px 8px 12px 10px !important;
+}
+
+html[data-skin="sketchbook"] .sk-app-tile.sk-folder-tile::before {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  left: 14px;
+  width: 56%;
+  height: 18px;
+  border: 1.5px solid var(--color-ink);
+  border-bottom: 0;
+  border-radius: 9px 11px 0 0;
+  background: var(--color-paper-2);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] .sk-app-tile.sk-folder-tile::before {
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] .sk-app-tile.sk-folder-tile .sk-app-folder {
+  width: 38px !important;
+  height: 30px !important;
+  grid-template-columns: repeat(2, 12px);
+  gap: 2px !important;
+  padding: 3px !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html[data-skin="sketchbook"] .sk-app-tile.sk-folder-tile .sk-app-folder > span {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+html[data-skin="sketchbook"] .sk-folder-panel {
+  overflow: visible !important;
+  padding-top: 30px !important;
+  border: 1.5px solid var(--color-ink) !important;
+  border-radius: 10px 16px 14px 18px / 12px 10px 16px 12px !important;
+  background: var(--color-paper-2) !important;
+  box-shadow: none !important;
+}
+
+html[data-skin="sketchbook"] .sk-folder-panel::before {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  left: 28px;
+  width: 46%;
+  height: 24px;
+  border: 1.5px solid var(--color-ink);
+  border-bottom: 0;
+  border-radius: 10px 13px 0 0;
+  background: var(--color-paper-2);
+}
+
+html[data-skin="sketchbook"][data-drawn="on"] .sk-folder-panel::after,
+html[data-skin="sketchbook"][data-drawn="on"] .sk-folder-panel::before {
+  filter: url(#roughS);
+}
+
+html[data-skin="sketchbook"] .sk-scrap-tools .sk-mini-chip {
+  min-width: 74px;
+}
+
+html[data-skin="sketchbook"][data-colour="soft"] [data-app-root] .sk-event {
+  border-color: color-mix(in oklab, var(--sk-event-color) 68%, var(--color-paper)) !important;
+  background-color: color-mix(in oklab, var(--sk-event-color) 12%, var(--color-paper)) !important;
+}
+
+html[data-skin="sketchbook"][data-colour="ink"] [data-app-root] .sk-event {
+  --sk-event-color: var(--color-ink) !important;
+  border-color: var(--color-ink) !important;
+  background-color: color-mix(in oklab, var(--color-highlight) 18%, var(--color-paper)) !important;
+}

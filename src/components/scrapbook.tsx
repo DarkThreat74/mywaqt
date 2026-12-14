@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { ImagePlus, Plus, X } from "lucide-react";
+import { compressImage } from "@/lib/image";
 
 export type ScrapbookItem =
   | { id: string; kind: "note"; createdAt: string; text: string; color: number; paper: number; shape: number }
-  | { id: string; kind: "polaroid"; createdAt: string; pic: number; caption: string; scribble: boolean; sticker: boolean }
+  | { id: string; kind: "polaroid"; createdAt: string; pic: number; caption: string; scribble: boolean; sticker: boolean; imageUrl?: string; imageData?: string; imageMime?: string }
   | { id: string; kind: "postcard"; createdAt: string; to: string; text: string; flipped: boolean };
 
 const NOTE_COLORS = [
@@ -60,7 +61,20 @@ function id() {
     : `scrap-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function Pic({ pic, scribble, sticker }: { pic: number; scribble: boolean; sticker: boolean }) {
+function Pic({ pic, scribble, sticker, src }: { pic: number; scribble: boolean; sticker: boolean; src?: string }) {
+  if (src) {
+    return (
+      <span className="relative block h-full w-full">
+        {/* eslint-disable-next-line @next/next/no-img-element -- owner-only uploaded scrapbook image */}
+        <img src={src} alt="" className="h-full w-full object-cover" />
+        {sticker && (
+          <svg viewBox="0 0 200 200" aria-hidden="true" className="absolute inset-0 h-full w-full">
+            <path d="M158 24 L161.6 32 L170 33 L163.8 38.6 L165.6 47 L158 42.8 L150.4 47 L152.2 38.6 L146 33 L154.4 32 Z" fill="#F4C4CC" stroke="#1F1D1A" strokeWidth="1.5" />
+          </svg>
+        )}
+      </span>
+    );
+  }
   return (
     <svg viewBox="0 0 200 200" aria-hidden="true" className="sk-scrap-pic">
       <g dangerouslySetInnerHTML={{ __html: PIC_PATHS[pic % PIC_PATHS.length].join("") }} />
@@ -78,9 +92,9 @@ function Pic({ pic, scribble, sticker }: { pic: number; scribble: boolean; stick
   );
 }
 
-function Chip({ pressed, onClick, children, label }: { pressed: boolean; onClick: () => void; children: ReactNode; label?: string }) {
+function Chip({ pressed, onClick, children, label, disabled }: { pressed: boolean; onClick: () => void; children: ReactNode; label?: string; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={label} className="sk-mini-chip">
+    <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={label} disabled={disabled} className="sk-mini-chip">
       {children}
     </button>
   );
@@ -98,8 +112,11 @@ export function ScrapbookStudio({
   onSave: (item: ScrapbookItem) => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [note, setNote] = useState({ text: "", color: 0, paper: 1, shape: 0 });
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [note, setNote] = useState({ text: "small note for today", color: 0, paper: 1, shape: 0 });
   const [pol, setPol] = useState({ pic: 0, caption: "", scribble: false, sticker: false });
+  const [photo, setPhoto] = useState<{ data: string; mime: string; dataUrl: string } | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [postcard, setPostcard] = useState({ to: "", text: "", flipped: false });
 
   useEffect(() => {
@@ -117,7 +134,10 @@ export function ScrapbookStudio({
       kind === "note"
         ? { id: id(), kind, createdAt: new Date().toISOString(), ...note, text: note.text.trim() }
         : kind === "polaroid"
-          ? { id: id(), kind, createdAt: new Date().toISOString(), ...pol, caption: pol.caption.trim() }
+          ? {
+              id: id(), kind, createdAt: new Date().toISOString(), ...pol, caption: pol.caption.trim(),
+              ...(photo ? { imageUrl: photo.dataUrl, imageData: photo.data, imageMime: photo.mime } : {}),
+            }
           : { id: id(), kind, createdAt: new Date().toISOString(), ...postcard, to: postcard.to.trim(), text: postcard.text.trim() },
     );
   };
@@ -164,18 +184,34 @@ export function ScrapbookStudio({
 
         {kind === "polaroid" && (
           <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setPhotoBusy(true);
+                try { setPhoto(await compressImage(file, 900, 0.78)); }
+                catch { /* undecodable image — leave the drawn polaroid */ }
+                finally { setPhotoBusy(false); }
+              }}
+            />
             <div className="sk-scrap-stage sk-scrap-stage-pol">
-              <div className="sk-polaroid-card">
-                <div className="sk-polaroid-photo"><Pic pic={pol.pic} scribble={pol.scribble} sticker={pol.sticker} /></div>
-                <input value={pol.caption} onChange={(e) => setPol((p) => ({ ...p, caption: e.target.value }))} aria-label="Caption" placeholder="caption" />
-              </div>
-              <p className="sk-scrap-hint">swap the drawing, doodle on it, or stick the star on</p>
+              <button type="button" className="sk-polaroid-card text-left" onClick={() => fileRef.current?.click()} aria-label="Upload a photo for this polaroid">
+                <div className="sk-polaroid-photo"><Pic pic={pol.pic} scribble={pol.scribble} sticker={pol.sticker} src={photo?.dataUrl} /></div>
+                <input value={pol.caption} onClick={(e) => e.stopPropagation()} onChange={(e) => setPol((p) => ({ ...p, caption: e.target.value }))} aria-label="Caption" placeholder="caption" />
+              </button>
+              <p className="sk-scrap-hint">tap the picture to upload, or keep one of the little drawings</p>
             </div>
             <div className="sk-scrap-tools">
-              <Chip pressed={false} onClick={() => setPol((p) => ({ ...p, pic: (p.pic + 1) % PIC_PATHS.length }))}>swap</Chip>
-              <Chip pressed={pol.scribble} onClick={() => setPol((p) => ({ ...p, scribble: !p.scribble }))}>draw</Chip>
+              <Chip pressed={false} disabled={photoBusy} onClick={() => { setPhoto(null); setPol((p) => ({ ...p, pic: (p.pic + 1) % PIC_PATHS.length })); }}>swap</Chip>
+              <Chip pressed={pol.scribble} disabled={!!photo} onClick={() => setPol((p) => ({ ...p, scribble: !p.scribble }))}>draw</Chip>
+              <Chip pressed={false} disabled={photoBusy} onClick={() => fileRef.current?.click()}>{photoBusy ? "uploading…" : <span className="inline-flex items-center gap-1"><ImagePlus className="h-3.5 w-3.5" /> upload</span>}</Chip>
               <Chip pressed={pol.sticker} onClick={() => setPol((p) => ({ ...p, sticker: !p.sticker }))}>sticker</Chip>
-              <Chip pressed={false} onClick={() => setPol({ pic: 0, caption: "", scribble: false, sticker: false })}>undo</Chip>
+              <Chip pressed={false} disabled={photoBusy} onClick={() => { setPhoto(null); setPol({ pic: 0, caption: "", scribble: false, sticker: false }); }}>undo</Chip>
             </div>
           </>
         )}
@@ -212,7 +248,7 @@ export function ScrapbookStudio({
           </>
         )}
 
-        <button type="button" onClick={save} disabled={(kind === "note" && !note.text.trim()) || (kind === "postcard" && !postcard.text.trim())} className="sk-scrap-save">
+        <button type="button" onClick={save} disabled={(kind === "note" && !note.text.trim()) || (kind === "postcard" && !postcard.text.trim()) || photoBusy} className="sk-scrap-save">
           add to page <Plus className="h-5 w-5" />
         </button>
       </div>
@@ -220,17 +256,17 @@ export function ScrapbookStudio({
   );
 }
 
-export function ScrapbookItemView({ item, onDelete }: { item: ScrapbookItem; onDelete: (id: string) => void }) {
+export function ScrapbookItemView({ item, deleting = false, onDelete }: { item: ScrapbookItem; deleting?: boolean; onDelete: (id: string) => void }) {
   const [flipped, setFlipped] = useState(item.kind === "postcard" ? item.flipped : false);
   return (
-    <div className={`sk-scrap-item sk-scrap-item-${item.kind}`}>
+    <div className={`sk-scrap-item sk-scrap-item-${item.kind}${deleting ? " is-crumpling" : ""}`}>
       <button type="button" onClick={() => onDelete(item.id)} aria-label={`Delete ${item.kind}`} className="sk-scrap-del"><X className="h-3.5 w-3.5" /></button>
       {item.kind === "note" && (() => {
         const p = PAPERS[item.paper] ?? PAPERS[0];
         const s = SHAPES[item.shape] ?? SHAPES[0];
         return (
           <div className="sk-scrap-sheet">
-            <div className="sk-scrap-paper" style={{ width: `min(${s[1]}px, 100%)`, height: Math.min(s[2], 190), backgroundColor: NOTE_COLORS[item.color]?.[1] ?? NOTE_COLORS[0][1], backgroundImage: p[1], backgroundSize: p[2], backgroundPosition: p[3], clipPath: item.shape === 0 ? "polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%)" : "none" }}>
+            <div className="sk-scrap-paper" style={{ width: `min(${s[1]}px, 100%)`, height: s[2], backgroundColor: NOTE_COLORS[item.color]?.[1] ?? NOTE_COLORS[0][1], backgroundImage: p[1], backgroundSize: p[2], backgroundPosition: p[3], clipPath: item.shape === 0 ? "polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%)" : "none" }}>
               <p>{item.text}</p>
               {item.shape === 0 && <svg className="sk-scrap-fold" viewBox="0 0 26 26" aria-hidden="true"><path d="M0 26 L26 0 L0 0 Z" /></svg>}
             </div>
@@ -239,7 +275,7 @@ export function ScrapbookItemView({ item, onDelete }: { item: ScrapbookItem; onD
       })()}
       {item.kind === "polaroid" && (
         <div className="sk-polaroid-card sk-polaroid-small">
-          <div className="sk-polaroid-photo"><Pic pic={item.pic} scribble={item.scribble} sticker={item.sticker} /></div>
+          <div className="sk-polaroid-photo"><Pic pic={item.pic} scribble={item.scribble} sticker={item.sticker} src={item.imageUrl} /></div>
           <p>{item.caption || "today"}</p>
         </div>
       )}

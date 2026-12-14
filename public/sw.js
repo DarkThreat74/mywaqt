@@ -86,7 +86,7 @@ const PRECACHE_URLS = [
   "/icon-badge.png",
   "/favicon-32.png",
   "/apple-touch-icon.png",
-  "/sketchbook.css?v=132",
+  "/sketchbook.css?v=133",
   "/offline.html",
   "/data/ayah-pages.json",
   "/data/surah-meta.json",
@@ -1030,6 +1030,7 @@ self.addEventListener("fetch", (event) => {
     // Chat sends/marks are live-thread writes — a queued replay would
     // duplicate or reorder messages; let them fail visibly instead.
     !url.pathname.startsWith("/api/messages") &&
+    !url.pathname.startsWith("/api/scrapbook") &&
     // Quran 1v1 match writes are time-sensitive — rounds resolve in ~90s and
     // invites expire in 5min, so a queued answer/ready/respond replayed later
     // would be meaningless (or corrupt the round). Let them fail offline.

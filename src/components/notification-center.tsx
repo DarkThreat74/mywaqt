@@ -86,7 +86,7 @@ export function NotificationBell({ feedbackEnabled = false }: { feedbackEnabled?
           <p className="border-b px-4 py-3 text-xs font-semibold uppercase tracking-wide" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
             Notifications
           </p>
-          <div className="max-h-[60vh] overflow-y-auto overscroll-contain">
+          <div className="max-h-[min(60vh,calc(100dvh-168px))] overflow-y-auto overscroll-contain">
             {count === 0 && seenToday.length === 0 && (
               <p className="px-4 py-6 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>You&apos;re all caught up.</p>
             )}

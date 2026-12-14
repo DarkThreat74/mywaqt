@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X, LayoutGrid, Check, User, ChevronRight } from "lucide-react";
+import { X, LayoutGrid, Check, User, ChevronRight, Bell } from "lucide-react";
 import { useHiddenTabs, refreshNavPrefs } from "@/lib/nav-prefs";
 import { useInbox } from "@/lib/inbox";
 import { APP_BY_KEY, StoreArt } from "@/lib/app-registry";
@@ -563,7 +563,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
 
             {/* Grid — pinned Store tile first, then the user's layout */}
             <div className="sk-apps-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6">
-              <div ref={gridRef} className={`${GRID} sk-apps-grid pt-6`} style={{ touchAction: dragItem ? "none" : "pan-y" }}>
+              <div ref={gridRef} className={`${GRID} sk-apps-grid pt-6`} style={{ touchAction: dragItem ? "none" : "pan-y" }} onContextMenu={(e) => e.preventDefault()}>
                 {/* Store — always pinned, first tile */}
                 <Link
                   href="/store"
@@ -589,7 +589,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                         onPointerDown={(e) => onTilePointerDown(e, item)}
                         onKeyDown={(e) => onTileKeyDown(e, item)}
                         onClick={(e) => tileClick(e, item)}
-                        className={`sk-app-tile flex flex-col items-center gap-1.5 transition-transform duration-150 ${editing && !lifted && !pressed ? "drawer-jiggle" : ""} ${lifted ? "opacity-30" : ""}`}
+                        className={`sk-app-tile sk-folder-tile flex flex-col items-center gap-1.5 transition-transform duration-150 ${editing && !lifted && !pressed ? "drawer-jiggle" : ""} ${lifted ? "opacity-30" : ""}`}
                         style={{
                           animation: editing ? undefined : `drawer-app-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) ${delay} both`,
                           outline: hovered ? "2px solid var(--color-accent)" : "none",
@@ -604,10 +604,6 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                           className="sk-app-folder relative grid h-14 w-14 shrink-0 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
                           style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }}
                         >
-                          <svg viewBox="0 0 56 56" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" style={{ color: "var(--color-ink-muted)" }}>
-                            <path d="M7 18c0-2 1-3 3-3h10l4 5h21c2 0 4 2 4 4v19c0 2-2 4-4 4H11c-2 0-4-2-4-4V18Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                            <path d="M7 27h42" opacity=".45" />
-                          </svg>
                           {item.keys.slice(0, 4).map((k) => {
                             const A = APP_BY_KEY.get(k)?.art;
                             return A ? <span key={k} className="h-4 w-4" style={{ color: "var(--color-ink-soft)" }}><A /></span> : null;
@@ -691,7 +687,11 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                   <span>the guide</span>
                   <ChevronRight className="h-5 w-5" />
                 </Link>
-
+                <Link href="/notifications" onClick={() => setOpen(false)}>
+                  <Bell className="h-5 w-5" />
+                  <span>notifications</span>
+                  <ChevronRight className="h-5 w-5" />
+                </Link>
               </div>
 
               {items.length === 0 && (
@@ -754,10 +754,6 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                 style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)", animation: "drawer-app-in 0.2s ease-out" }}
                 onClick={(e) => e.stopPropagation()}
               >
-                <svg viewBox="0 0 320 210" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" preserveAspectRatio="none" style={{ color: "var(--color-ink-muted)" }}>
-                  <path d="M12 34c0-5 4-9 9-9h82l15 18h181c6 0 10 4 10 10v139c0 6-4 10-10 10H22c-6 0-10-4-10-10V34Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" opacity=".5" />
-                  <path d="M12 61c80-4 210-4 297 0" fill="none" stroke="currentColor" strokeWidth="1.5" opacity=".3" />
-                </svg>
                 {editing ? (
                   <input
                     value={openFolder.name}
