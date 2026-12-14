@@ -1861,7 +1861,7 @@ export default function QuranTesterClient() {
     // Full-bleed under the bottom nav — the mushaf fills the whole screen
     // top to bottom (mobile nav is translucent over it).
     <div
-      className="flex flex-col lg:h-dvh"
+      className="qt-app flex flex-col lg:h-dvh"
       style={{
         backgroundColor: "var(--color-paper)",
         height: "calc(100dvh - 49px - env(safe-area-inset-top))",

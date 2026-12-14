@@ -604,10 +604,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                           className="sk-app-folder relative grid h-14 w-14 shrink-0 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
                           style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }}
                         >
-                          {item.keys.slice(0, 4).map((k) => {
-                            const A = APP_BY_KEY.get(k)?.art;
-                            return A ? <span key={k} className="h-4 w-4" style={{ color: "var(--color-ink-soft)" }}><A /></span> : null;
-                          })}
+                          {item.keys.slice(0, 4).map((k) => <span key={k}>{iconTile(k, 20)}</span>)}
                           {editing && (
                             <span
                               role="button"
@@ -729,10 +726,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                   className="grid h-14 w-14 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
                   style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }}
                 >
-                  {dragItem.keys.slice(0, 4).map((k) => {
-                    const A = APP_BY_KEY.get(k)?.art;
-                    return A ? <span key={k} className="h-4 w-4" style={{ color: "var(--color-ink-soft)" }}><A /></span> : null;
-                  })}
+                  {dragItem.keys.slice(0, 4).map((k) => <span key={k}>{iconTile(k, 20)}</span>)}
                 </span>
               )}
             </div>

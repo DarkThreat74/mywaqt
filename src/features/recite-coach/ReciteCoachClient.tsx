@@ -589,7 +589,7 @@ export default function ReciteCoachClient() {
   );
 
   return (
-    <div className="flex min-h-[70vh] flex-col">
+    <div className="rc-app flex min-h-[70vh] flex-col">
       {/* tabs — no header, the segments are the identity */}
       <div className="sk-segment mx-4 mt-3 flex gap-1 rounded-full border p-1" style={{ borderColor: "var(--color-paper-3)" }}>
         {TABS.map((t) => (
