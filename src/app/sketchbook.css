@@ -401,7 +401,8 @@ html[data-skin="sketchbook"] [data-app-root] main > * {
 
 @media (min-width: 1024px) {
   html[data-skin="sketchbook"] [data-app-root] main > * {
-    max-width: min(430px, calc(100vw - 16rem));
+    max-width: 1120px;
+    margin-inline: auto;
   }
 }
 
@@ -1853,5 +1854,28 @@ html[data-skin="sketchbook"][data-calm="on"] [data-app-root] .pen {
 
   html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] :is(.fx-ink, .fx-hl, .fx-tick, .fx-paper, .fx-crunch) {
     animation: none;
+  }
+}
+
+/* Desktop scale from the handoff: phone pages stay compact, while lg pages
+   get the wider composition, 34px title, and roomier sidebar. */
+@media (min-width: 1024px) {
+  html[data-skin="sketchbook"] [data-app-root] .sk-title {
+    font-size: 34px !important;
+    line-height: 1.05 !important;
+  }
+
+  html[data-skin="sketchbook"] [data-app-root] .sk-subtitle {
+    font-size: 15px !important;
+  }
+
+  html[data-skin="sketchbook"] [data-app-root] aside.app-chrome > div:first-child a {
+    font-size: 28px !important;
+    line-height: 1.15;
+  }
+
+  html[data-skin="sketchbook"] [data-app-root] aside.app-chrome nav a {
+    font-size: 17px !important;
+    line-height: 1.2;
   }
 }
