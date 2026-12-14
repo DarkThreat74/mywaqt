@@ -183,7 +183,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       {/* ── Desktop sidebar ── */}
       <aside
-        className="app-chrome fixed left-0 top-0 bottom-0 hidden w-56 flex-col border-r lg:flex"
+        className="sk-chrome-classic app-chrome fixed left-0 top-0 bottom-0 hidden w-56 flex-col border-r lg:flex"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}
         aria-label="Primary navigation"
       >
@@ -215,7 +215,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="app-main flex min-w-0 flex-1 flex-col lg:pl-56">
         {/* Mobile top bar */}
         <header
-          className="app-chrome sticky top-0 z-40 flex items-center justify-between border-b px-4 py-3 lg:hidden"
+          className="sk-bar0 sk-shell-only app-chrome hidden"
+        >
+          <Link href="/calendar/day" className="sk-brand" style={{ color: "var(--color-ink)" }}>
+            Waqt
+            <OfflineDot />
+          </Link>
+          <div className="sk-ib">
+            <NotificationBell feedbackEnabled={feedbackEnabled} />
+            <ToolsMenu />
+          </div>
+        </header>
+        <header
+          className="sk-chrome-classic app-chrome sticky top-0 z-40 flex items-center justify-between border-b px-4 py-3 lg:hidden"
           style={{
             borderColor: "var(--color-paper-3)",
             // backdrop-blur removed on mobile — iOS Safari pays a real GPU
@@ -250,7 +262,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       {/* ── Mobile bottom nav ── */}
       <nav
-        className="app-chrome fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t lg:hidden"
+        className="sk-tabs sk-shell-only app-chrome hidden"
+        aria-label="Primary navigation"
+      >
+        <span className="sk-rbrand">
+          Waqt
+          <OfflineDot />
+        </span>
+        {navItems.map((item) => (
+          <SketchNavItem key={item.href} {...item} />
+        ))}
+      </nav>
+      <nav
+        className="sk-chrome-classic app-chrome fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t lg:hidden"
         style={{
           borderColor: "var(--color-paper-3)",
           backgroundColor: "color-mix(in oklab, var(--color-paper) 96%, transparent)",
@@ -323,6 +347,18 @@ function NavItem({ label, href, icon: Icon, alert }: { label: string; href: stri
         )}
       </span>
       {label}
+    </NavLink>
+  );
+}
+
+function SketchNavItem({ label, href, icon: Icon, alert }: { label: string; href: string; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; alert?: boolean }) {
+  return (
+    <NavLink href={href} className="sk-tab">
+      <span className="relative">
+        <Icon className="sk-tab-icon" />
+        {alert && <span className="sk-tab-alert" aria-label="Action needed" />}
+      </span>
+      <span className="sk-tab-label">{label.toLowerCase()}</span>
     </NavLink>
   );
 }

@@ -221,6 +221,7 @@ export function NotificationTray() {
           skew the fixed centering; persists until acted on */}
       {toastCount > 0 && createPortal(
         <div
+          data-sk-root
           className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+3.75rem)] z-[85] flex w-full max-w-sm -translate-x-1/2 flex-col gap-2 lg:top-4"
           style={{ paddingLeft: "calc(0.75rem + env(safe-area-inset-left))", paddingRight: "calc(0.75rem + env(safe-area-inset-right))" }}
         >
@@ -468,7 +469,7 @@ function MatchPill({ inbox, hidden }: { inbox: Inbox; hidden: boolean }) {
   }
 
   return createPortal(
-    <div className="fixed inset-x-3 z-[84] mx-auto max-w-sm lg:right-6 lg:left-auto lg:mx-0 lg:w-80"
+    <div data-sk-root className="fixed inset-x-3 z-[84] mx-auto max-w-sm lg:right-6 lg:left-auto lg:mx-0 lg:w-80"
       style={{ bottom: "calc(env(safe-area-inset-bottom) + 4.5rem)" }}>
       {confirming ? (
         <div className="rounded-2xl border p-4 shadow-xl backdrop-blur-md"

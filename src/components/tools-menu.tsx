@@ -476,6 +476,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
       {/* App drawer — portal to escape backdrop-filter containing blocks */}
       {open && mounted && createPortal(
         <div
+          data-sk-root
           className="fixed inset-0 z-[100]"
           style={{
             backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)",

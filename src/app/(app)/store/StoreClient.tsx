@@ -115,7 +115,7 @@ export default function StoreClient() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl px-4 pb-24 sm:px-6">
+      <div className="sk-store-body mx-auto w-full max-w-3xl px-4 pb-24 sm:px-6">
         {error && (
           <p className="mt-4 text-sm" style={{ color: "var(--color-error)" }} role="alert">
             {error}
