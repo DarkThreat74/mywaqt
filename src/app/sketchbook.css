@@ -177,7 +177,8 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-title::after {
 
 html[data-skin="sketchbook"] [data-app-root] .sk-subtitle {
   color: var(--color-ink-muted) !important;
-  font-family: var(--font-sketch-arabic) !important;
+  font-family: var(--font-sketch) !important;
+  letter-spacing: 0.01em;
 }
 
 html[data-skin="sketchbook"] [data-app-root] .sk-segment {

@@ -1370,6 +1370,11 @@ export default function SettingsClient({
       <h1 className="sk-title sk-art-sprout mb-6 text-xl font-semibold tracking-tight sm:mb-8 sm:text-2xl" style={{ color: "var(--color-ink)" }}>
         Settings
       </h1>
+      {displayName && (
+        <p aria-hidden="true" className="sk-subtitle sk-only hidden -mt-5 mb-6 text-center text-sm">
+          {displayName.toLowerCase()}
+        </p>
+      )}
 
       {/* ── Single unified settings card ── */}
       <div className="sk-settings-grid overflow-hidden rounded-2xl border" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
