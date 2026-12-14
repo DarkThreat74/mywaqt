@@ -3,6 +3,7 @@
 // where latency doesn't matter and every sample is already known.
 
 import type { PitchFrame } from "../live/pitch";
+import { spectralFrame } from "./dsp";
 
 const N = 2048;
 
@@ -16,6 +17,8 @@ export async function extractContour(pcm: Float32Array, sr: number): Promise<Pit
   let runStart = -1;
   const med: number[] = [];
   let sinceYield = 0;
+  let noiseFloor = 1e-4;
+  let prevSpectrum: Float32Array | undefined;
 
   for (let off = 0; off + N <= pcm.length; off += hop) {
     // Yield every ~2s of audio — a long clip must not freeze the tab.
@@ -24,9 +27,18 @@ export async function extractContour(pcm: Float32Array, sr: number): Promise<Pit
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     const t = off / sr;
-    let e = 0;
-    for (let i = 0; i < N; i++) e += pcm[off + i] * pcm[off + i];
+    let e = 0, zc = 0;
+    for (let i = 0; i < N; i++) {
+      e += pcm[off + i] * pcm[off + i];
+      if (i && pcm[off + i] * pcm[off + i - 1] < 0) zc++;
+    }
     const rms = Math.sqrt(e / N);
+    const zcr = zc / N;
+    if (rms < noiseFloor * 4) noiseFloor = noiseFloor * 0.98 + rms * 0.02;
+    const spec = spectralFrame(pcm, off, N, sr, prevSpectrum);
+    prevSpectrum = spec.spectrum;
+    const snr = noiseFloor > 0 ? rms / noiseFloor : 0;
+    const speechActive = snr >= 2.2 || (snr >= 1.4 && spec.flatness > 0.18);
 
     for (let tau = tauMin; tau <= tauMax; tau++) {
       let ac = 0, mm = 0;
@@ -66,10 +78,15 @@ export async function extractContour(pcm: Float32Array, sr: number): Promise<Pit
     const s = [...med].sort((x, y) => x - y);
     let f0 = s[s.length >> 1];
     const prev = frames.length ? frames[frames.length - 1].hz : 0;
-    const voiced = hz > 0 && clarity >= 0.6;
+    const voiced = hz > 0 && clarity >= 0.55 && rms > noiseFloor * 4;
     if (voiced && prev > 0 && f0 > 0) {
-      while (f0 > prev * 1.9) f0 /= 2;
-      while (f0 < prev * 0.53) f0 *= 2;
+      let best = f0, bestCost = Infinity;
+      for (const cand of [f0 / 4, f0 / 2, f0, f0 * 2, f0 * 4]) {
+        if (cand < 65 || cand > 1000) continue;
+        const cost = Math.abs(1200 * Math.log2(cand / prev)) + (cand === f0 ? 0 : 35);
+        if (cost < bestCost) { bestCost = cost; best = cand; }
+      }
+      if (bestCost < 700) f0 = best;
     }
     if (voiced && runStart < 0) runStart = t;
     if (!voiced) {
@@ -79,7 +96,11 @@ export async function extractContour(pcm: Float32Array, sr: number): Promise<Pit
       }
       runStart = -1;
     }
-    frames.push({ hz: voiced ? f0 : 0, clarity, rms, voiced, t, zcr: 0, centroid: 0, nasalRatio: 0 });
+    frames.push({
+      hz: voiced ? f0 : 0, clarity, rms, voiced, speechActive, t,
+      zcr, centroid: spec.centroid, nasalRatio: spec.nasalRatio,
+      flatness: spec.flatness, flux: spec.flux, snr,
+    });
   }
   return frames;
 }

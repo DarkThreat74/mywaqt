@@ -15,6 +15,8 @@ import { saveSession, listSessions, saveRef, listRefs, deleteRef, type RefRow, t
 import { ladderRows, nextRungs, type LadderRow } from "./engine/ladder";
 import { extractContour } from "./engine/contour";
 import { compareContours, type CompareResult } from "./engine/align";
+import { detectMaqam, type MaqamResult } from "./engine/maqam";
+import { analyzeWords, type WordEvidence } from "./engine/wordCoach";
 import { SURAHS } from "@/lib/content/quran";
 import { engineInstalled } from "@/features/quran-tester/engine";
 import { warmQt } from "@/features/quran-tester/session";
@@ -85,6 +87,8 @@ export default function ReciteCoachClient() {
   const [recT0, setRecT0] = useState(0);
   const [cmp, setCmp] = useState<CompareResult | null>(null);
   const [mismatch, setMismatch] = useState(false);
+  const [maqam, setMaqam] = useState<MaqamResult | null>(null);
+  const [wordEvidence, setWordEvidence] = useState<WordEvidence[]>([]);
   // the take's frame stream, kept for the report's per-word pitch views
   const [takeFrames, setTakeFrames] = useState<PitchFrame[] | null>(null);
 
@@ -383,6 +387,8 @@ export default function ReciteCoachClient() {
     setLadder(null);
     setCmp(null);
     setMismatch(false);
+    setMaqam(null);
+    setWordEvidence([]);
     if (stream) {
       stream.stop();
       setStream(null);
@@ -453,13 +459,21 @@ export default function ReciteCoachClient() {
     setCmp(refFrames && k === "practice" ? compareContours(hist, refFrames) : null);
     setGrading(true);
     let d: DeepGrade | undefined;
+    let maqamResult: MaqamResult | null = null;
     try {
       const expected = k === "assess" && ayah
         ? { surah: ayah.surah, ayah: ayah.ayah, ayahEnd: ayah.ayah }
         : k === "practice" ? refExpected : null;
-      d = await gradeAudio(pcm, rate, expected) ?? undefined;
+      const [deepResult, maqamDetected] = await Promise.all([
+        gradeAudio(pcm, rate, expected).catch(() => null),
+        detectMaqam(pcm, rate, hist).catch(() => null),
+      ]);
+      d = deepResult ?? undefined;
+      maqamResult = maqamDetected;
     } catch { /* style tier still shown */ }
     setDeep(d);
+    setMaqam(maqamResult);
+    setWordEvidence(analyzeWords(hist, d, t0));
     setGrading(false);
 
     // wrong-āyah guard: locked decode emits verdicts; if most words are
@@ -573,7 +587,7 @@ export default function ReciteCoachClient() {
       )}
       <ReportCard
         report={report} deep={deep} ladder={ladder} recT0={recT0} cmp={cmp}
-        frames={takeFrames}
+        maqam={maqam} words={wordEvidence} frames={takeFrames}
         verseText={(s, a) => quran?.find((x) => x.s === s)?.verses.find((v) => v[0] === a)?.[1]}
       />
       <div className="px-5 pb-8">

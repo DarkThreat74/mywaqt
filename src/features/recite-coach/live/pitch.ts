@@ -11,11 +11,15 @@ export interface PitchFrame {
   hz: number;      // 0 = unvoiced/noise
   clarity: number; // NSDF peak height 0..1
   rms: number;
-  voiced: boolean;
+  voiced: boolean; // stable F0 exists
+  speechActive: boolean; // speech-like energy exists, including unvoiced consonants
   t: number;
   zcr: number;        // zero-crossing rate — breathiness/noise proxy
   centroid: number;   // spectral centroid Hz — brightness
   nasalRatio: number; // 220–380Hz energy share — ghunnah proxy
+  flatness: number;   // spectral flatness 0..1 — frication/breath vs voiced tonality
+  flux: number;       // positive spectral change — syllable onset proxy
+  snr: number;        // RMS / adaptive noise floor
 }
 
 export interface PitchStream {
@@ -86,20 +90,33 @@ export async function startPitchStream(): Promise<PitchStream> {
     }
     if (d.kind === "pcm-start") { pcmT0 = d.t; return; }
     if (d.kind === "pcm-done") { pcmDone?.(); pcmDone = null; return; }
-    const { hz, clarity, rms, noiseFloor, t, zcr = 0, centroid = 0, nasalRatio = 0 } = d;
-    const voicedRaw = hz > 0 && clarity >= 0.6 && rms > noiseFloor * 5;
+    const { hz, clarity, rms, noiseFloor, t, zcr = 0, centroid = 0, nasalRatio = 0, flatness = 0, flux = 0 } = d;
+    const snr = noiseFloor > 0 ? rms / noiseFloor : 0;
+    // Speech activity is broader than pitch voicing: unvoiced consonants and
+    // breathy articulation still belong to the phrase even when F0 is absent.
+    const speechActive = snr >= 2.2 || (snr >= 1.4 && flatness > 0.18);
+    const voicedRaw = hz > 0 && clarity >= 0.55 && rms > noiseFloor * 4;
 
     // median-of-3 on voiced hz
     med.push(hz);
     if (med.length > 3) med.shift();
     const sorted = [...med].sort((a, b) => a - b);
-    let f0 = sorted[sorted.length >> 1];
+    const medianHz = sorted[sorted.length >> 1];
 
-    // octave snap: if median sits ~an octave off the previous frame's, pull it in
+    // Continuity-cost octave tracking: choose the octave candidate nearest the
+    // previous stable F0 instead of blindly snapping by powers of two.
+    let f0 = medianHz;
     const prev = frames.length ? frames[frames.length - 1].hz : 0;
     if (voicedRaw && prev > 0 && f0 > 0) {
-      while (f0 > prev * 1.9) f0 /= 2;
-      while (f0 < prev * 0.53) f0 *= 2;
+      let best = f0, bestCost = Infinity;
+      for (const cand of [f0 / 4, f0 / 2, f0, f0 * 2, f0 * 4]) {
+        if (cand < 65 || cand > 1000) continue;
+        const centsJump = Math.abs(1200 * Math.log2(cand / prev));
+        const octavePenalty = cand === f0 ? 0 : 35;
+        const cost = centsJump + octavePenalty;
+        if (cost < bestCost) { bestCost = cost; best = cand; }
+      }
+      if (bestCost < 700) f0 = best;
     }
 
     if (voicedRaw && runStart < 0) runStart = t;
@@ -112,7 +129,10 @@ export async function startPitchStream(): Promise<PitchStream> {
       runStart = -1;
     }
 
-    const frame: PitchFrame = { hz: voicedRaw ? f0 : 0, clarity, rms, voiced: voicedRaw, t, zcr, centroid, nasalRatio };
+    const frame: PitchFrame = {
+      hz: voicedRaw ? f0 : 0, clarity, rms, voiced: voicedRaw, speechActive, t,
+      zcr, centroid, nasalRatio, flatness, flux, snr,
+    };
     frames.push(frame);
     if (frames.length > RING) frames.shift();
     history.push(frame);

@@ -37,6 +37,7 @@ export interface Report {
   vibrato: { present: boolean; regularCount: number; meanExtentCents: number };
   breath: { gasps: number; breathyPauses: number; plannedRatio: number };
   ghunnah: { nasalPhraseShare: number; meanNasalRatio: number };
+  quality: { snrDb: number; speechRatio: number; clarity: number; clipping: number; label: string };
   axes: AxisScore[];
   score: number; // /1000 composite over measured signals only
   fixes: string[];
@@ -51,24 +52,30 @@ export function analyze(frames: PitchFrame[]): Report {
   const dur = frames.length ? frames[frames.length - 1].t - frames[0].t : 0;
   const med = median(v.map((f) => f.hz)) || 110;
 
-  // ---- segments: voiced runs ≥250ms = phrases; unvoiced ≥400ms = pauses ----
+  // ---- segments: speech-active runs, not just F0-bearing frames. Short
+  // inaudible gaps inside a word are bridged; only sustained inactivity opens
+  // a pause. This keeps unvoiced consonants from splitting phrases.
   const phrases: Phrase[] = [];
   const pauses: Pause[] = [];
   let runStart = -1, run: PitchFrame[] = [];
   let gapStart = -1;
+  const active = (f: PitchFrame) => f.speechActive || f.voiced || (f.snr ?? 0) >= 2.2;
+  const BRIDGE_SEC = 0.16;
   for (const f of frames) {
-    if (f.voiced) {
+    if (active(f)) {
       if (gapStart >= 0 && f.t - gapStart >= 0.4)
         pauses.push({ start: gapStart, dur: f.t - gapStart, breathy: breathy(frames, gapStart, f.t) });
+      if (runStart < 0) runStart = gapStart >= 0 && f.t - gapStart < BRIDGE_SEC ? runStart : f.t;
       gapStart = -1;
-      if (runStart < 0) runStart = f.t;
       run.push(f);
     } else {
-      if (runStart >= 0 && run.length && run[run.length - 1].t - runStart >= 0.25) {
-        phrases.push(makePhrase(runStart, run[run.length - 1].t, run, med));
-      }
-      runStart = -1; run = [];
       if (gapStart < 0) gapStart = f.t;
+      if (runStart >= 0 && f.t - gapStart >= BRIDGE_SEC) {
+        if (run.length && run[run.length - 1].t - runStart >= 0.25) {
+          phrases.push(makePhrase(runStart, run[run.length - 1].t, run, med));
+        }
+        runStart = -1; run = [];
+      }
     }
   }
   if (runStart >= 0 && run.length && run[run.length - 1].t - runStart >= 0.25)
@@ -103,7 +110,7 @@ export function analyze(frames: PitchFrame[]): Report {
   const vibs: VibratoStat[] = [];
   for (const ph of phrases) {
     if (ph.end - ph.start < 0.6) continue;
-    const vs = vibratoOf(ph.frames, med);
+    const vs = vibratoOf(ph.frames.filter((f) => f.voiced && f.hz > 0), med);
     vibs.push(vs);
     vibN++;
     if (vs.regular) { regCount++; extSum += vs.extentCents; }
@@ -182,6 +189,11 @@ export function analyze(frames: PitchFrame[]): Report {
 
   // composite /1000 over measured axes, confidence-scaled by voiced coverage
   const coverage = dur > 0 ? v.length / frames.length : 0;
+  const speechRatio = frames.length ? frames.filter((f) => f.speechActive || f.voiced || (f.snr ?? 0) >= 2.2).length / frames.length : 0;
+  const meanSnr = mean(frames.map((f) => f.snr ?? 0));
+  const meanClarity = mean(v.map((f) => f.clarity));
+  const clipping = frames.length ? frames.filter((f) => f.rms > 0.92).length / frames.length : 0;
+  const qualityLabel = clipping > 0.01 ? "clipping" : meanSnr < 2 ? "noisy" : coverage < 0.22 ? "quiet" : meanClarity < 0.55 ? "unstable pitch" : "clean";
   const wSum = axes.reduce((s, a) => s + a.value * (a.max / 100), 0);
   const maxSum = axes.reduce((s, a) => s + a.max, 0);
   const score = Math.round(maxSum ? (wSum / maxSum) * 1000 * clamp(coverage * 2.5, 0.3, 1) : 0);
@@ -200,6 +212,7 @@ export function analyze(frames: PitchFrame[]): Report {
     vibrato: { present: regCount > 0, regularCount: regCount, meanExtentCents: regCount ? extSum / regCount : 0 },
     breath: { gasps, breathyPauses, plannedRatio },
     ghunnah: { nasalPhraseShare: nasalShare, meanNasalRatio: meanNasal },
+    quality: { snrDb: meanSnr > 0 ? 20 * Math.log10(meanSnr) : 0, speechRatio, clarity: meanClarity, clipping, label: qualityLabel },
     axes, score, fixes,
   };
 }
@@ -227,10 +240,11 @@ function fixFor(key: string, a: AxisScore): string {
 }
 
 function makePhrase(start: number, end: number, frames: PitchFrame[], med: number): Phrase {
-  const cs = frames.map((f) => C(f.hz, med));
-  const last = Math.max(1, Math.floor(frames.length * 0.3));
+  const pitched = frames.filter((f) => f.voiced && f.hz > 0);
+  const cs = pitched.map((f) => C(f.hz, med));
+  const last = Math.max(1, Math.floor(pitched.length * 0.3));
   const tailC = cs.slice(-last), headC = cs.slice(0, last);
-  const tail = frames.slice(-last);
+  const tail = frames.slice(-Math.max(1, Math.floor(frames.length * 0.3)));
   const fellCents = (mean(headC) - mean(tailC));
   const peakRms = Math.max(...frames.map((f) => f.rms), 1e-6);
   const endRms = mean(tail.map((f) => f.rms));
@@ -260,6 +274,7 @@ function makePhrase(start: number, end: number, frames: PitchFrame[], med: numbe
 }
 
 function vibratoOf(frames: PitchFrame[], med: number): VibratoStat {
+  if (frames.length < 8) return { phrase: 0, rate: 0, extentCents: 0, regular: false };
   const cs = frames.map((f) => C(f.hz, med));
   // detrend: subtract 5-frame moving average
   const det = cs.map((c, i) => c - mean(cs.slice(Math.max(0, i - 2), i + 3)));
@@ -290,15 +305,21 @@ function breathy(frames: PitchFrame[], gapStart: number, gapEnd: number): boolea
   return zFloor > 0 && zPeak > zFloor * 1.8 && peak > floor * 1.5;
 }
 
-// Syllable onsets across the full stream: a voiced-run start, or an RMS crest
-// inside a run (each syllable's vowel peaks energetically).
+// Syllable onsets: speech-run starts plus energy/spectral-flux peaks inside a
+// run. A 140ms refractory period prevents one vowel crest becoming two beats.
 function onsetTimes(frames: PitchFrame[]): number[] {
   const ts: number[] = [];
+  const active = (f: PitchFrame) => f.speechActive || f.voiced || (f.snr ?? 0) >= 2.2;
+  let last = -Infinity;
   for (let i = 1; i < frames.length - 1; i++) {
     const f = frames[i];
-    if (!f.voiced) continue;
-    if (!frames[i - 1].voiced) { ts.push(f.t); continue; }
-    if (f.rms > frames[i - 1].rms * 1.6 && f.rms >= frames[i + 1].rms && f.rms > 0.015) ts.push(f.t);
+    if (!active(f) || f.t - last < 0.14) continue;
+    const rise = f.rms > frames[i - 1].rms * 1.45 && f.rms >= frames[i + 1].rms && f.rms > 0.012;
+    const flux = (f.flux ?? 0) > 0.12 && f.rms > 0.008;
+    if (!active(frames[i - 1]) || rise || flux) {
+      ts.push(f.t);
+      last = f.t;
+    }
   }
   return ts;
 }

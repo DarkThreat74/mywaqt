@@ -5,6 +5,8 @@ import type { Report } from "../engine/analyze";
 import type { DeepGrade, WordSpan, WordVerdict } from "../engine/deepGrade";
 import { nextRungs, type LadderRow } from "../engine/ladder";
 import type { CompareResult } from "../engine/align";
+import type { MaqamResult } from "../engine/maqam";
+import type { WordEvidence } from "../engine/wordCoach";
 import type { PitchFrame } from "../live/pitch";
 import { SURAHS } from "@/lib/content/quran";
 
@@ -76,9 +78,10 @@ function SpanPitch({ frames, t0, t1 }: { frames: PitchFrame[]; t0: number; t1: n
   );
 }
 
-export default function ReportCard({ report, deep, ladder, recT0, cmp, frames, verseText }: {
+export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, words, frames, verseText }: {
   report: Report; deep?: DeepGrade | null; ladder?: LadderRow[] | null; recT0?: number;
-  cmp?: CompareResult | null; frames?: PitchFrame[] | null;
+  cmp?: CompareResult | null; maqam?: MaqamResult | null; words?: WordEvidence[];
+  frames?: PitchFrame[] | null;
   verseText?: (s: number, a: number) => string | undefined;
 }) {
   const [sel, setSel] = useState<WordSpan | null>(null);
@@ -135,6 +138,39 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, frames, v
           {STAGE_TICKS.map((t) => (
             <div key={t} className="absolute inset-y-0 w-px" style={{ left: `${t / 10}%`, backgroundColor: "rgba(255,255,255,0.25)" }} />
           ))}
+        </div>
+      </div>
+
+      {/* capture quality + maqam — the model predicts the melodic mode; the
+          scale/tonic evidence explains why the verdict should be trusted */}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
+          <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Capture</p>
+          <p className="mt-1 text-sm font-medium" style={{ color: "var(--color-ink)" }}>{report.quality.label}</p>
+          <p className="mt-1 text-[11px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+            SNR {report.quality.snrDb.toFixed(1)}dB · {Math.round(report.quality.speechRatio * 100)}% speech · clarity {(report.quality.clarity * 100).toFixed(0)}%
+          </p>
+        </div>
+        <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
+          <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Maqam</p>
+          {maqam ? (
+            <>
+              <div className="mt-1 flex items-baseline justify-between">
+                <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>{maqam.top.name} <span style={{ color: "var(--color-ink-muted)" }}>{maqam.top.arabic}</span></p>
+                <p className="text-[11px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>{Math.round(maqam.confidence * 100)}%</p>
+              </div>
+              <div className="mt-2 flex h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }}>
+                {maqam.candidates.map((c, i) => (
+                  <div key={c.key} className="h-full" style={{ width: `${c.probability * 100}%`, backgroundColor: i === 0 ? "var(--color-accent)" : "var(--color-paper-4)" }} />
+                ))}
+              </div>
+              <p className="mt-1 text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+                tonic ~{maqam.tonicNote} {maqam.tonicHz?.toFixed(0)}Hz · {maqam.agreement}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>Not enough sustained pitch to identify the mode.</p>
+          )}
         </div>
       </div>
 
@@ -229,6 +265,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, frames, v
           {/* selected word — pitch across its span + the measured detail */}
           {sel && (() => {
             const v = verdictOf(deep.wordVerdicts, sel);
+            const ev = words?.find((w) => w.span === sel);
             const issues = deep.issues.filter((i) => i.surah === sel.surah && i.ayah === sel.ayah && i.word === sel.word);
             return (
               <div className="mt-2 rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 5%, transparent)" }}>
@@ -245,6 +282,19 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, frames, v
                 {frames && sel.endSec > sel.startSec && (
                   <div className="mt-2">
                     <SpanPitch frames={frames} t0={(recT0 ?? 0) + sel.startSec} t1={(recT0 ?? 0) + sel.endSec} />
+                  </div>
+                )}
+                {ev && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    <span className="rounded px-1.5 py-0.5 text-[10px] tabular-nums" style={{ backgroundColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
+                      {ev.durationMs.toFixed(0)}ms · {ev.medianHz ? `${noteOf(ev.medianHz)}` : "no pitch"} · jitter {ev.jitterCents.toFixed(0)}¢
+                    </span>
+                    {ev.flags.map((f) => (
+                      <span key={f} className="rounded px-1.5 py-0.5 text-[10px]" style={{ backgroundColor: "color-mix(in oklab, var(--color-error) 13%, transparent)", color: "var(--color-error)" }}>{f}</span>
+                    ))}
+                    {ev.strengths.map((f) => (
+                      <span key={f} className="rounded px-1.5 py-0.5 text-[10px]" style={{ backgroundColor: "color-mix(in oklab, var(--color-success) 13%, transparent)", color: "var(--color-success)" }}>{f}</span>
+                    ))}
                   </div>
                 )}
                 <div className="mt-2 flex flex-wrap gap-1">
@@ -316,16 +366,16 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, frames, v
                 {Math.round(cmp.match)}<span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>% shape match</span>
               </p>
               <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                {cmp.meanCents.toFixed(0)}¢ mean gap · tempo ×{cmp.tempoRatio.toFixed(2)}
+                {cmp.meanCents.toFixed(0)}¢ mean gap · tempo ×{cmp.tempoRatio.toFixed(2)} · rhythm {Math.round(cmp.rhythmMatch)}% · stops {Math.round(cmp.pauseMatch)}%
               </p>
             </div>
             {cmp.divergences.length > 0 && (
               <ul className="mt-2 space-y-1">
                 {cmp.divergences.map((d, i) => (
                   <li key={i} className="flex justify-between text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                    <span>at {d.tSec.toFixed(1)}s for {d.durSec.toFixed(1)}s</span>
+                    <span>{d.kind} at {d.tSec.toFixed(1)}s for {d.durSec.toFixed(1)}s</span>
                     <span style={{ color: d.centsOff < 0 ? "var(--color-error)" : "var(--color-accent)" }}>
-                      {d.centsOff > 0 ? "+" : ""}{Math.round(d.centsOff)}¢ {d.centsOff > 0 ? "higher" : "lower"}
+                      {d.kind === "pitch" ? `${d.centsOff > 0 ? "+" : ""}${Math.round(d.centsOff)}¢ ${d.centsOff > 0 ? "higher" : "lower"}` : d.kind}
                     </span>
                   </li>
                 ))}

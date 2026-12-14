@@ -43,6 +43,8 @@ class PitchProcessor extends AudioWorkletProcessor {
     this.r = new Float32Array(this.tauMax + 1);
     this.m = new Float32Array(this.tauMax + 1);
     this.clarityThresh = 0.82;
+    this.prevMag = new Float32Array(N / 2);
+    this.prevMagTotal = 0;
     // Recording: PCM accumulates in 4096-sample chunks while armed. The coach
     // replays this through the phoneme engine after the session for the deep
     // grade — live path stays lossless-thin, analysis happens post-hoc.
@@ -112,16 +114,25 @@ class PitchProcessor extends AudioWorkletProcessor {
     const binHz = sr / N;
     const lo = Math.max(1, Math.floor(180 / binHz));
     const hi = Math.min(N / 2 - 1, Math.ceil(3400 / binHz));
-    let tot = 0, csum = 0, nasal = 0;
+    let tot = 0, csum = 0, nasal = 0, geo = 0, fluxDiff = 0;
     const nasalLo = Math.floor(220 / binHz), nasalHi = Math.ceil(380 / binHz);
     for (let b = lo; b <= hi; b++) {
       const mag = this.fftMag(b);
       tot += mag;
+      geo += Math.log(mag + 1e-10);
       csum += mag * b * binHz;
       if (b >= nasalLo && b <= nasalHi) nasal += mag;
+      const d = mag - this.prevMag[b];
+      if (d > 0) fluxDiff += d;
+      this.prevMag[b] = mag;
     }
+    const count = Math.max(1, hi - lo + 1);
     const centroid = tot > 0 ? csum / tot : 0;
     const nasalRatio = tot > 0 ? nasal / tot : 0;
+    const meanMag = tot / count;
+    const flatness = meanMag > 0 ? Math.exp(geo / count) / meanMag : 0;
+    const flux = this.prevMagTotal > 0 ? fluxDiff / this.prevMagTotal : 0;
+    this.prevMagTotal = tot;
 
     // --- MPM / NSDF ---
     const { r, m, tauMin, tauMax } = this;
@@ -161,7 +172,7 @@ class PitchProcessor extends AudioWorkletProcessor {
       hz = sr / (pick + shift);
       clarity = b;
     }
-    return { hz, clarity, rms, noiseFloor: this.noiseFloor, zcr, centroid, nasalRatio };
+    return { hz, clarity, rms, noiseFloor: this.noiseFloor, zcr, centroid, nasalRatio, flatness, flux };
   }
 
   process(inputs) {

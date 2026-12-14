@@ -132,7 +132,7 @@ export function applyAppearance(
     const link = root.ownerDocument.createElement("link");
     link.id = "sketchbook-css";
     link.rel = "stylesheet";
-    link.href = "/sketchbook.css?v=137";
+    link.href = "/sketchbook.css?v=138";
     root.ownerDocument.head.appendChild(link);
   }
 }
