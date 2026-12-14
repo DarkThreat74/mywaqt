@@ -19,9 +19,9 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   skin: "classic",
   plat: "auto",
   drawn: true,
-  font: "serif",
+  font: "hand",
   size: "compact",
-  colour: "ink",
+  colour: "soft",
   calm: false,
 };
 

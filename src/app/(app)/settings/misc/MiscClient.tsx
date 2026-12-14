@@ -2,15 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarClock, Check, Download, Lightbulb, RefreshCw, Shield, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, Download, Lightbulb, PenLine, RefreshCw, Shield, UserRound } from "lucide-react";
 import { setCachedPrayerSettings, getCachedPrayerSettings } from "@/lib/offline/settings-cache";
 import { getAudioCacheCount, getAudioCacheSize, getDownloadLimitMB, setDownloadLimitMB } from "@/components/audio-player-context";
 import { FunFactToggle, FunFactCountdown, PrayerPersonalization, type PrayerSettings } from "../SettingsClient";
+import { AppearanceExtras } from "@/components/settings/appearance-look";
 import { shieldNativeAvailable, getShieldStatus, setShieldArmed, isShieldArmed, isShieldPausedToday, setShieldPausedToday, openShieldSetting, getScrollStats, isScrollCounterEnabled, setScrollCounterEnabled, type ScrollDayStats } from "@/lib/salah-shield-native";
 
-type Tab = "planner" | "cards" | "downloads" | "personal" | "guard";
+type Tab = "look" | "planner" | "cards" | "downloads" | "personal" | "guard";
 
 const TABS: { id: Tab; label: string }[] = [
+  { id: "look", label: "Look" },
   { id: "planner", label: "Planner" },
   { id: "cards", label: "Cards" },
   { id: "downloads", label: "Downloads" },
@@ -25,7 +27,7 @@ interface MiscSettings {
   dayViewStartHour: number;
 }
 
-export default function MiscClient({ initialTab = "planner" }: { initialTab?: Tab }) {
+export default function MiscClient({ initialTab = "look" }: { initialTab?: Tab }) {
   // Tab lives in the URL (?tab=guard) so /scroll's back link and refreshes
   // land where the user left off. The server page parses it — a window read
   // here hydrates a different first frame than the server rendered.
@@ -156,6 +158,19 @@ export default function MiscClient({ initialTab = "planner" }: { initialTab?: Ta
           </button>
         ))}
       </div>
+
+      {tab === "look" && (
+        <div className="sk-card flex flex-col gap-3 p-4">
+          <div className="flex items-center gap-3">
+            <PenLine className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
+            <div>
+              <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Sketchbook details</p>
+              <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>Fine-tune the paper look after choosing it in Settings.</p>
+            </div>
+          </div>
+          <AppearanceExtras />
+        </div>
+      )}
 
       {tab === "planner" && (
         <div className="flex flex-col gap-3">

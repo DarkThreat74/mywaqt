@@ -1659,6 +1659,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                             : `log ${prayerLabel(prayer)}`
                           }`}
                           className="sk-prayer-node relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition-colors hover:bg-[var(--color-paper-2)] active:scale-90 sm:h-10 sm:w-10"
+                          data-status={prayed ? "prayed" : assumed ? "assumed" : excused ? "excused" : isCurrent ? "current" : "pending"}
                           style={{
                             borderColor: prayed || assumed ? color : excused ? "var(--color-accent)" : isCurrent ? color : "var(--color-paper-3)",
                             backgroundColor: prayed ? color : assumed ? "transparent" : excused ? "color-mix(in oklab, var(--color-accent) 12%, transparent)" : isCurrent ? "color-mix(in oklab, " + color + " 10%, transparent)" : "transparent",

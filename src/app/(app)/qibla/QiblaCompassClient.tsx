@@ -483,11 +483,6 @@ export default function QiblaCompassClient() {
 
       {/* ── Compass ── */}
       <div className="relative mx-auto" style={{ width: size, height: size }}>
-        {/* Lubber line */}
-        <div
-          className="absolute left-1/2 top-0 z-10 h-5 w-1 -translate-x-1/2 rounded-b"
-          style={{ backgroundColor: aligned ? "var(--color-success)" : "var(--color-ink)" }}
-        />
 
         {/* Rotating dial */}
         <div ref={dialRef} className="absolute inset-0 rounded-full" style={{ willChange: "transform" }}>

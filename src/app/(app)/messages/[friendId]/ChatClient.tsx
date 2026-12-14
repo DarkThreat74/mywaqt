@@ -30,6 +30,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
   const [me, setMe] = useState<string>("");
   const [messages, setMessages] = useState<Msg[]>([]);
   const [draft, setDraft] = useState("");
+  const [postcard, setPostcard] = useState(false);
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [sending, setSending] = useState(false);
@@ -41,6 +42,14 @@ export default function ChatClient({ friendId }: { friendId: string }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const lastIncoming = useRef(-1);
+
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("postcard")) return;
+    Promise.resolve().then(() => {
+      setPostcard(true);
+      setDraft((d) => d || "sending you a postcard —");
+    });
+  }, []);
 
   const markRead = useCallback(() => {
     void fetch("/api/messages/read", {
@@ -424,8 +433,14 @@ export default function ChatClient({ friendId }: { friendId: string }) {
       )}
 
       {/* Composer — a writing desk, not a chat pill */}
-      <div className="border-t" style={{ borderColor: "var(--color-paper-3)" }}>
+      <div className={`border-t ${postcard ? "sk-postcard" : ""}`} style={{ borderColor: "var(--color-paper-3)" }}>
         <div className="mx-auto w-full max-w-3xl px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2.5 sm:px-6">
+          {postcard && (
+            <div className="mb-2 flex items-center justify-between gap-3" aria-hidden="true">
+              <p className="text-[11px] uppercase tracking-[0.18em]" style={{ color: "var(--color-ink-muted)" }}>postcard</p>
+              <span className="sk-postcard-stamp">waqt</span>
+            </div>
+          )}
           {replyTo && (
             <div className="mb-2 flex items-center gap-2 rounded-lg px-3 py-1.5"
               style={{ backgroundColor: "var(--color-warmth-faint)" }}>

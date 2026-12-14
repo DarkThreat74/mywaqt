@@ -85,6 +85,27 @@ export default function MessagesClient() {
         </p>
       </header>
 
+      {convos && convos.length > 0 && (
+        <section className="sk-postcard sk-only mb-6 hidden" aria-labelledby="postcard-title">
+          <div>
+            <p id="postcard-title" className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>send a postcard</p>
+            <p className="mt-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>pick a friend — the message opens as a stamped card.</p>
+          </div>
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            {convos.slice(0, 4).map((c) => (
+              <Link
+                key={c.friendId}
+                href={`/messages/${c.friendId}?postcard=1`}
+                className="sk-postcard-chip shrink-0 rounded-lg border px-3 py-2 text-xs font-medium"
+                style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+              >
+                to {c.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       {netErr && convos !== null && convos.length > 0 && (
         <p role="status" className="mb-4 rounded-lg border px-3 py-2 text-center text-xs italic" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
           {netErr === "offline"

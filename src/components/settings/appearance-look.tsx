@@ -10,7 +10,6 @@ import {
   readAppearance,
   type AppearancePrefs,
 } from "@/lib/appearance";
-import { getCachedPrayerSettings, setCachedPrayerSettings } from "@/lib/offline/settings-cache";
 import { useUISFX } from "@/components/uisfx-provider";
 
 type Patch = Partial<AppearancePrefs>;
@@ -36,27 +35,16 @@ function savePatch(patch: Patch) {
   }).catch(() => {});
 }
 
-export default function AppearanceLook() {
-  const { isEnabled: soundEnabled, setEnabled: setSoundEnabled } = useUISFX();
+function useAppearancePrefs() {
   const [prefs, setPrefs] = useState<AppearancePrefs>(DEFAULT_APPEARANCE);
-  const [dayStartHour, setDayStartHour] = useState(5);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     try {
       setPrefs(readAppearance(localStorage));
-      setDayStartHour(getCachedPrayerSettings()?.dayViewStartHour ?? 5);
     } finally {
       setReady(true);
     }
-    fetch("/api/settings/prayer-settings")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((settings: { dayViewStartHour?: number } | null) => {
-        if (typeof settings?.dayViewStartHour === "number") {
-          setDayStartHour(settings.dayViewStartHour);
-        }
-      })
-      .catch(() => {});
   }, []);
 
   function update(patch: Patch) {
@@ -71,17 +59,11 @@ export default function AppearanceLook() {
     });
   }
 
-  function updateDayStart(showEarlyHours: boolean) {
-    const next = showEarlyHours ? 0 : 5;
-    setDayStartHour(next);
-    const cached = getCachedPrayerSettings();
-    if (cached) setCachedPrayerSettings({ ...cached, dayViewStartHour: next });
-    fetch("/api/settings/prayer-settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dayViewStartHour: next }),
-    }).catch(() => {});
-  }
+  return { prefs, ready, update };
+}
+
+export default function AppearanceLook() {
+  const { prefs, ready, update } = useAppearancePrefs();
 
   return (
     <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--color-paper-3)" }}>
@@ -103,42 +85,12 @@ export default function AppearanceLook() {
         ))}
       </div>
       <p className="mt-2 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
-        classic keeps your original cream and teal. the drawing, handwriting and colour options below belong to sketchbook.
+        classic keeps your original cream and teal. extra sketchbook options live in miscellaneous.
       </p>
-
-      <div className="mt-4 border-t pt-3" style={{ borderColor: "var(--color-paper-3)" }}>
-        <p className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>device style</p>
-        <p className="mb-3 mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
-          phone chrome follows your phone
-        </p>
-        <div className="flex gap-2">
-          {[
-            { id: "auto", label: "auto" },
-            { id: "ios", label: "iphone" },
-            { id: "android", label: "android" },
-          ].map((option) => (
-            <ChoiceButton
-              key={option.id}
-              active={prefs.plat === option.id}
-              disabled={!ready}
-              onClick={() => update({ plat: option.id as AppearancePrefs["plat"] })}
-            >
-              {option.label}
-            </ChoiceButton>
-          ))}
-        </div>
-      </div>
-
-      <SettingToggle
-        label="hand-drawn lines, font and motion"
-        checked={prefs.drawn}
-        disabled={!ready}
-        onChange={(drawn) => update({ drawn })}
-      />
 
       <SegmentedSetting
         label="size"
-        hint="compact shrinks text and spacing about 10 percent"
+        hint="compact shrinks text and spacing"
         value={prefs.size}
         disabled={!ready}
         options={[
@@ -147,46 +99,51 @@ export default function AppearanceLook() {
         ]}
         onChange={(size) => update({ size: size as AppearancePrefs["size"] })}
       />
+    </div>
+  );
+}
+
+export function AppearanceExtras() {
+  const { isEnabled: soundEnabled, setEnabled: setSoundEnabled } = useUISFX();
+  const { prefs, ready, update } = useAppearancePrefs();
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SettingToggle
+        label="hand-drawn lines, font and motion"
+        hint="turn this off for cleaner straight edges"
+        checked={prefs.drawn}
+        disabled={!ready}
+        onChange={(drawn) => update({ drawn })}
+      />
       <SegmentedSetting
         label="text"
-        hint="clean serif, or the handwriting font"
+        hint="handwriting is the sketchbook default; clean serif is easier to scan"
         value={prefs.font}
         disabled={!ready}
         options={[
-          { id: "serif", label: "clean serif" },
           { id: "hand", label: "handwriting" },
+          { id: "serif", label: "clean serif" },
         ]}
         onChange={(font) => update({ font: font as AppearancePrefs["font"] })}
       />
       <SegmentedSetting
         label="colour"
-        hint="ink and pink, or soft colour for prayers and classes"
+        hint="soft colour is the default; ink keeps everything black and pink"
         value={prefs.colour}
         disabled={!ready}
         options={[
-          { id: "ink", label: "ink & pink" },
           { id: "soft", label: "soft colour" },
+          { id: "ink", label: "ink & pink" },
         ]}
         onChange={(colour) => update({ colour: colour as AppearancePrefs["colour"] })}
       />
-
       <SettingToggle
         label="sound effects"
+        hint="small pen and paper sounds when you tap"
         checked={soundEnabled}
         disabled={!ready}
         onChange={setSoundEnabled}
-      />
-      <SettingToggle
-        label="show 12 am – 4 am on the day view"
-        checked={dayStartHour === 0}
-        disabled={!ready}
-        onChange={updateDayStart}
-      />
-      <SettingToggle
-        label="calm motion (no animation)"
-        checked={prefs.calm}
-        disabled={!ready}
-        onChange={(calm) => update({ calm })}
       />
     </div>
   );

@@ -2924,9 +2924,16 @@ export default function DayViewClient({ date }: { date: string }) {
             className="w-full max-w-sm rounded-t-2xl border p-5 sm:rounded-2xl"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", maxHeight: "90dvh", overflowY: "auto", paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
           >
-            <div className="mb-3 flex items-center justify-between">
-              <div className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-                {editingEvent ? "Edit event" : "New event"}
+            <div className="mb-3 flex items-start justify-between">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+                  {editingEvent ? "Edit event" : "add to the page"}
+                </div>
+                {!editingEvent && (
+                  <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                    {new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -3004,6 +3011,40 @@ export default function DayViewClient({ date }: { date: string }) {
                     <span className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{opt.desc}</span>
                   </button>
                 ))}
+                <div className="sk-scrapbook mt-1 pt-2">
+                  <p className="mb-2 text-center text-[10px] font-medium uppercase tracking-[0.14em]" style={{ color: "var(--color-ink-muted)" }}>
+                    for the scrapbook
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setNewType("reminder"); setEventKind("event"); setFormStep(2); }}
+                      className="sk-scrap-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium"
+                      style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+                    >
+                      <span className="sk-scrap-icon" aria-hidden>✎</span>
+                      note
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setNewType("block"); setEventKind("event"); setFormStep(2); }}
+                      className="sk-scrap-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium"
+                      style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+                    >
+                      <span className="sk-scrap-icon" aria-hidden>◫</span>
+                      polaroid
+                    </button>
+                    <Link
+                      href="/messages"
+                      onClick={() => { setShowAddForm(false); setPlusOpen(false); }}
+                      className="sk-scrap-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium"
+                      style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+                    >
+                      <span className="sk-scrap-icon" aria-hidden>✉</span>
+                      postcard
+                    </Link>
+                  </div>
+                </div>
               </div>
             ) : (
             <div className="flex flex-col gap-3">
