@@ -15,7 +15,7 @@ type QiblaNative = {
   getStatus: () => Promise<{ available: boolean; fusion: string }>;
   addListener: (
     event: string,
-    cb: (d: { heading: number; declination?: number; magneticHeading?: number; sensorAccuracy?: number; headingErrorDeg?: number; tiltDeg?: number }) => void,
+    cb: (d: { heading: number; declination?: number; magneticHeading?: number; sensorAccuracy?: number; headingErrorDeg?: number; tiltDeg?: number; fieldUt?: number }) => void,
   ) => Promise<{ remove: () => Promise<void> }>;
 } | undefined;
 
@@ -72,7 +72,7 @@ const RATE_TURN = 5;
 const ALPHA_STILL = 0.08;
 const ALPHA_TURN = 0.55;
 
-function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null, tiltDeg?: number | null): boolean {
+function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null, tiltDeg?: number | null, fieldUt?: number | null): boolean {
   refs.lastReading.current = Date.now();
 
   // A steeply-tilted phone makes azimuth meaningless (gimbal territory).
@@ -81,6 +81,10 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null,
   const tilt = typeof tiltDeg === "number" && Number.isFinite(tiltDeg) ? tiltDeg : 0;
   if (tilt > 55) return true;
   const tiltScale = tilt > 35 ? 0.5 : 1;
+  // Earth's field is ~25-65µT. Way outside that band means a magnet or a
+  // metal mass is bending the local field — damp hard rather than follow
+  // a confidently-wrong needle.
+  const interference = typeof fieldUt === "number" && fieldUt > 0 && (fieldUt > 90 || fieldUt < 15);
 
   // Median-of-3 prefilter — single-sample spikes never reach the gain stage.
   const win = refs.window.current;
@@ -121,6 +125,7 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null,
   if (typeof errDeg === "number" && Number.isFinite(errDeg) && errDeg > 0) {
     alpha = Math.min(alpha, 0.5 / (1 + errDeg / 12));
   }
+  if (interference) alpha *= 0.25;
   refs.filtered.current = (prev + jump * alpha + 360) % 360;
   return true;
 }
@@ -161,7 +166,9 @@ export default function QiblaCompassClient() {
   const [sensorState, setSensorState] = useState<SensorState>("idle");
   const [accuracyLow, setAccuracyLow] = useState(false);
   const [tiltHigh, setTiltHigh] = useState(false);
+  const [interference, setInterference] = useState(false);
   const tiltHighRef = useRef(false);
+  const interferenceRef = useRef(false);
   const [headingErr, setHeadingErr] = useState<number | null>(null);
   const [declination, setDeclination] = useState<number | null>(null);
   const [stale, setStale] = useState(false);
@@ -176,6 +183,7 @@ export default function QiblaCompassClient() {
   const rateRef = useRef<number | null>(null);
   const nativeEmittedRef = useRef(false);
   const currentHeadingRef = useRef(0);
+  const velRef = useRef(0);
   const dialRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
   const bearingRef = useRef(0);
@@ -285,10 +293,17 @@ export default function QiblaCompassClient() {
       const filtered = filteredHeadingRef.current;
       if (filtered !== null) {
         const dh = angleDelta(currentHeadingRef.current, filtered);
-        if (Math.abs(dh) > DEADZONE) {
+        // Velocity lead: an EWMA chase lags a steady turn by (1-α)/α frames
+        // (~6 frames at 0.14). Track the chase rate and aim that far ahead —
+        // cancels the lag while a still needle still sees velocity ≈ 0.
+        velRef.current = velRef.current * 0.85 + dh * 0.15;
+        const lead = Math.min(Math.max(velRef.current * ((1 - RAF_ALPHA) / RAF_ALPHA), -8), 8);
+        const target = reduceMotionRef.current ? filtered : (filtered + lead + 360) % 360;
+        const dt = angleDelta(currentHeadingRef.current, target);
+        if (Math.abs(dt) > DEADZONE) {
           currentHeadingRef.current = reduceMotionRef.current
-            ? filtered
-            : (currentHeadingRef.current + dh * RAF_ALPHA + 360) % 360;
+            ? target
+            : (currentHeadingRef.current + dt * RAF_ALPHA + 360) % 360;
         }
         if (dialRef.current) {
           dialRef.current.style.transform = `rotate(${-currentHeadingRef.current}deg)`;
@@ -393,7 +408,9 @@ export default function QiblaCompassClient() {
           if (typeof r.declination === "number" && !Number.isNaN(r.declination)) setDeclination(r.declination);
           const steep = typeof r.tiltDeg === "number" && r.tiltDeg > 55;
           if (steep !== tiltHighRef.current) { tiltHighRef.current = steep; setTiltHigh(steep); }
-          updateHeading(headingRefs, r.heading, typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg) ? r.headingErrorDeg : null, r.tiltDeg ?? null);
+          const noisy = typeof r.fieldUt === "number" && r.fieldUt > 0 && (r.fieldUt > 90 || r.fieldUt < 15);
+          if (noisy !== interferenceRef.current) { interferenceRef.current = noisy; setInterference(noisy); }
+          updateHeading(headingRefs, r.heading, typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg) ? r.headingErrorDeg : null, r.tiltDeg ?? null, r.fieldUt ?? null);
         } catch { /* a bad sensor payload must never take the page down */ }
       }).then((h) => { removeH = () => void h.remove(); }).catch(() => {});
       void native.addListener("accuracy", (d) => {
@@ -691,6 +708,9 @@ export default function QiblaCompassClient() {
         )}
         {sensorState === "live" && tiltHigh && (
           <Warn text="Hold the phone flat — the needle can't read true north at this angle." />
+        )}
+        {sensorState === "live" && interference && (
+          <Warn text="Magnetic interference nearby — move away from metal, magnets, or electronics." />
         )}
         {(sensorState === "relative-only" || sensorState === "unavailable" || sensorState === "denied") && !needsIosGesture && (
           <Warn

@@ -61,6 +61,7 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
     private final float[] lastAccel = new float[3];
     private final float[] lastMag = new float[3];
     private boolean haveAccel = false, haveMag = false;
+    private double fieldStrengthUt = 0;
 
     @Override
     public void load() {
@@ -226,6 +227,9 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
                 if (!haveMag) System.arraycopy(event.values, 0, lastMag, 0, 3);
                 else for (int i = 0; i < 3; i++) lastMag[i] += ALPHA * (event.values[i] - lastMag[i]);
                 haveMag = true;
+                // Total field strength — Earth's is ~25-65µT. Way off means
+                // something magnetic nearby is bending the compass.
+                fieldStrengthUt = Math.sqrt(lastMag[0]*lastMag[0] + lastMag[1]*lastMag[1] + lastMag[2]*lastMag[2]);
             }
             if (!haveAccel || !haveMag) return;
             float[] R = new float[9], I = new float[9];
@@ -279,6 +283,7 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
         out.put("declination", declination);
         out.put("sensorAccuracy", event.accuracy);
         out.put("tiltDeg", tiltDeg);
+        if (fieldStrengthUt > 0) out.put("fieldUt", fieldStrengthUt);
         // Fused rotation vector carries the OS's own 95%-confidence heading
         // error (radians) in values[4] — the honest accuracy signal.
         if (activeSensor == rotation && event.values != null && event.values.length > 4) {
