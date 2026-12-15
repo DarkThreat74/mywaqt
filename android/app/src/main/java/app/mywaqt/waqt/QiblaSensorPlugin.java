@@ -263,6 +263,9 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
         float[] orientation = new float[3];
         SensorManager.getOrientation(remapped, orientation);
         double magnetic = normalize(Math.toDegrees(orientation[0]));
+        // Pitch/roll (orientation[1]/[2], radians) — a steeply-tilted phone
+        // makes azimuth unreliable; the client damps trust when this grows.
+        double tiltDeg = Math.toDegrees(Math.max(Math.abs(orientation[1]), Math.abs(orientation[2])));
         if (geoField == null) {
             geoField = new GeomagneticField(
                     (float) latitude, (float) longitude, 0f, now);
@@ -275,6 +278,7 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
         out.put("magneticHeading", magnetic);
         out.put("declination", declination);
         out.put("sensorAccuracy", event.accuracy);
+        out.put("tiltDeg", tiltDeg);
         // Fused rotation vector carries the OS's own 95%-confidence heading
         // error (radians) in values[4] — the honest accuracy signal.
         if (activeSensor == rotation && event.values != null && event.values.length > 4) {

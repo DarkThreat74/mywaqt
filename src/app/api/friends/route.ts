@@ -259,6 +259,10 @@ export async function POST(request: NextRequest) {
       if (duplicate) return NextResponse.json({ error: `${duplicate.name} already has that number.` }, { status: 409 });
     }
 
+    const [{ n: friendCount }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.friends)
+      .where(eq(schema.friends.userId, session.userId));
+    if (friendCount >= 500) return NextResponse.json({ error: "Friend list is full (500)." }, { status: 400 });
+
     const [row] = await db
       .insert(schema.friends)
       .values({

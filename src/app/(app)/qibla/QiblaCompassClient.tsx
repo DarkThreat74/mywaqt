@@ -15,7 +15,7 @@ type QiblaNative = {
   getStatus: () => Promise<{ available: boolean; fusion: string }>;
   addListener: (
     event: string,
-    cb: (d: { heading: number; declination?: number; magneticHeading?: number; sensorAccuracy?: number; headingErrorDeg?: number }) => void,
+    cb: (d: { heading: number; declination?: number; magneticHeading?: number; sensorAccuracy?: number; headingErrorDeg?: number; tiltDeg?: number }) => void,
   ) => Promise<{ remove: () => Promise<void> }>;
 } | undefined;
 
@@ -72,8 +72,15 @@ const RATE_TURN = 5;
 const ALPHA_STILL = 0.08;
 const ALPHA_TURN = 0.55;
 
-function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null) {
+function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null, tiltDeg?: number | null): boolean {
   refs.lastReading.current = Date.now();
+
+  // A steeply-tilted phone makes azimuth meaningless (gimbal territory).
+  // Hard-reject past 55°; between 35–55° the reading still counts but earns
+  // half the gain it otherwise would.
+  const tilt = typeof tiltDeg === "number" && Number.isFinite(tiltDeg) ? tiltDeg : 0;
+  if (tilt > 55) return true;
+  const tiltScale = tilt > 35 ? 0.5 : 1;
 
   // Median-of-3 prefilter — single-sample spikes never reach the gain stage.
   const win = refs.window.current;
@@ -85,14 +92,14 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null)
   if (prev === null) {
     refs.warmup.current.push(raw);
     const w = refs.warmup.current;
-    if (w.length < WARMUP_MIN) return;
+    if (w.length < WARMUP_MIN) return false;
     const seed = circularMedoid(w);
-    if (w.length < WARMUP_MAX && circularSpread(w, seed) > WARMUP_SETTLE_DEG) return;
+    if (w.length < WARMUP_MAX && circularSpread(w, seed) > WARMUP_SETTLE_DEG) return false;
     refs.filtered.current = seed;
     refs.current.current = seed;
     refs.dropped.current = 0;
     refs.rate.current = null;
-    return;
+    return true;
   }
 
   const jump = angleDelta(prev, raw);
@@ -101,20 +108,21 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null)
   // re-seed so the needle can't freeze forever.
   if (Math.abs(jump) > 90 && refs.dropped.current < 8) {
     refs.dropped.current += 1;
-    return;
+    return true;
   }
   refs.dropped.current = 0;
 
   const turn = Math.abs(jump);
   refs.rate.current = refs.rate.current === null ? turn : refs.rate.current * 0.7 + turn * 0.3;
   const t = Math.min(Math.max((refs.rate.current - RATE_STILL) / (RATE_TURN - RATE_STILL), 0), 1);
-  let alpha = ALPHA_STILL + (ALPHA_TURN - ALPHA_STILL) * t;
+  let alpha = (ALPHA_STILL + (ALPHA_TURN - ALPHA_STILL) * t) * tiltScale;
   // The fused sensor's own 95%-confidence error is the honest noise signal —
   // a wide error cone tightens the gain further instead of trusting noise.
   if (typeof errDeg === "number" && Number.isFinite(errDeg) && errDeg > 0) {
     alpha = Math.min(alpha, 0.5 / (1 + errDeg / 12));
   }
   refs.filtered.current = (prev + jump * alpha + 360) % 360;
+  return true;
 }
 
 function getNative(): NonNullable<QiblaNative> | undefined {
@@ -152,6 +160,8 @@ export default function QiblaCompassClient() {
   const [noLocation, setNoLocation] = useState(false);
   const [sensorState, setSensorState] = useState<SensorState>("idle");
   const [accuracyLow, setAccuracyLow] = useState(false);
+  const [tiltHigh, setTiltHigh] = useState(false);
+  const tiltHighRef = useRef(false);
   const [headingErr, setHeadingErr] = useState<number | null>(null);
   const [declination, setDeclination] = useState<number | null>(null);
   const [stale, setStale] = useState(false);
@@ -333,8 +343,10 @@ export default function QiblaCompassClient() {
             typeof ev.alpha === "number" && typeof ev.beta === "number" && typeof ev.gamma === "number") {
           hasAbsoluteRef.current = true;
           // Qibla is used flat — steep pitch/roll makes alpha meaningless.
-          if (Math.abs(ev.beta ?? 0) > 65 || Math.abs(ev.gamma ?? 0) > 65) return;
-          updateHeading(headingRefs, (360 - ev.alpha + screenAngle() + 360) % 360);
+          const webTilt = Math.max(Math.abs(ev.beta ?? 0), Math.abs(ev.gamma ?? 0));
+          const steep = webTilt > 65;
+          if (steep !== tiltHighRef.current) { tiltHighRef.current = steep; setTiltHigh(steep); }
+          updateHeading(headingRefs, (360 - ev.alpha + screenAngle() + 360) % 360, null, webTilt);
         }
       };
       window.addEventListener("deviceorientationabsolute", handler);
@@ -379,7 +391,9 @@ export default function QiblaCompassClient() {
           setAccuracyLow(r.sensorAccuracy === 1);
           if (typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg)) setHeadingErr(r.headingErrorDeg);
           if (typeof r.declination === "number" && !Number.isNaN(r.declination)) setDeclination(r.declination);
-          updateHeading(headingRefs, r.heading, typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg) ? r.headingErrorDeg : null);
+          const steep = typeof r.tiltDeg === "number" && r.tiltDeg > 55;
+          if (steep !== tiltHighRef.current) { tiltHighRef.current = steep; setTiltHigh(steep); }
+          updateHeading(headingRefs, r.heading, typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg) ? r.headingErrorDeg : null, r.tiltDeg ?? null);
         } catch { /* a bad sensor payload must never take the page down */ }
       }).then((h) => { removeH = () => void h.remove(); }).catch(() => {});
       void native.addListener("accuracy", (d) => {
@@ -674,6 +688,9 @@ export default function QiblaCompassClient() {
         )}
         {sensorState === "live" && !stale && accuracyLow && (
           <Warn text="Compass accuracy is low — wave the phone in a slow figure-8 to calibrate." />
+        )}
+        {sensorState === "live" && tiltHigh && (
+          <Warn text="Hold the phone flat — the needle can't read true north at this angle." />
         )}
         {(sensorState === "relative-only" || sensorState === "unavailable" || sensorState === "denied") && !needsIosGesture && (
           <Warn

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, or, inArray, lt, gte, lte, isNotNull, isNull } from "drizzle-orm";
+import { eq, and, or, inArray, lt, gte, lte, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { verifyCronAuth } from "@/lib/cronAuth";
 import { isWindowClosed, getPrayerWindow } from "@/lib/prayer/stateMachine";
@@ -263,7 +263,78 @@ export async function POST(request: NextRequest) {
     logError(err, { route: "cron/checkin-scheduler", phase: "sweep-pending-signups" });
   }
 
-  return NextResponse.json({ ok: true, notificationsSent, assumedResolved, dueUsers: dueUsers.length, batchesDone, truncated, loginAttemptsDeleted, staleDevicesDeleted, accountsDeleted, pendingSignupsDeleted });
+  // ── Retention sweeps — keep the DB from growing unboundedly ──
+  let notificationsDeleted = 0;
+  let resetTokensDeleted = 0;
+  let staleSharesDeleted = 0;
+  let oldRemindersDeleted = 0;
+  let oldRatingEventsDeleted = 0;
+  try {
+    // Acknowledged notifications are read-once UI — 30 days is plenty.
+    // Unacked ones still get swept at 180 so the table can't grow forever.
+    const ackedCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const hardCutoff = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000);
+    const r1 = await db.delete(schema.appNotifications).where(lte(schema.appNotifications.acknowledgedAt, ackedCutoff));
+    const r2 = await db.delete(schema.appNotifications).where(lt(schema.appNotifications.createdAt, hardCutoff));
+    notificationsDeleted = (r1?.rowCount ?? 0) + (r2?.rowCount ?? 0);
+  } catch (err) {
+    logError(err, { route: "cron/checkin-scheduler", phase: "sweep-app-notifications" });
+  }
+  try {
+    const tokenCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const usedCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const deleted = await db.delete(schema.passwordResetTokens).where(
+      or(lte(schema.passwordResetTokens.expiresAt, tokenCutoff), lte(schema.passwordResetTokens.usedAt, usedCutoff)),
+    );
+    resetTokensDeleted = deleted?.rowCount ?? 0;
+  } catch (err) {
+    logError(err, { route: "cron/checkin-scheduler", phase: "sweep-reset-tokens" });
+  }
+  try {
+    // Dead share links have no value to anyone — the token hash can't be
+    // reused and the page already 404s for expired/revoked rows.
+    const shareCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const deleted = await db.delete(schema.friendProfileShares).where(
+      or(lte(schema.friendProfileShares.expiresAt, shareCutoff), lte(schema.friendProfileShares.revokedAt, shareCutoff)),
+    );
+    staleSharesDeleted = deleted?.rowCount ?? 0;
+  } catch (err) {
+    logError(err, { route: "cron/checkin-scheduler", phase: "sweep-stale-shares" });
+  }
+  try {
+    // Reminder rows only matter for that day's nudge + dua reply. Six months
+    // of history is generous; streaks are computed from prayer_log instead.
+    const reminderCutoff = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const deleted = await db.delete(schema.prayerReminders).where(lt(schema.prayerReminders.date, reminderCutoff));
+    oldRemindersDeleted = deleted?.rowCount ?? 0;
+  } catch (err) {
+    logError(err, { route: "cron/checkin-scheduler", phase: "sweep-old-reminders" });
+  }
+  try {
+    const ratingCutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+    const deleted = await db.delete(schema.quranRatingEvents).where(lt(schema.quranRatingEvents.createdAt, ratingCutoff));
+    oldRatingEventsDeleted = deleted?.rowCount ?? 0;
+  } catch (err) {
+    logError(err, { route: "cron/checkin-scheduler", phase: "sweep-old-rating-events" });
+  }
+  let trimmedFriendPhotos = 0;
+  try {
+    // Photo history is a gallery, not an archive — newest 24 per friend is
+    // generous; each row carries a ~900KB image.
+    const r = await db.execute(sql`
+      DELETE FROM friend_photos WHERE id IN (
+        SELECT id FROM (
+          SELECT id, row_number() OVER (
+            PARTITION BY user_id, friend_id ORDER BY created_at DESC
+          ) AS rn FROM friend_photos
+        ) t WHERE rn > 24
+      )`);
+    trimmedFriendPhotos = r?.rowCount ?? 0;
+  } catch (err) {
+    logError(err, { route: "cron/checkin-scheduler", phase: "trim-friend-photos" });
+  }
+
+  return NextResponse.json({ ok: true, notificationsSent, assumedResolved, dueUsers: dueUsers.length, batchesDone, truncated, loginAttemptsDeleted, staleDevicesDeleted, accountsDeleted, pendingSignupsDeleted, notificationsDeleted, resetTokensDeleted, staleSharesDeleted, oldRemindersDeleted, oldRatingEventsDeleted, trimmedFriendPhotos });
 }
 
 type SchedulerSetting = { userId: string; timezone: string; resolve: boolean };

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
@@ -120,6 +120,11 @@ export async function POST(request: NextRequest) {
     }
     const item = cleanItem(body.item);
     if (!item) return NextResponse.json({ error: "Invalid scrapbook item" }, { status: 400 });
+    // A day that needs more than 60 scraps is a bug, not a diary — caps keep
+    // a looped client or a token script from filling the table.
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.scrapbookItems)
+      .where(and(eq(schema.scrapbookItems.userId, session.userId), eq(schema.scrapbookItems.day, body.date)));
+    if (n >= 60) return NextResponse.json({ error: "That day is full — remove something first." }, { status: 400 });
     const photo = imagePayload(body.imageData, body.imageMime);
     const [row] = await db.insert(schema.scrapbookItems).values({
       id: item.id as string,
