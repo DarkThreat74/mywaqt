@@ -26,9 +26,18 @@ const TABS: { id: Tab; label: string; icon: React.ComponentType<{ className?: st
 export default function StudyClient() {
   const { play } = useUISFX();
   const [tab, setTab] = useState<Tab>("focus");
+  // Widget look — the study section gets its own skin, paper by default.
+  const [look, setLook] = useState<"paper" | "flat">(() =>
+    typeof window !== "undefined" && localStorage.getItem("waqt:study-look") === "flat" ? "flat" : "paper",
+  );
+  function changeLook(next: "paper" | "flat") {
+    setLook(next);
+    try { localStorage.setItem("waqt:study-look", next); } catch { /* best-effort */ }
+    play(next === "paper" ? "toggle-on" : "toggle-off");
+  }
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 sm:max-w-2xl sm:px-6 lg:max-w-4xl">
+    <div data-study-look={look} className="mx-auto w-full max-w-md px-4 sm:max-w-2xl sm:px-6 lg:max-w-4xl">
       {/* Header */}
       <div className="mb-5 flex items-start justify-between gap-3">
         <div>
@@ -37,9 +46,33 @@ export default function StudyClient() {
             Focus tools — timers, noise, breathing, fidgets
           </p>
         </div>
-        <p className="pt-0.5 text-xl leading-none" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }} aria-hidden="true">
-          دراسة
-        </p>
+        <div className="flex flex-col items-end gap-2">
+          <p className="pt-0.5 text-xl leading-none" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }} aria-hidden="true">
+            دراسة
+          </p>
+          {/* compact look switch — paper is the default */}
+          <div
+            className="flex overflow-hidden rounded-full border text-[11px] font-medium"
+            style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
+            role="group" aria-label="Widget look"
+          >
+            {(["paper", "flat"] as const).map((l) => (
+              <button
+                key={l}
+                onClick={() => changeLook(l)}
+                aria-pressed={look === l}
+                className="px-3 py-1 capitalize transition-colors"
+                style={{
+                  backgroundColor: look === l ? "var(--color-paper)" : "transparent",
+                  color: look === l ? "var(--color-ink)" : "var(--color-ink-muted)",
+                  minHeight: 28,
+                }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Tab bar */}
@@ -70,22 +103,49 @@ export default function StudyClient() {
         })}
       </div>
 
-      {/* Tab content — keep all mounted so timers/audio survive tab switches */}
+      {/* Tab content — keep all mounted so timers/audio survive tab switches.
+          Each pane sits on its own widget card; --tilt varies them on the desk. */}
       <div className={tab === "focus" ? "" : "hidden"}>
-        <FocusTimer />
-        <Refocus />
+        <section className="wd-card px-4 py-5" style={{ "--tilt": "-0.3deg" } as React.CSSProperties}>
+          <h2 className="wd-title mb-3 text-sm" style={{ color: "var(--color-ink-muted)" }}>Focus timer</h2>
+          <FocusTimer />
+        </section>
+        <section className="wd-card mt-6 px-4 py-5" style={{ "--tilt": "0.35deg" } as React.CSSProperties}>
+          <h2 className="wd-title mb-3 text-sm" style={{ color: "var(--color-ink-muted)" }}>Refocus</h2>
+          <Refocus />
+        </section>
       </div>
-      <div className={tab === "sounds" ? "" : "hidden"}><Soundscape /></div>
-      <div className={tab === "breathe" ? "" : "hidden"}><Breathe /></div>
-      <div className={tab === "fidget" ? "" : "hidden"}><Fidget /></div>
-      <div className={tab === "learn" ? "" : "hidden"}><StudyGuide /></div>
+      <div className={tab === "sounds" ? "" : "hidden"}>
+        <section className="wd-card px-4 py-5" style={{ "--tilt": "0.25deg" } as React.CSSProperties}>
+          <h2 className="wd-title mb-3 text-sm" style={{ color: "var(--color-ink-muted)" }}>Soundscapes</h2>
+          <Soundscape />
+        </section>
+      </div>
+      <div className={tab === "breathe" ? "" : "hidden"}>
+        <section className="wd-card px-4 py-5" style={{ "--tilt": "-0.25deg" } as React.CSSProperties}>
+          <h2 className="wd-title mb-3 text-sm" style={{ color: "var(--color-ink-muted)" }}>Breathing</h2>
+          <Breathe />
+        </section>
+      </div>
+      <div className={tab === "fidget" ? "" : "hidden"}>
+        <section className="wd-card px-4 py-5" style={{ "--tilt": "0.3deg" } as React.CSSProperties}>
+          <h2 className="wd-title mb-3 text-sm" style={{ color: "var(--color-ink-muted)" }}>Fidgets</h2>
+          <Fidget />
+        </section>
+      </div>
+      <div className={tab === "learn" ? "" : "hidden"}>
+        <section className="wd-card px-4 py-5" style={{ "--tilt": "-0.2deg" } as React.CSSProperties}>
+          <h2 className="wd-title mb-3 text-sm" style={{ color: "var(--color-ink-muted)" }}>How to study</h2>
+          <StudyGuide />
+        </section>
+      </div>
 
       <VoxStats />
 
       {/* Homework shortcut */}
       <Link
         href="/homework"
-        className="sk-card mt-8 flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:bg-[var(--color-paper-2)]"
+        className="sk-card wd-card mt-8 flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:bg-[var(--color-paper-2)]"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}
       >
         <span
@@ -124,7 +184,7 @@ function VoxStats() {
 
   return (
     <div
-      className="sk-card mt-8 rounded-xl border p-4"
+      className="sk-card wd-card mt-8 rounded-xl border p-4"
       style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--color-ink-muted)" }}>

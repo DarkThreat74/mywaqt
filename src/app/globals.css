@@ -1494,3 +1494,51 @@ html[data-skin="sketchbook"] .land-torn::before {
   0% { opacity: 0; transform: rotate(-2deg) translateX(-8px); }
   100% { opacity: 1; transform: rotate(-2deg) translateX(0); }
 }
+
+/* ── Study · widget looks ──────────────────────────────────────────
+   The widgets get their own skin, independent of the site skin —
+   waqt:study-look = "paper" (default, taped index cards + hand type)
+   or "flat" (the quiet classic card). Same markup, two treatments. */
+.wd-card {
+  position: relative;
+  border: 1px solid var(--color-paper-3);
+  border-radius: 14px;
+  background: var(--color-paper);
+}
+[data-study-look="paper"] .wd-card {
+  border-radius: 4px 16px 6px 14px;
+  transform: rotate(var(--tilt, 0.25deg));
+  box-shadow: 0 2px 5px color-mix(in oklab, var(--color-ink) 8%, transparent);
+}
+[data-study-look="paper"] .wd-card::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 64px;
+  height: 18px;
+  transform: translateX(-50%) rotate(-2deg);
+  background: color-mix(in oklab, var(--color-accent) 18%, var(--color-paper));
+  opacity: 0.8;
+  border-radius: 1px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+  z-index: 1;
+}
+[data-study-look="paper"] .wd-hand {
+  font-family: var(--font-gaegu), var(--font-sans);
+}
+[data-study-look="paper"] .wd-title {
+  font-family: var(--font-gaegu), var(--font-sans);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-study-look="paper"] .wd-card {
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  }
+  [data-study-look="paper"] .wd-card:hover {
+    transform: rotate(0deg);
+    box-shadow: 0 5px 12px color-mix(in oklab, var(--color-ink) 12%, transparent);
+  }
+}

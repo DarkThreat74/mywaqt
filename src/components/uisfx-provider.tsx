@@ -19,6 +19,13 @@ const UISFXContext = createContext<UISFXContextValue | null>(null);
 
 export function UISFXProvider({ children }: { children: ReactNode }) {
   const playerRef = useRef<UISFXPlayer | null>(null);
+  // Backlog guard — uisfx schedules a buffer source per play() even while its
+  // AudioContext is suspended (CarPlay/Bluetooth can hold it suspended for
+  // minutes). Unbounded, those sources pile up and drain as one burst of
+  // delayed sounds + a CPU spike. We dedupe and cap before they ever reach
+  // the player.
+  const lastCueRef = useRef<{ cue: string; at: number }>({ cue: "", at: 0 });
+  const windowRef = useRef<number[]>([]);
   // Start with a stable default to avoid hydration mismatch.
   // The stored preference is applied in useEffect after mount.
   const [isEnabled, setIsEnabled] = useState(true);
@@ -72,8 +79,19 @@ export function UISFXProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const play = useCallback((cue: CueName, options?: PlayOptions) => {
-    if (!playerRef.current) return null;
-    return playerRef.current.play(cue, options);
+    const player = playerRef.current;
+    if (!player) return null;
+    if (document.hidden) return null; // backgrounded — nothing to hear anyway
+    const now = performance.now();
+    // Same cue inside 120ms is a double-fire, not a new sound
+    if (lastCueRef.current.cue === cue && now - lastCueRef.current.at < 120) return null;
+    lastCueRef.current = { cue, at: now };
+    // Sliding window: max 12 sounds/sec across the whole app
+    const w = windowRef.current;
+    while (w.length && now - w[0] > 1000) w.shift();
+    if (w.length >= 12) return null;
+    w.push(now);
+    return player.play(cue, options);
   }, []);
 
   const unlock = useCallback(async () => {

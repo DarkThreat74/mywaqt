@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from "react";
 
 /**
  * Global soundscape engine — owns the AudioContext for the study sounds so
@@ -363,7 +363,7 @@ export function SoundscapeProvider({ children }: { children: ReactNode }) {
   // we can't await it; instead, check shortly after and if the context is
   // still suspended, retry on the user's next real gesture. Without this the
   // engine reports "playing" while the context stays suspended forever.
-  function resumeWithGestureFallback(ctx: AudioContext) {
+  const resumeWithGestureFallback = useCallback((ctx: AudioContext) => {
     void ctx.resume().catch(() => {});
     setTimeout(() => {
       if (ctx.state === "running") return;
@@ -372,7 +372,7 @@ export function SoundscapeProvider({ children }: { children: ReactNode }) {
       window.addEventListener("keydown", retry, { once: true });
       window.addEventListener("touchend", retry, { once: true });
     }, 400);
-  }
+  }, []);
 
   function togglePause() {
     const ctx = ctxRef.current;
@@ -390,6 +390,43 @@ export function SoundscapeProvider({ children }: { children: ReactNode }) {
     setVolumeState(v);
     if (gainRef.current) gainRef.current.gain.value = v;
   }
+
+  // CarPlay/background safety: when the page hides we suspend the context
+  // ourselves instead of letting the OS hold it half-alive — a suspended
+  // context that never resumes is what made sounds pile up and arrive
+  // minutes late. On return we resume through the gesture-fallback path.
+  useEffect(() => {
+    const onHide = () => {
+      const ctx = ctxRef.current;
+      if (ctx && ctx.state === "running") void ctx.suspend().catch(() => {});
+    };
+    const onShow = () => {
+      const ctx = ctxRef.current;
+      // Resume automatically only if the user hadn't paused it themselves.
+      if (ctx && ctx.state === "suspended" && active && !paused) {
+        resumeWithGestureFallback(ctx);
+      }
+    };
+    window.addEventListener("pagehide", onHide);
+    const vis = () => (document.hidden ? onHide() : onShow());
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      document.removeEventListener("visibilitychange", vis);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [active, paused, resumeWithGestureFallback]);
+
+  // If the OS suspends the context underneath us (audio-route switch, phone
+  // call, CarPlay takeover), show the true state on the pause pill.
+  useEffect(() => {
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    const onState = () => {
+      if (ctx.state === "suspended" && active) setPaused(true);
+    };
+    ctx.addEventListener("statechange", onState);
+    return () => ctx.removeEventListener("statechange", onState);
+  }, [active]);
 
   useEffect(() => {
     return () => {
