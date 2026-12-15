@@ -179,11 +179,11 @@ export default function MarketingPage() {
         </div>
 
         {/* Pen doodles scattered in the margins (sketchbook skin only) */}
-        <DoodleCrescent className="land-doodle absolute right-10 top-28 h-16 w-16 rotate-12 sm:right-24 lg:right-40" />
-        <DoodleStar className="land-doodle absolute left-8 top-40 h-8 w-8 -rotate-12 sm:left-20" />
-        <DoodleCompass className="land-doodle absolute bottom-28 right-8 h-24 w-24 rotate-6 sm:right-24 lg:right-32" />
-        <DoodleBeads className="land-doodle absolute bottom-32 left-6 h-14 w-24 -rotate-6 sm:left-16" />
-        <DoodleUnderline className="land-doodle absolute bottom-16 left-1/2 h-6 w-40 -translate-x-1/2 sm:hidden" />
+        <DoodleCrescent className="land-doodle absolute right-10 top-28 h-16 w-16 rotate-12 sm:right-24 lg:right-40" style={{ "--land-delay": "0.45s", "--doodle-rot": "-18deg" } as React.CSSProperties} />
+        <DoodleStar className="land-doodle absolute left-8 top-40 h-8 w-8 -rotate-12 sm:left-20" style={{ "--land-delay": "0.7s", "--doodle-rot": "20deg" } as React.CSSProperties} />
+        <DoodleCompass className="land-doodle absolute bottom-28 right-8 h-24 w-24 rotate-6 sm:right-24 lg:right-32" style={{ "--land-delay": "0.9s", "--doodle-rot": "-14deg" } as React.CSSProperties} />
+        <DoodleBeads className="land-doodle absolute bottom-32 left-6 h-14 w-24 -rotate-6 sm:left-16" style={{ "--land-delay": "1.05s", "--doodle-rot": "12deg" } as React.CSSProperties} />
+        <DoodleUnderline className="land-doodle absolute bottom-16 left-1/2 h-6 w-40 -translate-x-1/2 sm:hidden" style={{ "--land-delay": "0.8s" } as React.CSSProperties} />
 
         {/* Secondary Arabic — smaller, positioned top-right */}
         <div
@@ -285,7 +285,7 @@ export default function MarketingPage() {
         }}
       >
         <div className="mx-auto max-w-5xl">
-          <DoodleArch className="land-doodle float-right ml-6 h-20 w-14 rotate-3 opacity-70" />
+          <DoodleArch className="land-doodle float-right ml-6 h-20 w-14 rotate-3 opacity-70" style={{ "--land-delay": "0.3s", "--doodle-rot": "-10deg" } as React.CSSProperties} />
           <div className="waqt-fade-up mb-16 flex items-center gap-4">
             <p
               className="text-xs font-medium uppercase tracking-[0.1em]"
@@ -437,7 +437,7 @@ export default function MarketingPage() {
         <div className="mx-auto max-w-4xl text-center">
           <div
             className="land-card px-8 py-12 sm:px-14"
-            style={{ "--tilt": "-0.8deg" } as React.CSSProperties}
+            style={{ "--tilt": "-0.8deg", "--land-delay": "0.15s" } as React.CSSProperties}
           >
             <div className="waqt-scale-in" style={{ animationDelay: "0.05s" }}>
               <p
@@ -505,7 +505,7 @@ export default function MarketingPage() {
         <div className="mx-auto max-w-2xl">
           <div
             className="land-card px-7 py-9 sm:px-10"
-            style={{ "--tilt": "0.6deg" } as React.CSSProperties}
+            style={{ "--tilt": "0.6deg", "--land-delay": "0.2s" } as React.CSSProperties}
           >
             <div className="waqt-fade-up">
               <p
@@ -622,10 +622,11 @@ function Feature({ title, body }: { title: string; body: string }) {
   // Deterministic tilt — each index card sits slightly askew in the paper
   // skin and perfectly flat in classic.
   const tilt = (((title.length * 7) % 5) - 2) * 0.6;
+  const delay = (title.length % 4) * 0.07;
   return (
     <div
       className="land-card flex flex-col gap-2 px-5 py-4"
-      style={{ "--tilt": `${tilt}deg` } as React.CSSProperties}
+      style={{ "--tilt": `${tilt}deg`, "--land-delay": `${0.1 + delay}s` } as React.CSSProperties}
     >
       <h2
         className="land-h2 text-lg font-semibold tracking-tight"
@@ -646,26 +647,26 @@ function Feature({ title, body }: { title: string; body: string }) {
 /* ── Pen doodles — stroke-only SVGs that read as margin drawings.
    All render in the accent ink; classic skin hides them via .land-doodle. */
 
-function DoodleCrescent({ className = "" }: { className?: string }) {
+function DoodleCrescent({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 64 64" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} style={{ opacity: 0.5 }} aria-hidden="true">
+    <svg viewBox="0 0 64 64" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} style={{ opacity: 0.5, ...style }} aria-hidden="true">
       <path d="M44 10a24 24 0 1 0 9 40 20 20 0 0 1-9-40z" />
       <path d="M50 14l1.6 4.2L56 19.8l-4.4 1.6L50 25.6l-1.6-4.2-4.4-1.6 4.4-1.6z" fill="var(--color-accent)" stroke="none" opacity="0.7" />
     </svg>
   );
 }
 
-function DoodleStar({ className = "" }: { className?: string }) {
+function DoodleStar({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 32 32" fill="none" stroke="var(--color-warmth)" strokeWidth="2" strokeLinecap="round" className={className} style={{ opacity: 0.55 }} aria-hidden="true">
+    <svg viewBox="0 0 32 32" fill="none" stroke="var(--color-warmth)" strokeWidth="2" strokeLinecap="round" className={className} style={{ opacity: 0.55, ...style }} aria-hidden="true">
       <path d="M16 3v26M3 16h26M7.5 7.5l17 17M24.5 7.5l-17 17" />
     </svg>
   );
 }
 
-function DoodleCompass({ className = "" }: { className?: string }) {
+function DoodleCompass({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 96 96" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} style={{ opacity: 0.45 }} aria-hidden="true">
+    <svg viewBox="0 0 96 96" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} style={{ opacity: 0.45, ...style }} aria-hidden="true">
       <circle cx="48" cy="48" r="40" />
       <path d="M48 14v8M48 74v8M14 48h8M74 48h8" />
       <path d="M60 36 42 54l-6 6 6-6zM60 36 54 42" />
@@ -675,9 +676,9 @@ function DoodleCompass({ className = "" }: { className?: string }) {
   );
 }
 
-function DoodleBeads({ className = "" }: { className?: string }) {
+function DoodleBeads({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 120 56" fill="none" stroke="var(--color-warmth)" strokeWidth="2" className={className} style={{ opacity: 0.5 }} aria-hidden="true">
+    <svg viewBox="0 0 120 56" fill="none" stroke="var(--color-warmth)" strokeWidth="2" className={className} style={{ opacity: 0.5, ...style }} aria-hidden="true">
       <path d="M6 40c18-22 90-22 108 0" fill="none" />
       {[18, 34, 50, 66, 82, 98].map((cx) => (
         <circle key={cx} cx={cx} cy={cx === 50 || cx === 66 ? 24 : 27} r="6" />
@@ -687,9 +688,9 @@ function DoodleBeads({ className = "" }: { className?: string }) {
   );
 }
 
-function DoodleArch({ className = "" }: { className?: string }) {
+function DoodleArch({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 56 80" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} aria-hidden="true">
+    <svg viewBox="0 0 56 80" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} style={style} aria-hidden="true">
       <path d="M8 76V38C8 20 20 8 28 4c8 4 20 16 20 34v38" />
       <path d="M16 76V42c0-14 9-24 12-27 3 3 12 13 12 27v34" opacity="0.6" />
       <path d="M4 76h48" />
@@ -697,9 +698,9 @@ function DoodleArch({ className = "" }: { className?: string }) {
   );
 }
 
-function DoodleUnderline({ className = "" }: { className?: string }) {
+function DoodleUnderline({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 160 24" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} style={{ opacity: 0.5 }} aria-hidden="true">
+    <svg viewBox="0 0 160 24" fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" className={className} style={{ opacity: 0.5, ...style }} aria-hidden="true">
       <path d="M4 14c30-8 60 8 90 0s50-6 62-2" />
     </svg>
   );

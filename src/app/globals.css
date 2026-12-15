@@ -1433,3 +1433,64 @@ html[data-skin="sketchbook"] .land-torn::before {
     box-shadow: 0 6px 14px color-mix(in oklab, var(--color-ink) 12%, transparent);
   }
 }
+
+/* ── Paper motion — sketchbook-only entrances. Every piece arrives like
+   someone placed it on the desk: cards settle, tape peels on, doodles
+   draw themselves in ink, the stamp slams down. Classic never sees them. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-skin="sketchbook"] .land-card {
+    animation: land-card-in 0.6s cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+    animation-delay: var(--land-delay, 0.1s);
+  }
+  html[data-skin="sketchbook"] .land-card::before {
+    animation: land-tape-in 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+    animation-delay: calc(var(--land-delay, 0.1s) + 0.4s);
+  }
+  html[data-skin="sketchbook"] .land-doodle {
+    animation: land-doodle-in 0.9s cubic-bezier(0.34, 1.35, 0.64, 1) backwards;
+    animation-delay: var(--land-delay, 0.35s);
+  }
+  /* the ink actually draws — dashoffset runs the stroke like a pen */
+  html[data-skin="sketchbook"] .land-doodle path,
+  html[data-skin="sketchbook"] .land-doodle circle,
+  html[data-skin="sketchbook"] .land-doodle line {
+    stroke-dasharray: 320;
+    stroke-dashoffset: 320;
+    animation: land-draw 1.3s ease-out forwards;
+    animation-delay: calc(var(--land-delay, 0.35s) + 0.15s);
+  }
+  html[data-skin="sketchbook"] .land-stamp {
+    animation: land-stamp-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+    animation-delay: 0.55s;
+  }
+  html[data-skin="sketchbook"] .land-margin {
+    animation: land-margin-in 0.7s ease-out backwards;
+    animation-delay: var(--land-delay, 0.5s);
+  }
+}
+
+@keyframes land-card-in {
+  0% { opacity: 0; transform: translateY(16px) rotate(calc(var(--tilt, 0deg) * 3)); }
+  60% { opacity: 1; transform: translateY(-2px) rotate(calc(var(--tilt, 0deg) - 0.4deg)); }
+  100% { opacity: 1; transform: translateY(0) rotate(var(--tilt, 0deg)); }
+}
+@keyframes land-tape-in {
+  0% { transform: translateX(-50%) rotate(-3deg) scaleX(0.15); opacity: 0; }
+  100% { transform: translateX(-50%) rotate(-3deg) scaleX(1); opacity: 0.8; }
+}
+@keyframes land-doodle-in {
+  0% { opacity: 0; scale: 0.8; rotate: var(--doodle-rot, 6deg); }
+  100% { opacity: 1; scale: 1; rotate: 0deg; }
+}
+@keyframes land-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes land-stamp-in {
+  0% { transform: rotate(8deg) scale(2.3); opacity: 0; }
+  60% { transform: rotate(8deg) scale(0.92); opacity: 1; }
+  100% { transform: rotate(8deg) scale(1); }
+}
+@keyframes land-margin-in {
+  0% { opacity: 0; transform: rotate(-2deg) translateX(-8px); }
+  100% { opacity: 1; transform: rotate(-2deg) translateX(0); }
+}
