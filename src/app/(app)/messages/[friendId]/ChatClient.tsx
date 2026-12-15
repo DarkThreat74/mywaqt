@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCheck, CornerUpLeft, SendHorizonal, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, CornerUpLeft, Mail, MessageSquareText, SendHorizonal, X } from "lucide-react";
 import { useUISFX } from "@/components/uisfx-provider";
 
 type Msg = {
@@ -31,6 +31,13 @@ export default function ChatClient({ friendId }: { friendId: string }) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [draft, setDraft] = useState("");
   const [postcard, setPostcard] = useState(false);
+  // Postcard view is the default correspondence; "chat" is the fallback log.
+  const [view, setView] = useState<"cards" | "chat">(() => {
+    if (typeof window === "undefined") return "cards";
+    try { return localStorage.getItem("waqt:msg-view") === "chat" ? "chat" : "cards"; }
+    catch { return "cards"; }
+  });
+  const [openCard, setOpenCard] = useState<Msg | null>(null);
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [sending, setSending] = useState(false);
@@ -42,6 +49,11 @@ export default function ChatClient({ friendId }: { friendId: string }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const lastIncoming = useRef(-1);
+
+  const switchView = (v: "cards" | "chat") => {
+    setView(v);
+    try { localStorage.setItem("waqt:msg-view", v); } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("postcard")) return;
@@ -283,7 +295,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
               {friend?.name?.[0]?.toUpperCase() ?? "·"}
             </span>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-[17px] leading-tight" style={{ color: "var(--color-ink)" }}>
               {friend?.name ?? "…"}
             </p>
@@ -291,6 +303,17 @@ export default function ChatClient({ friendId }: { friendId: string }) {
               Prayer friend · private
             </p>
           </div>
+          {/* view switch — postcards are the default; chat is the ledger */}
+          <button
+            onClick={() => switchView(view === "cards" ? "chat" : "cards")}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-colors"
+            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)", backgroundColor: "var(--color-paper)" }}
+            aria-label={view === "cards" ? "Switch to chat view" : "Switch to postcard view"}
+            title={view === "cards" ? "Chat view" : "Postcard view"}
+          >
+            {view === "cards" ? <MessageSquareText className="h-3.5 w-3.5" /> : <Mail className="h-3.5 w-3.5" />}
+            {view === "cards" ? "chat" : "cards"}
+          </button>
         </div>
       </header>
 
@@ -345,7 +368,16 @@ export default function ChatClient({ friendId }: { friendId: string }) {
               </p>
             </div>
           )}
-          {messages.map((m, i) => {
+          {view === "cards" ? (
+            <PostcardDesk
+              messages={messages}
+              me={me}
+              friendName={friend?.name ?? "them"}
+              onOpen={setOpenCard}
+              onReply={setReplyTo}
+              onRetry={retry}
+            />
+          ) : messages.map((m, i) => {
             const day = dayOf(m.createdAt);
             const showSep = i === 0 || day !== dayOf(messages[i - 1].createdAt);
             const own = m.optimistic || m.senderId === me;
@@ -485,6 +517,151 @@ export default function ChatClient({ friendId }: { friendId: string }) {
           </div>
         </div>
       </div>
+
+      {/* Expanded postcard — tap a card on the desk to read it full-size */}
+      {openCard && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center p-5"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)" }}
+          role="dialog" aria-modal="true" aria-label="Postcard"
+          onClick={() => setOpenCard(null)}
+        >
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm">
+            <PostcardFace m={openCard} own={openCard.optimistic || openCard.senderId === me} friendName={friend?.name ?? "them"} big />
+            <button
+              onClick={() => setOpenCard(null)}
+              className="mx-auto mt-4 flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold"
+              style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink-soft)" }}
+            >
+              <X className="h-3.5 w-3.5" /> Put it back
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+/* ── Postcard desk — the thread as a stack of kept postcards, newest on
+   top. Capped so a years-long thread still renders cheaply; the chat view
+   remains the complete ledger. ── */
+const DESK_CAP = 30;
+
+function PostcardDesk({ messages, me, friendName, onOpen, onReply, onRetry }: {
+  messages: Msg[];
+  me: string;
+  friendName: string;
+  onOpen: (m: Msg) => void;
+  onReply: (m: Msg) => void;
+  onRetry: (m: Msg) => Promise<void>;
+}) {
+  const shown = messages.slice(-DESK_CAP).reverse(); // newest first
+  const buried = messages.length - shown.length;
+  return (
+    <div className="space-y-4 pb-2">
+      {shown.map((m, i) => {
+        const own = m.optimistic || m.senderId === me;
+        return (
+          <div key={m.id}>
+            <PostcardFace m={m} own={own} friendName={friendName} tilt={i} onOpen={onOpen} />
+            <div className={`mt-1 flex items-center gap-3 px-1 ${own ? "justify-end" : "justify-start"}`}>
+              <button
+                onClick={() => onReply(m)}
+                className="text-[10px] font-medium"
+                style={{ color: "var(--color-ink-muted)" }}
+              >
+                reply
+              </button>
+              {m.failed && (
+                <button onClick={() => void onRetry(m)} role="alert"
+                  className="text-[10px] font-semibold" style={{ color: "var(--color-warmth)" }}>
+                  couldn&rsquo;t send — retry
+                </button>
+              )}
+              {own && (
+                <span className="flex items-center text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
+                  {m.optimistic ? "sealing…"
+                    : m.readAt ? <><CheckCheck className="h-3 w-3" style={{ color: "var(--color-accent)" }} /> read</>
+                    : m.deliveredAt ? <><CheckCheck className="h-3 w-3" /> delivered</>
+                    : <Check className="h-3 w-3" />}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {buried > 0 && (
+        <p className="pt-1 text-center text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+          {buried} older {buried === 1 ? "letter" : "letters"} in the drawer — switch to chat view for the full ledger.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** One postcard — postmark top-left, stamp top-right, hand-set body, sign-off. */
+function PostcardFace({ m, own, friendName, tilt, big, onOpen }: {
+  m: Msg;
+  own: boolean;
+  friendName: string;
+  /** deterministic stack tilt, cards only */
+  tilt?: number;
+  big?: boolean;
+  onOpen?: (m: Msg) => void;
+}) {
+  const deg = tilt === undefined ? 0 : ((tilt * 137) % 7) - 3; // −3..3°
+  const d = new Date(m.createdAt);
+  const postmark = d.toLocaleDateString(undefined, { month: "short", day: "numeric" }).toUpperCase();
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const card = (
+    <article
+      className="rounded-lg border px-4 pb-3 pt-3 shadow-sm transition-transform"
+      style={{
+        borderColor: "var(--color-paper-3)",
+        backgroundColor: "var(--color-paper)",
+        transform: `rotate(${deg}deg)`,
+      }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.2em]" style={{ color: "var(--color-ink-muted)" }}>
+          {postmark} · {time}
+        </p>
+        {/* stamp — the sender's initial, inked */}
+        <span
+          className="flex h-9 w-8 shrink-0 items-center justify-center border border-dashed text-sm font-bold"
+          style={{
+            borderColor: own ? "var(--color-accent)" : "var(--color-paper-3)",
+            backgroundColor: own ? "var(--color-accent-faint)" : "var(--color-paper-2)",
+            color: own ? "var(--color-accent)" : "var(--color-ink-muted)",
+          }}
+          aria-hidden
+        >
+          {own ? "me" : friendName.charAt(0).toUpperCase()}
+        </span>
+      </div>
+      {m.replyToId && (
+        <p className="mt-1 truncate border-l-2 pl-2 text-[11px] italic"
+          style={{ borderColor: "var(--color-warmth)", color: "var(--color-ink-muted)" }}>
+          re: {m.replyToContent ?? "a postcard"}
+        </p>
+      )}
+      <p
+        className={`mt-2 whitespace-pre-wrap break-words leading-snug ${big ? "text-[19px]" : "text-[16px] line-clamp-6"}`}
+        style={{ fontFamily: "var(--pm-hand)", color: "var(--color-ink)" }}
+      >
+        {m.deleted ? <em className="opacity-60">This card was removed.</em> : m.content}
+      </p>
+      <p className="mt-2 text-right text-[11px]" style={{ fontFamily: "var(--pm-hand)", color: "var(--color-ink-muted)" }}>
+        — {own ? "you" : friendName}
+      </p>
+    </article>
+  );
+  if (onOpen && !m.deleted) {
+    return (
+      <button type="button" onClick={() => onOpen(m)} className="block w-full text-left">
+        {card}
+      </button>
+    );
+  }
+  return card;
 }
