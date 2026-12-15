@@ -62,6 +62,17 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
     private final float[] lastMag = new float[3];
     private boolean haveAccel = false, haveMag = false;
     private double fieldStrengthUt = 0;
+    // Hard-iron tracking: Earth's field traces a sphere around the true
+    // origin; a magnetized case/PCB shifts it. Min/max per axis → center
+    // offset, applied once the spread proves the phone actually rotated.
+    // A sliding window (~12s at 20Hz) keeps a one-off magnet encounter from
+    // poisoning the offset permanently.
+    private static final int MAG_WIN = 240;
+    private final float[][] magWin = new float[MAG_WIN][3];
+    private int magWinIdx = 0, magWinCount = 0;
+    private int magSamples = 0;
+    private final float[] hardIron = new float[3];
+    private boolean hardIronValid = false;
 
     @Override
     public void load() {
@@ -224,8 +235,32 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
                 else for (int i = 0; i < 3; i++) lastAccel[i] += ALPHA * (event.values[i] - lastAccel[i]);
                 haveAccel = true;
             } else if (event.sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
+                // Track per-axis extrema on the RAW stream — the hard-iron
+                // offset is the center of the locus the phone traces as it
+                // rotates (min/max method; enough without strong soft-iron).
+                System.arraycopy(event.values, 0, magWin[magWinIdx], 0, 3);
+                magWinIdx = (magWinIdx + 1) % MAG_WIN;
+                magWinCount = Math.min(magWinCount + 1, MAG_WIN);
+                if (++magSamples % 40 == 0 && magWinCount >= 40) {
+                    float[] lo = { Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE };
+                    float[] hi = { -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE };
+                    for (int s = 0; s < magWinCount; s++)
+                        for (int i = 0; i < 3; i++) {
+                            if (magWin[s][i] < lo[i]) lo[i] = magWin[s][i];
+                            if (magWin[s][i] > hi[i]) hi[i] = magWin[s][i];
+                        }
+                    // Only trust the offset once the axes saw real spread —
+                    // a phone lying still can't reveal its own bias.
+                    boolean spread = true;
+                    for (int i = 0; i < 3; i++) if (hi[i] - lo[i] < 15f) spread = false;
+                    if (spread) {
+                        for (int i = 0; i < 3; i++) hardIron[i] = (hi[i] + lo[i]) / 2f;
+                        hardIronValid = true;
+                    }
+                }
                 if (!haveMag) System.arraycopy(event.values, 0, lastMag, 0, 3);
                 else for (int i = 0; i < 3; i++) lastMag[i] += ALPHA * (event.values[i] - lastMag[i]);
+                if (hardIronValid) for (int i = 0; i < 3; i++) lastMag[i] -= hardIron[i];
                 haveMag = true;
                 // Total field strength — Earth's is ~25-65µT. Way off means
                 // something magnetic nearby is bending the compass.
@@ -284,6 +319,7 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
         out.put("sensorAccuracy", event.accuracy);
         out.put("tiltDeg", tiltDeg);
         if (fieldStrengthUt > 0) out.put("fieldUt", fieldStrengthUt);
+        if (hardIronValid) out.put("hardIronCal", true);
         // Fused rotation vector carries the OS's own 95%-confidence heading
         // error (radians) in values[4] — the honest accuracy signal.
         if (activeSensor == rotation && event.values != null && event.values.length > 4) {

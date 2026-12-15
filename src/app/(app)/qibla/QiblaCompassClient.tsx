@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Compass, MapPin, AlertTriangle, LocateFixed, RefreshCw } from "lucide-react";
 import { calculateQiblaBearing, calculateDistance, bearingToCardinal } from "@/lib/prayer/qibla";
+import { solarPosition } from "@/lib/sun";
 import { getCachedPrayerSettings } from "@/lib/offline/settings-cache";
 import Link from "next/link";
 
@@ -178,6 +179,7 @@ export default function QiblaCompassClient() {
   const [headingDeg, setHeadingDeg] = useState<number | null>(null);
   const [turnDelta, setTurnDelta] = useState<number | null>(null);
   const [sensorDiag, setSensorDiag] = useState<string | null>(null);
+  const [sunAz, setSunAz] = useState<number | null>(null); // true-north azimuth of the sun, or null at night
 
   const filteredHeadingRef = useRef<number | null>(null);
   const warmupRef = useRef<number[]>([]);
@@ -216,6 +218,20 @@ export default function QiblaCompassClient() {
     locSourceRef.current = src;
     setLoading(false);
     setNoLocation(false);
+  }, []);
+
+  // Sun position is an independent true-north reference — no sensors, no
+  // network. Only useful while the sun is actually up; refreshed minutely.
+  useEffect(() => {
+    const update = () => {
+      const c = coordsRef.current;
+      if (!c) return;
+      const pos = solarPosition(c.latitude, c.longitude, new Date());
+      setSunAz(pos && pos.elevation > 0 ? pos.azimuth : null);
+    };
+    update();
+    const t = setInterval(update, 60_000);
+    return () => clearInterval(t);
   }, []);
 
   // ── Location chain: cached settings → native GPS → API refinement ──
@@ -681,6 +697,33 @@ export default function QiblaCompassClient() {
               </svg>
             </div>
           </div>
+
+          {/* Sun marker — an independent true-north anchor computed from
+              lat/lng/time alone. If the needle lies, the sun won't: rotate
+              until the marker points at the real sun and the needle is
+              proven or exposed. Daylight only; hidden at night. */}
+          {sunAz !== null && (
+            <div
+              className="absolute left-1/2 top-1/2"
+              style={{ transform: `translate(-50%, -50%) rotate(${sunAz}deg)` }}
+              title="The actual sun sits here — a sensor-free reference"
+            >
+              <div
+                className="absolute left-1/2 flex h-5 w-5 items-center justify-center rounded-full"
+                style={{
+                  transform: `translate(-50%, -50%) translateY(calc(${size} / -2 + 18px)) rotate(${-sunAz}deg)`,
+                  backgroundColor: "var(--color-accent)",
+                  color: "var(--color-paper)",
+                  boxShadow: "0 0 6px color-mix(in oklab, var(--color-accent) 60%, transparent)",
+                }}
+              >
+                <svg viewBox="0 0 24 24" className="h-3 w-3" fill="currentColor" aria-label="Sun">
+                  <path d="M12 17a5 5 0 100-10 5 5 0 000 10zm0-15v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4l2.1 2.1m0-15.6l-2.1 2.1M6.3 17.7l-2.1 2.1" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/>
+                  <circle cx="12" cy="12" r="4" fill="currentColor"/>
+                </svg>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Center readout */}
@@ -715,6 +758,7 @@ export default function QiblaCompassClient() {
         {sensorState === "live" && !aligned && (
           <p className="text-center text-xs" style={{ color: "var(--color-ink-muted)" }}>
             Hold the phone flat and turn until the Kaaba marker reaches the top.
+            {sunAz !== null && " Point it at the sun to check — the ☀ marker tracks the real sky."}
           </p>
         )}
         {aligned && (
