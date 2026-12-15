@@ -31,6 +31,13 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   plugins: {
+    // Android WebViews don't reliably persist Set-Cookie headers from
+    // fetch() responses (admin/app login looked fine but never stuck in
+    // the APK). The built-in cookies plugin patches fetch/XHR to sync
+    // cookies with the native CookieManager.
+    CapacitorCookies: {
+      enabled: true,
+    },
     SplashScreen: {
       launchShowDuration: 2000,
       backgroundColor: "#1a1815",
