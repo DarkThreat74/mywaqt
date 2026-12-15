@@ -1868,7 +1868,7 @@ export default function QuranTesterClient() {
       }}
     >
       {/* Toolbar — icon-only, one row, no title */}
-      <div className="qt-toolbar mx-auto flex w-full max-w-3xl items-center gap-2 px-3 pt-2 sm:px-6">
+      <div className="qt-toolbar mx-auto flex w-full max-w-3xl items-center gap-1.5 overflow-x-auto px-3 pt-2 sm:gap-2 sm:px-6" style={{ scrollbarWidth: "none" }}>
         <Link
           href="/calendar/day"
           className="flex items-center justify-center rounded-full transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
@@ -2300,6 +2300,17 @@ export default function QuranTesterClient() {
                 ? "Still listening. Closes in 10s — only confirmed mistakes are saved."
                 : "Confirm to save this, or dismiss it."}
             </p>
+            {/* Auto-defer countdown — the "Closes in 10s" promise made
+                visible, so the card's lifetime is legible at a glance. */}
+            {pending.kind.startsWith("possible_") && pending.kind !== "possible_skipped_ayah" && (
+              <div className="mt-2 h-0.5 overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }}>
+                <div
+                  key={`${pending.s}:${pending.a}:${pending.w}`}
+                  className="h-full rounded-full"
+                  style={{ backgroundColor: "var(--color-warmth)", animation: "qt-confirm-shrink 10s linear forwards" }}
+                />
+              </div>
+            )}
             <div className="mt-3 flex gap-2">
               <button
                 onClick={() => void confirmMistake()}
@@ -2334,6 +2345,7 @@ export default function QuranTesterClient() {
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full sm:hidden" style={{ backgroundColor: "var(--color-paper-3)" }} />
             <p className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "var(--color-accent)" }}>
               Session
             </p>
@@ -2816,6 +2828,14 @@ export default function QuranTesterClient() {
               </button>
             )}
           </div>
+          {/* Idle affordance — a lone FAB doesn't say what it does; a small
+              caption next to it does, and hides once listening starts. */}
+          {listen === "idle" && !micDenied && (
+            <span className="qt-fab-hint pointer-events-none absolute bottom-[calc(4rem+env(safe-area-inset-bottom)+22px)] left-[80px] whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-semibold"
+              style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink-muted)" }}>
+              tap to recite
+            </span>
+          )}
           <button
             onClick={() => (listening ? void stopRecite() : micDenied ? setMicHelp(true) : void startRecite())}
             className="qt-mic-fab relative flex items-center justify-center rounded-full transition-transform active:scale-90"
@@ -2834,7 +2854,7 @@ export default function QuranTesterClient() {
               <span className="absolute -inset-1 motion-safe:animate-ping rounded-full opacity-30" style={{ backgroundColor: "var(--color-accent)", animationDuration: "1.8s" }} />
             )}
             {listen === "listening" ? (
-              <Square className="h-4.5 w-4.5" fill="currentColor" />
+              <Square className="h-5 w-5" fill="currentColor" />
             ) : listen === "warming" ? (
               <Loader2 className="h-5 w-5 animate-spin" />
             ) : micDenied ? (

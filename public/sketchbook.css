@@ -3588,3 +3588,7 @@ html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-mic-fab {
 html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-status {
   transform: rotate(-0.2deg);
 }
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-fab-hint {
+  border-style: dashed !important;
+  transform: rotate(-0.6deg);
+}

@@ -1118,3 +1118,17 @@ html[data-skin="classic"] .qt-app .qt-sheet {
 html[data-skin="classic"] .qt-app .qt-pagenav {
   background-color: color-mix(in oklab, var(--color-paper) 50%, transparent);
 }
+
+/* Confirm card's auto-defer timer made visible. */
+@keyframes qt-confirm-shrink {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qt-confirm [style*="qt-confirm-shrink"] { animation: none; }
+}
+/* The FAB hint only exists on mobile where the bar is an overlay; on
+   desktop the pill bar is self-explanatory. */
+@media (min-width: 1024px) {
+  .qt-fab-hint { display: none; }
+}
