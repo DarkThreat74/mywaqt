@@ -49,6 +49,7 @@ function shape(m: typeof schema.friendMessages.$inferSelect, replyToContent: str
     deleted: !!m.deletedAt,
     replyToId: m.replyToId,
     replyToContent,
+    attachment: m.attachment as { kind?: string; url?: string; name?: string; skin?: string } | null,
     deliveredAt: m.deliveredAt,
     readAt: m.readAt,
     createdAt: m.createdAt,
@@ -119,7 +120,13 @@ export async function GET(request: NextRequest) {
             friendId: id,
             name: u?.firstName || u?.displayName || "Friend",
             avatarUrl: u?.avatarUrl ?? null,
-            lastMessage: last ? (last.deletedAt ? "" : last.content) : null,
+            lastMessage: last
+              ? last.deletedAt
+                ? ""
+                : (last.attachment as { kind?: string } | null)?.kind === "friend-share"
+                  ? "📮 Sent you a friend profile"
+                  : last.content
+              : null,
             lastAt: last?.createdAt ?? null,
             lastFromMe: last?.senderId === session.userId,
             unread: unreadById.get(id) ?? 0,
@@ -220,7 +227,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
 
-  let body: { friendId?: string; content?: string; replyToId?: string };
+  let body: { friendId?: string; content?: string; replyToId?: string; attachment?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -230,6 +237,26 @@ export async function POST(request: NextRequest) {
   const friendId = typeof body.friendId === "string" ? body.friendId : "";
   const content = typeof body.content === "string" ? body.content.trim() : "";
   const replyToId = typeof body.replyToId === "string" && /^[0-9a-f-]{36}$/i.test(body.replyToId) ? body.replyToId : null;
+
+  // Postcard payloads — whitelist per kind, internal paths only.
+  let attachment: { kind: string; url: string; name?: string; skin?: string } | null = null;
+  const a = body.attachment;
+  if (a && typeof a === "object") {
+    const raw = a as { kind?: unknown; url?: unknown; name?: unknown; skin?: unknown };
+    if (
+      raw.kind === "friend-share" &&
+      typeof raw.url === "string" && raw.url.startsWith("/friend-share/") && raw.url.length < 300 &&
+      (raw.name === undefined || (typeof raw.name === "string" && raw.name.length < 120)) &&
+      (raw.skin === undefined || raw.skin === "classic" || raw.skin === "sketchbook")
+    ) {
+      attachment = {
+        kind: "friend-share",
+        url: raw.url,
+        ...(typeof raw.name === "string" ? { name: raw.name.slice(0, 120) } : {}),
+        ...(typeof raw.skin === "string" ? { skin: raw.skin } : {}),
+      };
+    }
+  }
   if (!/^[0-9a-f-]{36}$/i.test(friendId)) return NextResponse.json({ error: "Invalid friend." }, { status: 400 });
   if (!content || content.length > MAX_LEN) {
     return NextResponse.json({ error: `Message must be 1–${MAX_LEN} characters.` }, { status: 400 });
@@ -260,7 +287,7 @@ export async function POST(request: NextRequest) {
 
     const [msg] = await db
       .insert(schema.friendMessages)
-      .values({ senderId: session.userId, recipientId: friendId, content, replyToId })
+      .values({ senderId: session.userId, recipientId: friendId, content, replyToId, attachment })
       .returning();
 
     // Notify — in-app toast + push, best effort.

@@ -225,6 +225,9 @@ export const friendMessages = pgTable(
     recipientId: uuid('recipient_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     content: text('content').notNull(),
     replyToId: uuid('reply_to_id'),
+    // Postcard payload — e.g. { kind: 'friend-share', url, name, skin? }.
+    // Rendered by the postcard desk; plain chat view shows the link text.
+    attachment: jsonb('attachment'),
     deliveredAt: timestamp('delivered_at', { withTimezone: true }),
     readAt: timestamp('read_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useCallback } from "react";
-import { isNativeApp, isIOS, requestPushPermission, getPushToken, getPlatform } from "@/lib/native-bridge";
+import { isNativeApp, isIOS, requestPushPermission, getPushToken, getPlatform, onPushNotificationAction } from "@/lib/native-bridge";
 import { getOfflineDB } from "@/lib/offline/db";
 import { getCachedPrayerSettings } from "@/lib/offline/settings-cache";
 import { wallClockToUtc } from "@/lib/timezone";
@@ -762,6 +762,16 @@ export default function NotificationScheduler() {
   useEffect(() => {
     if (!isNativeApp()) return;
     let cancelled = false;
+    let removeAction: (() => void) | null = null;
+
+    // Tapping a delivered push deep-links into the app — senders put the
+    // route in data.url (only internal "/" paths are honored).
+    void onPushNotificationAction((data) => {
+      const url = typeof data.url === "string" ? data.url : null;
+      if (url && url.startsWith("/") && !url.startsWith("//")) {
+        window.location.href = url;
+      }
+    }).then((unsub) => { removeAction = unsub ?? null; }).catch(() => {});
 
     (async () => {
       try {
@@ -785,7 +795,7 @@ export default function NotificationScheduler() {
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; removeAction?.(); };
   }, []);
 
   return null;

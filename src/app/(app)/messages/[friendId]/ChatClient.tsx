@@ -12,6 +12,7 @@ type Msg = {
   deleted: boolean;
   replyToId: string | null;
   replyToContent: string | null;
+  attachment: { kind?: string; url?: string; name?: string; skin?: string } | null;
   deliveredAt: string | null;
   readAt: string | null;
   createdAt: string;
@@ -201,6 +202,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
       deleted: false,
       replyToId: replyTo?.id ?? null,
       replyToContent: replyTo?.content ?? null,
+      attachment: null,
       deliveredAt: null,
       readAt: null,
       createdAt: new Date().toISOString(),
@@ -555,15 +557,31 @@ function PostcardDesk({ messages, me, friendName, onOpen, onReply, onRetry }: {
   onReply: (m: Msg) => void;
   onRetry: (m: Msg) => Promise<void>;
 }) {
+  // Incoming cards arrive sealed; the reader unseals them once. Ids are
+  // remembered so a poll refresh can't re-seal a card they already opened.
+  const [openedIds, setOpenedIds] = useState<ReadonlySet<string>>(() => new Set());
   const shown = messages.slice(-DESK_CAP).reverse(); // newest first
   const buried = messages.length - shown.length;
   return (
     <div className="space-y-4 pb-2">
       {shown.map((m, i) => {
         const own = m.optimistic || m.senderId === me;
+        const sealed = !own && !m.readAt && !m.deleted && !openedIds.has(m.id);
         return (
           <div key={m.id}>
-            <PostcardFace m={m} own={own} friendName={friendName} tilt={i} onOpen={onOpen} />
+            {sealed ? (
+              <PostcardSealed
+                m={m}
+                friendName={friendName}
+                tilt={i}
+                onOpen={() => {
+                  setOpenedIds((s) => new Set(s).add(m.id));
+                  onOpen(m);
+                }}
+              />
+            ) : (
+              <PostcardFace m={m} own={own} friendName={friendName} tilt={i} onOpen={onOpen} />
+            )}
             <div className={`mt-1 flex items-center gap-3 px-1 ${own ? "justify-end" : "justify-start"}`}>
               <button
                 onClick={() => onReply(m)}
@@ -651,6 +669,26 @@ function PostcardFace({ m, own, friendName, tilt, big, onOpen }: {
       >
         {m.deleted ? <em className="opacity-60">This card was removed.</em> : m.content}
       </p>
+      {m.attachment?.kind === "friend-share" && m.attachment.url && (
+        <a
+          href={m.attachment.url}
+          onClick={(e) => e.stopPropagation()}
+          className="mt-2 flex items-center justify-between gap-3 rounded-md border px-3 py-2"
+          style={{ borderColor: "var(--color-accent)", backgroundColor: "var(--color-accent-faint)" }}
+        >
+          <span className="min-w-0">
+            <span className="block text-[9px] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--color-accent)" }}>
+              enclosed · friend profile
+            </span>
+            <span className="block truncate text-[13px] font-medium" style={{ color: "var(--color-ink)" }}>
+              {m.attachment.name ?? "their card"}
+            </span>
+          </span>
+          <span className="shrink-0 text-[11px] font-semibold" style={{ color: "var(--color-accent)" }}>
+            open →
+          </span>
+        </a>
+      )}
       <p className="mt-2 text-right text-[11px]" style={{ fontFamily: "var(--pm-hand)", color: "var(--color-ink-muted)" }}>
         — {own ? "you" : friendName}
       </p>
@@ -664,4 +702,49 @@ function PostcardFace({ m, own, friendName, tilt, big, onOpen }: {
     );
   }
   return card;
+}
+
+/** A not-yet-read incoming card — shown as a sealed envelope face. */
+function PostcardSealed({ friendName, tilt, onOpen }: {
+  m: Msg;
+  friendName: string;
+  tilt: number;
+  onOpen: () => void;
+}) {
+  const deg = ((tilt * 137) % 7) - 3;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="block w-full rounded-lg border px-4 py-5 text-left shadow-sm transition-transform"
+      style={{
+        borderColor: "var(--color-paper-3)",
+        backgroundColor: "var(--color-paper-2)",
+        transform: `rotate(${deg}deg)`,
+      }}
+      aria-label={`Sealed postcard from ${friendName} — tap to open`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[9px] font-semibold uppercase tracking-[0.2em]" style={{ color: "var(--color-ink-muted)" }}>
+            sealed · just arrived
+          </p>
+          <p className="mt-1 text-[17px]" style={{ fontFamily: "var(--pm-hand)", color: "var(--color-ink)" }}>
+            A postcard from {friendName}
+          </p>
+        </div>
+        {/* wax seal */}
+        <span
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+          style={{ backgroundColor: "var(--color-accent)", color: "var(--color-paper)" }}
+          aria-hidden
+        >
+          ✉
+        </span>
+      </div>
+      <p className="mt-3 text-center text-[10px] font-medium uppercase tracking-[0.16em]" style={{ color: "var(--color-accent)" }}>
+        tap to open
+      </p>
+    </button>
+  );
 }

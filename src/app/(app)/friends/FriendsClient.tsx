@@ -805,7 +805,11 @@ export default function FriendsClient() {
       const sent = await fetch("/api/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ friendId: userId, content: `I made you a friend profile — it's yours to keep: ${data.url}` }),
+        body: JSON.stringify({
+          friendId: userId,
+          content: `I made you a friend profile — it's yours to keep: ${data.url}`,
+          attachment: { kind: "friend-share", url: data.url, name: sheet.name, skin: currentSkin() },
+        }),
       }).catch(() => null);
       if (!sent?.ok) throw new Error("message");
       setShareState({ active: true, createdAt: new Date().toISOString(), url: data.url });

@@ -198,8 +198,9 @@ export async function getPushToken(): Promise<string | null> {
     const { PushNotifications } = await import(
       "@capacitor/push-notifications"
     );
-    // Get the token that was already received during registration,
-    // or listen for it if it hasn't arrived yet.
+    // The "registration" event from requestPushPermission()'s register()
+    // has usually already fired by now — attach the listener first, then
+    // call register() again: the plugin re-emits the (cached or fresh) token.
     return new Promise((resolve) => {
       let resolved = false;
       const done = (token: string | null) => {
@@ -216,6 +217,8 @@ export async function getPushToken(): Promise<string | null> {
       );
 
       const timeout = setTimeout(() => done(null), 5000);
+      // Re-register only once the listener is actually attached.
+      void listener.then(() => PushNotifications.register()).catch(() => {});
     });
   } catch {
     return null;
@@ -238,6 +241,28 @@ export async function onPushNotificationReceived(
           body: notification.body,
           data: notification.data,
         });
+      },
+    );
+    return () => { void listener.remove(); };
+  } catch {
+    return null;
+  }
+}
+
+/** Fires when the user taps a delivered push — carries the data payload. */
+export async function onPushNotificationAction(
+  callback: (data: Record<string, unknown>) => void,
+): Promise<(() => void) | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const { PushNotifications } = await import(
+      "@capacitor/push-notifications"
+    );
+    const listener = await PushNotifications.addListener(
+      "pushNotificationActionPerformed",
+      (event) => {
+        const data = (event.notification?.data ?? {}) as Record<string, unknown>;
+        callback(data);
       },
     );
     return () => { void listener.remove(); };
