@@ -1086,3 +1086,35 @@ html[data-skin="classic"] .rc-report .rc-degrees {
 html[data-skin="classic"] .rc-app .rc-record {
   box-shadow: 0 8px 20px -8px color-mix(in oklab, var(--color-ink) 35%, transparent);
 }
+
+/* Quran Tester — classic skin: a quiet recital desk. The mushaf keeps its
+   Madani-style inset double frame; surfaces only get ambient lift and a
+   calm accent rail — no ornament competing with the text. */
+html[data-skin="classic"] .qt-app .qt-mushaf,
+html[data-skin="classic"] .qt-app .qt-listener {
+  filter: drop-shadow(0 14px 30px color-mix(in oklab, var(--color-ink) 9%, transparent));
+}
+html[data-skin="classic"] .qt-app .qt-pill {
+  box-shadow: 0 1px 3px color-mix(in oklab, var(--color-ink) 8%, transparent);
+}
+html[data-skin="classic"] .qt-app .qt-status {
+  box-shadow:
+    inset 3px 0 0 color-mix(in oklab, var(--color-accent) 70%, transparent),
+    0 1px 3px color-mix(in oklab, var(--color-ink) 8%, transparent);
+}
+html[data-skin="classic"] .qt-app .qt-confirm {
+  box-shadow:
+    inset 0 3px 0 var(--color-warmth),
+    0 10px 30px color-mix(in oklab, var(--color-ink) 16%, transparent);
+}
+html[data-skin="classic"] .qt-app .qt-banner {
+  box-shadow:
+    inset 3px 0 0 var(--color-warmth),
+    0 10px 30px color-mix(in oklab, var(--color-ink) 16%, transparent);
+}
+html[data-skin="classic"] .qt-app .qt-sheet {
+  box-shadow: 0 24px 60px -18px color-mix(in oklab, var(--color-ink) 30%, transparent);
+}
+html[data-skin="classic"] .qt-app .qt-pagenav {
+  background-color: color-mix(in oklab, var(--color-paper) 50%, transparent);
+}

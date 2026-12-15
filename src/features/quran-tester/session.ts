@@ -107,7 +107,7 @@ function recycleWorker(reason: "stall" | "post-session") {
 
 /**
  * Borrow the warm engine for a batch decode (recite-coach deep grade).
- * A fresh worker pays the ~66MB model load every take (~5s) — the warmed
+ * A fresh worker pays the ~68MB model load every take (~5s) — the warmed
  * singleton already has it in memory, so grading starts immediately.
  * Returns null when the engine isn't up or a live session owns it; callers
  * fall back to a dedicated worker in that case.
@@ -267,7 +267,7 @@ function disarmKeepAlive() {
   }
 }
 // Cross-tab mutex — only one tab may run the listener (a second tab would
-// warm a second 66MB model and fight over the mic).
+// warm a second 68MB model and fight over the mic).
 let releaseLock: (() => void) | null = null;
 let lockHeld = false;
 let lockOwner: object | null = null;

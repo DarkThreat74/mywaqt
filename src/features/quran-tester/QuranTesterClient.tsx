@@ -501,7 +501,7 @@ export default function QuranTesterClient() {
     engineInstalled()
       .then((ok) => {
         setInstalled(ok);
-        // Load the 66MB model during page idle — pressing record is then
+        // Load the 68MB model during page idle — pressing record is then
         // near-instant instead of a multi-second warmup. Also keep the
         // background mushaf warm flowing (resumable watermark) so every
         // page + font becomes offline-ready over time.
@@ -1868,7 +1868,7 @@ export default function QuranTesterClient() {
       }}
     >
       {/* Toolbar — icon-only, one row, no title */}
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-3 pt-2 sm:px-6">
+      <div className="qt-toolbar mx-auto flex w-full max-w-3xl items-center gap-2 px-3 pt-2 sm:px-6">
         <Link
           href="/calendar/day"
           className="flex items-center justify-center rounded-full transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
@@ -2003,7 +2003,7 @@ export default function QuranTesterClient() {
       {jump && (
         <div className="fixed inset-x-3 top-16 z-40">
           <div
-            className="w-full rounded-2xl border p-3 shadow-lg"
+            className="qt-banner w-full rounded-2xl border p-3 shadow-lg"
             style={{ borderColor: "color-mix(in oklab, var(--color-warmth) 50%, transparent)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.18s ease-out" }}
           >
             <div className="flex items-start gap-2">
@@ -2048,7 +2048,7 @@ export default function QuranTesterClient() {
         {installed === false && (
           <button
             onClick={() => setSetupOpen(true)}
-            className="mt-2 flex w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2 text-left transition-colors"
+            className="qt-pill qt-pill-warn mt-2 flex w-full items-center gap-2.5 rounded-2xl border px-3.5 py-2 text-left transition-colors"
             style={{ borderColor: "color-mix(in oklab, var(--color-warmth) 35%, transparent)", backgroundColor: "color-mix(in oklab, var(--color-warmth) 8%, transparent)" }}
           >
             <span className="min-w-0 flex-1">
@@ -2056,7 +2056,7 @@ export default function QuranTesterClient() {
                 Recitation engine not downloaded
               </span>
               <span className="block text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
-                Tap to set up — ~72MB, once, fully offline after.
+                Tap to set up — ~{Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB, once, fully offline after.
               </span>
             </span>
           </button>
@@ -2065,7 +2065,7 @@ export default function QuranTesterClient() {
         {/* Live status */}
         {listening && (
           <div
-            className="mt-2 flex items-center gap-2.5 rounded-full border px-3.5 py-1.5"
+            className="qt-pill qt-status mt-2 flex items-center gap-2.5 rounded-full border px-3.5 py-1.5"
             style={{ borderColor: "var(--color-accent-faint)", backgroundColor: "var(--color-paper-2)" }}
           >
             <span className="flex h-3.5 items-end gap-[2px]">
@@ -2107,7 +2107,7 @@ export default function QuranTesterClient() {
             must never be gated on the tester engine. */}
         {!listening && lastPos && (
           <div
-            className="mt-2 flex items-center gap-2.5 rounded-full border px-3.5 py-1.5"
+            className="qt-pill qt-resume mt-2 flex items-center gap-2.5 rounded-full border px-3.5 py-1.5"
             style={{ borderColor: "var(--color-accent-faint)", backgroundColor: "var(--color-paper-2)" }}
           >
             <button
@@ -2136,7 +2136,7 @@ export default function QuranTesterClient() {
         {/* Mic/engine errors — the mic-denied case opens the help sheet;
             every other failure still needs a rendered home. */}
         {micError && !micHelp && (
-          <div className="mt-2 flex items-center gap-2.5 rounded-full border px-3.5 py-1.5" role="alert"
+          <div className="qt-pill qt-pill-err mt-2 flex items-center gap-2.5 rounded-full border px-3.5 py-1.5" role="alert"
             style={{ borderColor: "color-mix(in oklab, var(--color-error) 45%, transparent)", backgroundColor: "color-mix(in oklab, var(--color-error) 6%, transparent)" }}>
             <p className="min-w-0 flex-1 truncate text-xs font-semibold" style={{ color: "var(--color-error)" }}>{micError}</p>
             {micDenied && (
@@ -2168,7 +2168,7 @@ export default function QuranTesterClient() {
               surahName={surahName}
               listening={listen === "listening"}
             />
-            <div className="flex shrink-0 items-center justify-between border-t px-4 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
+            <div className="qt-pagenav flex shrink-0 items-center justify-between border-t px-4 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
               <button type="button" onClick={() => commitTurn(1)} disabled={page <= 1 || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
                 <ChevronLeft className="h-4 w-4" /> Previous
               </button>
@@ -2223,7 +2223,7 @@ export default function QuranTesterClient() {
           </div>
           {/* Visible page turns — the mushaf was swipe-only; buttons + arrow
               keys make paging reachable without a gesture. */}
-          <div className="flex shrink-0 items-center justify-between border-t px-4 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="qt-pagenav flex shrink-0 items-center justify-between border-t px-4 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
             <button type="button" onClick={() => commitTurn(1)} disabled={page <= 1 || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
               <ChevronLeft className="h-4 w-4" /> Previous
             </button>
@@ -2265,7 +2265,7 @@ export default function QuranTesterClient() {
           className="qt-confirm-bar fixed inset-x-0 z-40 flex justify-center px-4"
         >
           <div
-            className="w-full max-w-sm rounded-2xl border p-4 shadow-lg"
+            className="qt-confirm w-full max-w-sm rounded-2xl border p-4 shadow-lg"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.18s ease-out" }}
           >
             <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
@@ -2330,7 +2330,7 @@ export default function QuranTesterClient() {
         >
           <div
             role="dialog" aria-modal="true" aria-label="Session stats"
-            className="w-full max-w-sm rounded-t-3xl border p-6 sm:rounded-3xl"
+            className="qt-sheet w-full max-w-sm rounded-t-3xl border p-6 sm:rounded-3xl"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2396,7 +2396,7 @@ export default function QuranTesterClient() {
         >
           <div
             role="dialog" aria-modal="true" aria-label="Verify flags"
-            className="max-h-[70dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5"
+            className="qt-sheet max-h-[70dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2467,7 +2467,7 @@ export default function QuranTesterClient() {
         >
           <div
             role="dialog" aria-modal="true" aria-label="Download the recitation engine"
-            className="w-full max-w-sm rounded-3xl border p-6"
+            className="qt-sheet w-full max-w-sm rounded-3xl border p-6"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2490,7 +2490,7 @@ export default function QuranTesterClient() {
               Download the recitation engine
             </p>
             <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
-              ~72MB, downloaded once. Your voice is processed entirely on this
+              ~{Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB, downloaded once. Your voice is processed entirely on this
               device — audio never leaves your phone, works fully offline.
             </p>
             {dl ? (
@@ -2535,7 +2535,7 @@ export default function QuranTesterClient() {
         >
           <div
             role="dialog" aria-modal="true" aria-label="Surah and juz picker"
-            className="flex max-h-[70dvh] w-full max-w-lg flex-col rounded-t-3xl border p-5"
+            className="qt-sheet flex max-h-[70dvh] w-full max-w-lg flex-col rounded-t-3xl border p-5"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2620,7 +2620,7 @@ export default function QuranTesterClient() {
         >
           <div
             role="dialog" aria-modal="true" aria-label="Microphone access"
-            className="w-full max-w-sm rounded-3xl border p-6"
+            className="qt-sheet w-full max-w-sm rounded-3xl border p-6"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2672,7 +2672,7 @@ export default function QuranTesterClient() {
         >
           <div
             role="dialog" aria-modal="true" aria-label="Review mistakes"
-            className="max-h-[70dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5"
+            className="qt-sheet max-h-[70dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -2903,7 +2903,7 @@ function PlanSheet({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
       <div
         role="dialog" aria-modal="true" aria-label="Settings"
-        className="w-full max-w-sm rounded-t-3xl border p-5 sm:rounded-3xl"
+        className="qt-sheet w-full max-w-sm rounded-t-3xl border p-5 sm:rounded-3xl"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.18s ease-out" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -3147,7 +3147,7 @@ function ListenerView({
 
   return (
     <div
-      className="relative mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border"
+      className="qt-listener relative mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border"
       style={{
         borderColor: "var(--color-paper-3)",
         backgroundColor: "var(--color-paper-2)",

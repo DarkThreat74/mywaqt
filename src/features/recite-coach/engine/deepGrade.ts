@@ -116,7 +116,7 @@ export async function gradeAudio(
   if (!(await engineInstalled())) return null;
 
   // Borrow the warm singleton when it's free — a fresh worker pays the
-  // ~66MB model load every take (the ~5s stall before verdicts arrive).
+  // ~68MB model load every take (the ~5s stall before verdicts arrive).
   const borrowed = borrowQtEngine(sampleRate);
   // engineWorkerSource: a blob: of the bucket-pinned script — the /qt/ URL
   // alone dies offline wherever no service worker controls the page.

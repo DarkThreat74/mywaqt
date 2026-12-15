@@ -3546,3 +3546,45 @@ html[data-skin="sketchbook"] [data-app-root] .rc-app .rc-report h2 {
   border-bottom: 1.4px dashed color-mix(in srgb, var(--color-ink) 40%, transparent);
   padding-bottom: 2px;
 }
+
+/* ── Quran Tester · sketchbook: the listening desk as a field page — the
+   mushaf and listener are hand-bordered plates, pills are dashed, sheets
+   and alerts are taped cards. ── */
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-mushaf,
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-listener {
+  border: 1.6px solid var(--color-ink) !important;
+  border-radius: 6px 20px 8px 22px / 20px 8px 22px 6px !important;
+  box-shadow:
+    6px 6px 0 color-mix(in srgb, var(--color-highlight) 36%, transparent),
+    inset 0 0 0 6px var(--color-paper-2),
+    inset 0 0 0 7px var(--color-paper-3),
+    inset 0 0 0 12px var(--color-paper-2) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-pill {
+  border-style: dashed !important;
+  border-width: 1.3px !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-confirm {
+  border: 1.5px dashed var(--color-warmth) !important;
+  border-radius: 12px 4px 14px 6px / 6px 14px 4px 12px !important;
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--color-warmth) 30%, transparent) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-banner {
+  border: 1.5px dashed var(--color-warmth) !important;
+  box-shadow: 5px 5px 0 color-mix(in srgb, var(--color-warmth) 28%, transparent) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-sheet {
+  border: 1.6px solid var(--color-ink) !important;
+  border-radius: 18px 8px 20px 10px / 10px 20px 8px 18px !important;
+  box-shadow: 6px 6px 0 color-mix(in srgb, var(--color-highlight) 40%, transparent) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-pagenav {
+  border-top-style: dashed !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-mic-fab {
+  outline: 2px dashed color-mix(in srgb, var(--color-ink) 40%, transparent);
+  outline-offset: 4px;
+}
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-status {
+  transform: rotate(-0.2deg);
+}
