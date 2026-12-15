@@ -14,7 +14,7 @@ export function solarPosition(latDeg: number, lngDeg: number, when: Date): { azi
 
   const b = ((2 * Math.PI) / 365) * (dayOfYear - 81);
   const eot = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
-  const decl = (-23.45 * Math.PI / 180) * Math.sin(((2 * Math.PI) / 365) * (284 + dayOfYear));
+  const decl = (23.45 * Math.PI / 180) * Math.sin(((2 * Math.PI) / 365) * (284 + dayOfYear));
 
   // True solar time folds longitude in directly — no timezone table needed.
   const solarMin = utcMinutes + 4 * lngDeg + eot;
