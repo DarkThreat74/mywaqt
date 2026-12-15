@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  PHYSIQUE_GOALS, ARCHETYPE_TO_GOAL, mergeGoalEmphasis,
+  PHYSIQUE_GOALS, ARCHETYPE_TO_GOAL, effectiveEmphasis,
   projectPhysique, overallMonths, fractionOfAdvanced,
   remainingLeanGainKg, simulateMonths, targetFraction,
-  EXPERIENCE_LEVELS, FOCUS_PARTS, FOCUS_EMPHASIS, VOLUME_LANDMARKS,
+  EXPERIENCE_LEVELS, FOCUS_PARTS, VOLUME_LANDMARKS,
   simulateTrajectory, NUTRITION_PHASES, PROTEIN_LEVELS, caseyButtCeilingKg,
   type NutritionPhaseKey, type ProteinKey,
   type MuscleProjection, type StandardLift, type ExperienceKey,
@@ -46,18 +46,6 @@ function fmtMonths(m: number | null): string {
   if (m < 1) return "<1 mo";
   if (m < 24) return `${m} mo`;
   return `${Math.floor(m / 12)}y ${m % 12 ? `${m % 12}mo` : ""}`.trim();
-}
-
-/** Effective emphasis = merged goal blend, then focus-part bumps, then the
- *  user's manual slider overrides win per muscle. */
-function effectiveEmphasis(target: Target): Record<string, number> {
-  const base = mergeGoalEmphasis(target.goals);
-  for (const fk of target.focus ?? []) {
-    const part = FOCUS_PARTS.find((f) => f.key === fk);
-    if (!part) continue;
-    for (const m of part.muscles) base[m] = Math.round(Math.min(2, (base[m] ?? 1.0) * FOCUS_EMPHASIS) * 100) / 100;
-  }
-  return { ...base, ...target.emphasis };
 }
 
 export default function PeakPage() {

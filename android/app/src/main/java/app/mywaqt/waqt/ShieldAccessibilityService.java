@@ -641,7 +641,24 @@ public class ShieldAccessibilityService extends AccessibilityService {
      *  on context changes so one stray window event can't blink it. */
     private final Runnable evaluateHide = new Runnable() {
         @Override public void run() {
-            if (fgPkg == null || !inFeedContext() || !counterEnabled()) hideCounter();
+            // Verify against the live window root — remembered state can be
+            // clobbered by a foreign/transient window mid-scroll, which read
+            // as "left the feed" and killed the pill on every pause.
+            String nowPkg = null;
+            try {
+                android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root != null && root.getPackageName() != null) {
+                    nowPkg = root.getPackageName().toString();
+                    root.recycle();
+                }
+            } catch (Exception ignored) {}
+            if (nowPkg == null || isTransientPkg(nowPkg)) nowPkg = fgPkg; // can't see → trust memory
+            if (nowPkg == null || !isCounted(nowPkg) || !inFeedContext() || !counterEnabled()) {
+                hideCounter();
+            } else {
+                // Still on a counted feed — repair, don't hide.
+                try { showCounter(todayStats().optInt("total")); } catch (Exception ignored) {}
+            }
         }
     };
     private static final long HIDE_HYSTERESIS_MS = 600;
@@ -696,8 +713,11 @@ public class ShieldAccessibilityService extends AccessibilityService {
         // The event's class name is the Activity on window-state changes —
         // remember it so scrolls inside non-feed screens (DMs, search…) are
         // ignored. Empty/system classes keep the previous value.
+        // Only the counted app's own windows update the feed context — a
+        // foreign package's window (GMS sheets, overlays) clobbering
+        // fgActivity read as "left the feed" and flickered the pill away.
         String cls = event == null ? null : String.valueOf(event.getClassName());
-        if (cls != null && !cls.equals("null") && !cls.startsWith("android.")) fgActivity = cls;
+        if (isCounted(pkg) && cls != null && !cls.equals("null") && !cls.startsWith("android.")) fgActivity = cls;
     }
 
     // ── Floating counter pill ──

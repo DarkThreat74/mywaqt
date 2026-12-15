@@ -165,6 +165,7 @@ export default function BirthdaysClient() {
   const [birthdays, setBirthdays] = useState<Birthday[]>(seed?.birthdays ?? []);
   const [categories, setCategories] = useState<BirthdayCategory[]>(seed?.categories ?? []);
   const [friends, setFriends] = useState<Array<{ id: string; name: string; groupLabel?: string | null; hasPhoto?: boolean; updatedAt?: string | null }>>([]);
+  const [selfAvatar, setSelfAvatar] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(!!seed);
   // Initial fetch failed — without this, a dead network renders the exact
   // same "No birthdays yet" empty state as a fresh account (the P5 lie).
@@ -257,6 +258,9 @@ export default function BirthdaysClient() {
   useEffect(() => {
     fetch("/api/friends", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((d) => {
       if (Array.isArray(d?.friends)) setFriends(d.friends);
+    }).catch(() => {});
+    fetch("/api/profile", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((d) => {
+      if (typeof d?.avatarUrl === "string") setSelfAvatar(d.avatarUrl);
     }).catch(() => {});
   }, []);
 
@@ -1004,39 +1008,35 @@ export default function BirthdaysClient() {
                       style={{ borderColor: "var(--color-paper-3)" }}
                     >
                       <div
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-semibold"
                         style={
                           d === 0
-                            ? { backgroundColor: "var(--color-accent)", color: "var(--color-paper)" }
+                            ? { backgroundColor: "var(--color-accent)", color: "var(--color-paper)", borderColor: "var(--color-accent)" }
                             : cat
-                              ? { backgroundColor: `color-mix(in oklab, ${cat.color} 14%, var(--color-paper))`, color: cat.color }
-                              : { backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-soft)" }
+                              ? { backgroundColor: `color-mix(in oklab, ${cat.color} 14%, var(--color-paper))`, color: cat.color, borderColor: `color-mix(in oklab, ${cat.color} 30%, var(--color-paper-3))` }
+                              : { backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-soft)", borderColor: "var(--color-paper-3)" }
                         }
                         aria-hidden
                       >
-                        {d === 0 ? <Cake className="h-4 w-4" /> : linkedFriend?.hasPhoto ? (
-                          <>
-                            {/* eslint-disable-next-line @next/next/no-img-element -- private friend photo endpoint */}
-                            <img src={`/api/friends/${linkedFriend.id}/photo?v=${Date.parse(linkedFriend.updatedAt ?? "") || 0}`} alt="" className="h-full w-full object-cover" />
-                          </>
+                        {d === 0 ? <Cake className="h-4 w-4" /> : b.isSelf && selfAvatar ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- data URL profile photo
+                          <img src={selfAvatar} alt="" className="h-full w-full rounded-full object-cover" />
+                        ) : linkedFriend?.hasPhoto ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- private friend photo endpoint
+                          <img src={`/api/friends/${linkedFriend.id}/photo?v=${Date.parse(linkedFriend.updatedAt ?? "") || 0}`} alt="" className="h-full w-full rounded-full object-cover" />
                         ) : displayName.trim().charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
+                        <p className="truncate text-sm font-medium" style={{ color: "var(--color-ink)" }}>
                           {displayName}
                           {b.isSelf && <span className="ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide" style={{ backgroundColor: "var(--color-accent-faint)", color: "var(--color-accent)" }}>Me</span>}
                         </p>
-                        {(cat || age !== null) && (
-                          <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                            {cat && <span className="font-medium" style={{ color: cat.color }}>{cat.name}</span>}
-                            {cat && age !== null && " · "}
-                            {age !== null && <>turns {age}</>}
-                          </p>
-                        )}
-                        <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                        <p className="truncate text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                          {cat && <span className="font-medium" style={{ color: cat.color }}>{cat.name} · </span>}
+                          {age !== null && <>turns {age} · </>}
                           {MONTHS[b.birthMonth - 1]} {b.birthDay}{b.birthYear ? `, ${b.birthYear}` : ""}
                         </p>
-                        <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                        <p className="truncate text-xs" style={{ color: "var(--color-ink-muted)" }}>
                           reminds {reminds}
                         </p>
                       </div>

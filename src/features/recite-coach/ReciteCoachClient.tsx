@@ -11,7 +11,7 @@ import ReportCard from "./ui/ReportCard";
 import { startPitchStream, hzToNote, type PitchStream, type PitchFrame } from "./live/pitch";
 import { analyze, type Report } from "./engine/analyze";
 import { gradeAudio, type DeepGrade } from "./engine/deepGrade";
-import { saveSession, listSessions, saveRef, listRefs, deleteRef, type RefRow, type SessionRow } from "./engine/store";
+import { saveSession, listSessions, clearSessions, saveRef, listRefs, deleteRef, type RefRow, type SessionRow } from "./engine/store";
 import { ladderRows, nextRungs, type LadderRow } from "./engine/ladder";
 import { extractContour } from "./engine/contour";
 import { compareContours, type CompareResult } from "./engine/align";
@@ -765,6 +765,17 @@ export default function ReciteCoachClient() {
                       ))}
                     </div>
                   </div>
+
+                  <button
+                    onClick={() => {
+                      if (!window.confirm("Delete all coach history on this device? Ladder, sessions, and trends reset. Reference clips are kept.")) return;
+                      void clearSessions().then(() => { setSessions([]); setNotice("Coach history cleared"); }).catch(() => setNotice("Couldn't clear history"));
+                    }}
+                    className="mx-auto block rounded-lg px-3 py-1.5 text-[11px]"
+                    style={{ color: "var(--color-ink-muted)" }}
+                  >
+                    Clear all stats
+                  </button>
                 </>
               );
             })()

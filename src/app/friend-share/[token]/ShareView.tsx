@@ -27,6 +27,7 @@ export default function ShareView({
   name,
   groupLabel,
   metLabel,
+  birthday,
   avatar,
   gallery,
   notes,
@@ -36,6 +37,7 @@ export default function ShareView({
   name: string;
   groupLabel: string | null;
   metLabel: string | null;
+  birthday: string | null;
   avatar: string | null;
   gallery: GalleryPhoto[];
   notes: string | null;
@@ -129,6 +131,15 @@ export default function ShareView({
             <p className="mt-6 text-center text-sm text-[var(--color-ink-muted)]">
               Met through <span className="text-[var(--color-ink)]">{metLabel}</span>
             </p>
+          )}
+
+          {birthday && (
+            <div className="mt-6 flex items-center justify-center gap-2 rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
+              <span aria-hidden>🎂</span>
+              <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
+                Birthday <span className="font-medium" style={{ color: "var(--color-ink)" }}>{birthday}</span>
+              </p>
+            </div>
           )}
 
           {notes && (

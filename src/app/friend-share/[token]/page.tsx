@@ -96,6 +96,19 @@ export default async function FriendSharePage({ params }: { params: Promise<{ to
     };
   });
 
+  // The birthday row the owner linked to this friend, if any — month/day
+  // always, age only when a year was saved.
+  const [bday] = await db.select({
+    birthMonth: schema.birthdays.birthMonth,
+    birthDay: schema.birthdays.birthDay,
+    birthYear: schema.birthdays.birthYear,
+  }).from(schema.birthdays)
+    .where(and(eq(schema.birthdays.friendId, share.friendId), eq(schema.birthdays.userId, share.userId))).limit(1);
+  const MONTHS_S = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const birthday = bday
+    ? `${MONTHS_S[bday.birthMonth - 1]} ${bday.birthDay}${bday.birthYear ? `, ${bday.birthYear}` : ""}`
+    : null;
+
   const skin = share.skin === "classic" || share.skin === "sketchbook" ? share.skin : null;
   // Notes are the owner's call per-link — includeNotes=false keeps them
   // selected here but the column is dropped before render.
@@ -109,13 +122,14 @@ export default async function FriendSharePage({ params }: { params: Promise<{ to
         <script dangerouslySetInnerHTML={{ __html: `document.documentElement.dataset.skin=${JSON.stringify(skin)};` }} />
       )}
       <div className="mx-auto max-w-md rounded-3xl border bg-[var(--color-paper)] p-6 shadow-sm" style={{ borderColor: "var(--color-paper-3)" }}>
-        {/* Scope is fixed: name, crew, where-they-met tag, photos, hangouts,
-            tagged polaroids, and notes only when the owner opted in. Phone,
-            birthday, and met details are never selected. */}
+        {/* Scope is fixed: name, crew, where-they-met tag, the birthday the
+            owner linked, photos, hangouts, tagged polaroids, and notes only
+            when the owner opted in. Phone is never selected. */}
         <ShareView
           name={friend.name}
           groupLabel={friend.groupLabel}
           metLabel={friend.metTag ? MET_LABELS[friend.metTag] ?? friend.metTag : null}
+          birthday={birthday}
           avatar={photo}
           gallery={gallery}
           notes={notes}

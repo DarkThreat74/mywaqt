@@ -169,38 +169,48 @@ function pitchHistogram(frames: PitchFrame[], from = 0, to = 1): Float32Array {
   return sm.map((v) => v / s) as Float32Array;
 }
 
-function xcorrScore(hist: Float32Array, template: Float32Array): { score: number; shift: number } {
-  let best = -Infinity, shift = 0;
-  for (let sh = 0; sh < PITCH_BINS; sh++) {
-    let s = 0;
-    for (let i = 0; i < PITCH_BINS; i++) s += hist[(i + sh) % PITCH_BINS] * template[i];
-    if (s > best) { best = s; shift = sh; }
+/**
+ * Tonic estimate: the strongest pitch class across the whole take, weighted
+ * toward the final section — reciters resolve to the qaṛār (resting tone)
+ * at cadences, so the last part's peak is the best tonic evidence.
+ */
+function estimateTonic(hist: Float32Array, tailHist: Float32Array): number {
+  let best = 0, bs = -1;
+  for (let i = 0; i < PITCH_BINS; i++) {
+    const s = hist[i] + tailHist[i] * 1.5;
+    if (s > bs) { bs = s; best = i; }
   }
-  return { score: best, shift };
+  return best;
 }
 
-function theoryScores(frames: PitchFrame[]): { probs: Float32Array; tonicShift: number } {
-  // Section-aware weighting: reciters establish the mode early and resolve it
-  // at cadences, so opening/final distributions carry extra evidence.
-  const parts = [pitchHistogram(frames), pitchHistogram(frames, 0, 0.25), pitchHistogram(frames, 0.75, 1)];
-  const weights = [0.6, 0.2, 0.2];
-  const raw = MAQAM_MODEL.classes.map((name) => {
-    const t = TEMPLATES[name];
-    let score = 0;
-    let shift = 0;
-    for (let i = 0; i < parts.length; i++) {
-      const r = xcorrScore(parts[i], t);
-      score += r.score * weights[i];
-      if (i === 0) shift = r.shift;
-    }
-    return { score, shift };
-  });
-  const scores = raw.map((r) => r.score);
+/**
+ * Anchored template score: maqamat are NOT transpositions of each other,
+ * so the tonic is fixed by estimateTonic and each template may only drift
+ * ±TUNE_BINS to absorb tuning error — a free circular shift lets a wrong
+ * scale's mid-degrees line up with the right scale's tail (Kurd vs Ajam,
+ * Seka vs Rast collapse into each other).
+ */
+const TUNE_BINS = 3; // ±30¢
+function anchoredScore(hist: Float32Array, template: Float32Array, tonicBin: number): number {
+  let best = 0;
+  for (let d = -TUNE_BINS; d <= TUNE_BINS; d++) {
+    let s = 0;
+    for (let i = 0; i < PITCH_BINS; i++) s += hist[(tonicBin + i + d + PITCH_BINS) % PITCH_BINS] * template[i];
+    if (s > best) best = s;
+  }
+  return best;
+}
+
+/** @internal exported for scripts/maqam-test */
+export function theoryScores(frames: PitchFrame[]): { probs: Float32Array; tonicShift: number } {
+  const hist = pitchHistogram(frames);
+  const tail = pitchHistogram(frames, 0.6, 1);
+  const tonicBin = estimateTonic(hist, tail);
+  const scores = MAQAM_MODEL.classes.map((name) => anchoredScore(hist, TEMPLATES[name], tonicBin));
   const m = Math.max(...scores);
   const exps = scores.map((s) => Math.exp((s - m) * 220));
   const sum = exps.reduce((a, b) => a + b, 0) || 1;
-  const topIndex = scores.indexOf(m);
-  return { probs: new Float32Array(exps.map((x) => x / sum)), tonicShift: raw[topIndex].shift };
+  return { probs: new Float32Array(exps.map((x) => x / sum)), tonicShift: tonicBin };
 }
 
 function noteName(hz: number): string {
@@ -217,8 +227,12 @@ export async function detectMaqam(pcm: Float32Array, sampleRate: number, frames:
   const mfcc = await mfccMean(down);
   const model = predictModel(mfcc);
   const theory = theoryScores(frames);
+  // Fusion: the MFCC net was trained on studio recitations and drifts on
+  // phone-mic input (its OOD failure mode is locking one class); the
+  // tonic-anchored scale match is musicologically grounded, so it carries
+  // enough weight to overrule a drifting net but not a confident one.
   const probs = new Float32Array(model.length);
-  for (let i = 0; i < probs.length; i++) probs[i] = model[i] * 0.78 + theory.probs[i] * 0.22;
+  for (let i = 0; i < probs.length; i++) probs[i] = model[i] * 0.62 + theory.probs[i] * 0.38;
 
   const candidates: MaqamCandidate[] = MAQAM_MODEL.classes.map((name, i) => ({
     key: name.toLowerCase(), name, arabic: ARABIC[name] ?? name,

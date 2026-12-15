@@ -95,6 +95,17 @@ export async function listRefs(): Promise<RefRow[]> {
   return rows.sort((a, b) => b.ts - a.ts);
 }
 
+export async function clearSessions(): Promise<void> {
+  const db = await open();
+  await new Promise<void>((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).clear();
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+  db.close();
+}
+
 export async function deleteRef(id: number): Promise<void> {
   const db = await open();
   await new Promise<void>((res, rej) => {

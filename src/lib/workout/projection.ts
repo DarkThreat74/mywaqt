@@ -666,3 +666,16 @@ export function fractionOfAdvanced(lift: StandardLift, e1Kg: number, bwKg: numbe
   const adv = thresholdsFor(lift, bwKg, sex)[3];
   return adv > 0 ? e1Kg / adv : 0;
 }
+
+/** Effective emphasis = merged goal blend, then focus-part bumps, then the
+ *  user's manual slider overrides win per muscle. Shared by the peak page
+ *  and the profile summary card — the two countdowns must agree. */
+export function effectiveEmphasis(target: { goals: string[]; emphasis: Record<string, number>; focus?: string[] }): Record<string, number> {
+  const base = mergeGoalEmphasis(target.goals);
+  for (const fk of target.focus ?? []) {
+    const part = FOCUS_PARTS.find((f) => f.key === fk);
+    if (!part) continue;
+    for (const m of part.muscles) base[m] = Math.round(Math.min(2, (base[m] ?? 1.0) * FOCUS_EMPHASIS) * 100) / 100;
+  }
+  return { ...base, ...target.emphasis };
+}
