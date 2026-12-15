@@ -414,7 +414,7 @@ export default function NotificationScheduler() {
           const logs: { prayerName?: string; status?: string }[] = await logRes.json().catch(() => []);
           if (Array.isArray(logs)) {
             for (const l of logs) {
-              if (l.prayerName && (l.status === "prayed" || l.status === "assumed_prayed" || l.status === "excused" || l.status === "missed")) {
+              if (l.prayerName && (l.status === "prayed" || l.status === "excused" || l.status === "missed")) {
                 settled.add(l.prayerName);
               }
             }

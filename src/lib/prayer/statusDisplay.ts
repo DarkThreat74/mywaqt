@@ -22,20 +22,20 @@ export function prayerStatusVisual(
   haydDay = false,
 ): PrayerStatusVisual {
   if (status === "prayed") return "confirmed";
-  if (status === "assumed_prayed") return "assumed";
-  // During hayd every prayer is excused — takes precedence over unmarked.
+  // assumed_prayed is retired — legacy rows render as unmarked, never as
+  // a confirmed prayer.
   if (status === "excused" || haydDay) return "excused";
   if (status === "missed" || status === "unmarked") return "unmarked";
   return "pending";
 }
 
-/** Obligation met for the N/5 count — prayed, assumed, or excused (hayd counts full). */
+/** Obligation met for the N/5 count — prayed or excused (hayd counts full). */
 export function statusMeetsObligation(
   status: string | null | undefined,
   haydDay = false,
 ): boolean {
   const v = prayerStatusVisual(status, haydDay);
-  return v === "confirmed" || v === "assumed" || v === "excused";
+  return v === "confirmed" || v === "excused";
 }
 
 /** Spoken/visible state name — null when there is nothing worth labeling. */

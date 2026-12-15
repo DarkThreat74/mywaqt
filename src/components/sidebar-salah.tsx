@@ -12,8 +12,61 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Ban, Moon } from "lucide-react";
+import { Ban } from "lucide-react";
 import { activeMakruh, makruhWindows, type PrayerTimings } from "@/lib/prayer/checkin";
+
+/** Time-of-day glyph: a sun riding its arc between sunrise and maghrib —
+ *  dawn low at the horizon, high at midday, sinking toward dusk; a crescent
+ *  + star once the sun is down. Mirrors the actual sky, not a static moon. */
+function DayPhaseIcon({ times, now }: { times: Record<string, string> | null; now: number }) {
+  const toTs = (hhmm?: string) => {
+    if (!hhmm) return NaN;
+    const [h, m] = hhmm.split(":").map(Number);
+    const d = new Date(now);
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  };
+  // Sunrise→maghrib is the sun's arc. Missing times → clock fallback
+  // (6:00–18:00).
+  const rise = toTs(times?.sunrise);
+  const set = toTs(times?.maghrib);
+  const dayStart = Number.isNaN(rise) ? toTs("06:00") : rise;
+  const dayEnd = Number.isNaN(set) ? toTs("18:00") : set;
+
+  const isDay = now >= dayStart && now < dayEnd;
+  if (!isDay) {
+    // Crescent + star — night.
+    return (
+      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+        <path d="M15.5 4a8 8 0 1 0 4.5 13.5A7 7 0 0 1 15.5 4z" />
+        <path d="M18 5.5l.55 1.45L20 7.5l-1.45.55L18 9.5l-.55-1.45L16 7.5l1.45-.55z" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Sun position on a half-arc: 0 = rising at the horizon, 1 = setting.
+  const p = Math.min(1, Math.max(0, (now - dayStart) / (dayEnd - dayStart)));
+  const a = Math.PI * (1 - p);
+  const cx = 12 + 7.5 * Math.cos(a);
+  const cy = 17.5 - 7.5 * Math.sin(a);
+  const high = Math.sin(a); // 0 at horizon → 1 at zenith
+  return (
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      {/* horizon */}
+      <path d="M2 18h20" opacity="0.45" />
+      {/* faint full arc the sun travels */}
+      <path d="M4.5 18A7.5 7.5 0 0 1 19.5 18" opacity="0.25" strokeDasharray="1.6 2.4" />
+      {/* rays only appear as the sun climbs */}
+      {high > 0.55 && (
+        <>
+          <path d={`M${cx} ${cy - 6.2}v-2`} />
+          <path d={`M${cx - 5.2} ${cy - 3.4}l-1.5 -1.5`} />
+          <path d={`M${cx + 5.2} ${cy - 3.4}l1.5 -1.5`} />
+        </>
+      )}
+      <circle cx={cx} cy={cy} r="3.4" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
 
 const LABEL: Record<string, string> = {
   fajr: "Fajr", dhuhr: "Zuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha",
@@ -31,6 +84,8 @@ function fmtLeft(min: number) {
 interface Status {
   /** "Asr ends in 10m" | "Maghrib starts in 42m" | "Makruh — ends in 8m" */
   text: string;
+  /** Today's timings — feeds the sun-arc icon. */
+  times?: Record<string, string>;
   /** Prayer window closing soon — shift to warmth. */
   urgent: boolean;
   /** Inside a makruh window — red shade, no praying. */
@@ -74,7 +129,7 @@ export default function SidebarSalah() {
           ORDER.map(([p]) => p).filter(
             (p) => !logs.some(
               (l) => l.prayerName === p &&
-                (l.status === "prayed" || l.status === "excused" || l.status === "assumed_prayed"),
+                (l.status === "prayed" || l.status === "excused"),
             ),
           ),
         );
@@ -129,7 +184,7 @@ export default function SidebarSalah() {
     const mk = timings ? activeMakruh(curMin, timings) : null;
     if (mk) {
       const left = Math.max(1, Math.round((minToTs(mk.end) - now) / 60000));
-      setStatus({ text: `Makruh — ends in ${fmtLeft(left)}`, urgent: true, makruh: true });
+      setStatus({ text: `Makruh — ends in ${fmtLeft(left)}`, urgent: true, makruh: true, times: b.times });
       return;
     }
     // Makruh windows as timestamps so an open window can clamp to them.
@@ -161,6 +216,7 @@ export default function SidebarSalah() {
             ? `${LABEL[p]} — ${fmtLeft(left)} left until makruh`
             : `${LABEL[p]} ends in ${fmtLeft(left)}`,
           urgent: unmarked && left < 30,
+          times: b.times,
         });
         return;
       }
@@ -169,13 +225,13 @@ export default function SidebarSalah() {
     for (const p of START_ORDER) {
       const s = toTs(b.times[p]);
       if (!Number.isNaN(s) && s > now) {
-        setStatus({ text: `${LABEL[p]} starts in ${fmtLeft(Math.round((s - now) / 60000))}`, urgent: false });
+        setStatus({ text: `${LABEL[p]} starts in ${fmtLeft(Math.round((s - now) / 60000))}`, urgent: false, times: b.times });
         return;
       }
     }
     // After Isha's start… post-midnight covered by the isha window above.
     const f = toTs(b.times.fajr, 1);
-    setStatus(Number.isNaN(f) ? null : { text: `Fajr starts in ${fmtLeft(Math.round((f - now) / 60000))}`, urgent: false });
+    setStatus(Number.isNaN(f) ? null : { text: `Fajr starts in ${fmtLeft(Math.round((f - now) / 60000))}`, urgent: false, times: b.times });
   }, [now]);
 
   if (!status) return null;
@@ -194,7 +250,7 @@ export default function SidebarSalah() {
     >
       {status.makruh
         ? <Ban className="h-3 w-3 shrink-0" />
-        : <Moon className="h-3 w-3 shrink-0" />}
+        : <DayPhaseIcon times={status.times ?? null} now={now} />}
       {status.text}
     </Link>
   );

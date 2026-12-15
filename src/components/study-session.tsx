@@ -365,9 +365,9 @@ export default function StudySession() {
         if (!found) { setSalah(null); return; }
         if (markedPrayersRef.current.has(`${dateStr}:${found.name}`)) { setSalah(null); return; }
         const entry = logs.find((l) => l.prayerName === found!.name);
-        // assumed_prayed counts too — a cron-resolved prayer is settled, not
+        // a cron-resolved excused prayer is settled, not
         // something to nag about mid-session.
-        if (entry && (entry.status === "prayed" || entry.status === "assumed_prayed" || entry.status === "excused")) { setSalah(null); return; }
+        if (entry && (entry.status === "prayed" || entry.status === "excused")) { setSalah(null); return; }
         setSalah({ ...found, date: dateStr });
       } catch { /* salah banner is best-effort — never break the session */ }
     }

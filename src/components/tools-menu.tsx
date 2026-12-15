@@ -267,7 +267,10 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
   useEffect(() => { editingRef.current = editing; }, [editing]);
 
   useEffect(() => {
-    if (triggerRef.current?.offsetParent === null) return;
+    // Always pull — the old offsetParent guard skipped this entirely when the
+    // trigger mounted hidden, so a fresh install (e.g. the APK) never seeded
+    // the roaming folder layout. Each mounted menu instance pulls for itself
+    // so whichever one is actually opened holds the seeded state.
     fetch("/api/settings/prefs", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((d) => {
       const remote = d?.prefs?.appLayout;
       if (hasLocalLayout()) {

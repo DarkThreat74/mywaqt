@@ -346,7 +346,7 @@ export async function GET(request: NextRequest) {
       if (!logsByDate.has(dateStr)) logsByDate.set(dateStr, []);
       logsByDate.get(dateStr)!.push({ status: log.status });
 
-      if (log.status === "prayed" || log.status === "assumed_prayed") {
+      if (log.status === "prayed") {
         totalPrayed++;
         if (!lastPrayedDate || dateStr > lastPrayedDate) lastPrayedDate = dateStr;
         if (dateStr >= weekStartStr && dateStr <= todayStr) {
@@ -362,7 +362,7 @@ export async function GET(request: NextRequest) {
     let totalCompleteDays = 0;
     for (const [dateStr, logs] of logsByDate) {
       const prayedCount = logs.filter(
-        (l) => l.status === "prayed" || l.status === "assumed_prayed" || l.status === "excused",
+        (l) => l.status === "prayed" || l.status === "excused",
       ).length;
       if (prayedCount === 5) {
         totalCompleteDays++;

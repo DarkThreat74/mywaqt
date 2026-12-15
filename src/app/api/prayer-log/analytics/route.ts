@@ -196,13 +196,13 @@ export async function GET(request: NextRequest) {
 
     for (const log of allLogs) {
       const dateStr = typeof log.date === "string" ? log.date : String(log.date);
-      if (log.status === "prayed" || log.status === "assumed_prayed") {
+      if (log.status === "prayed") {
         if (dateStr >= weekStartStr && dateStr <= todayStr) thisWeekPrayed++;
         if (dateStr >= monthStartStr && dateStr <= todayStr) thisMonthPrayed++;
         if (!lastPrayedDate || dateStr > lastPrayedDate) lastPrayedDate = dateStr;
       }
       if (dateStr >= weekStartStr && dateStr <= todayStr &&
-          (log.status === "prayed" || log.status === "assumed_prayed" || log.status === "excused")) {
+          (log.status === "prayed" || log.status === "excused")) {
         if (!weekPrayedByDate.has(dateStr)) weekPrayedByDate.set(dateStr, new Set());
         weekPrayedByDate.get(dateStr)!.add(log.prayerName);
         if (log.wentToMasjid === true && log.status !== "excused") weekMasjid++;
@@ -237,7 +237,7 @@ export async function GET(request: NextRequest) {
 
     const perPrayer = prayers.map((prayer) => {
       const prayerLogs = rangeLogs.filter((l) => l.prayerName === prayer);
-      const prayedLogs = prayerLogs.filter((l) => l.status === "prayed" || l.status === "assumed_prayed");
+      const prayedLogs = prayerLogs.filter((l) => l.status === "prayed");
       const totalDays = prayedLogs.length;
       const masjidCount = prayedLogs.filter((l) => l.wentToMasjid === true).length;
       // Excused is neutral: it doesn't count as prayed, but it also shrinks
@@ -347,7 +347,7 @@ export async function GET(request: NextRequest) {
     });
 
     // ── Overall stats (range-scoped) ──
-    const totalPrayed = rangeLogs.filter((l) => l.status === "prayed" || l.status === "assumed_prayed").length;
+    const totalPrayed = rangeLogs.filter((l) => l.status === "prayed").length;
     const totalMasjid = rangeLogs.filter((l) => l.wentToMasjid === true).length;
 
     // Days with all 5 prayers (range-scoped) — excused counts toward a
@@ -355,7 +355,7 @@ export async function GET(request: NextRequest) {
     const completeDays = new Set<string>();
     const prayedByDate = new Map<string, Set<string>>();
     for (const log of rangeLogs) {
-      if (log.status === "prayed" || log.status === "assumed_prayed" || log.status === "excused") {
+      if (log.status === "prayed" || log.status === "excused") {
         const dateStr = typeof log.date === "string" ? log.date : String(log.date);
         if (!prayedByDate.has(dateStr)) prayedByDate.set(dateStr, new Set());
         prayedByDate.get(dateStr)!.add(log.prayerName);
@@ -394,7 +394,7 @@ export async function GET(request: NextRequest) {
 
     // Count prayed prayers per day of week (within the selected range only)
     for (const log of rangeLogs) {
-      if (log.status !== "prayed" && log.status !== "assumed_prayed") continue;
+      if (log.status !== "prayed") continue;
       const dateStr = typeof log.date === "string" ? log.date : String(log.date);
       const dateObj = new Date(dateStr + "T00:00:00");
       const dow = dateObj.getDay();
@@ -440,7 +440,7 @@ export async function GET(request: NextRequest) {
 
     // ── Total prayed all-time ──
     const totalPrayedAllTime = allLogs.filter(
-      (l) => l.status === "prayed" || l.status === "assumed_prayed",
+      (l) => l.status === "prayed",
     ).length;
 
     // ── Average prayers per day (within range) ──
@@ -472,9 +472,9 @@ export async function GET(request: NextRequest) {
         missedData[dateStr] = (missedData[dateStr] || 0) + 1;
         continue;
       }
-      if (log.status !== "prayed" && log.status !== "assumed_prayed" && log.status !== "excused") continue;
+      if (log.status !== "prayed" && log.status !== "excused") continue;
       heatmapData[dateStr] = (heatmapData[dateStr] || 0) + 1;
-      if (log.status === "prayed" || log.status === "assumed_prayed") {
+      if (log.status === "prayed") {
         prayedByPrayer[log.prayerName] = (prayedByPrayer[log.prayerName] || 0) + 1;
       }
     }

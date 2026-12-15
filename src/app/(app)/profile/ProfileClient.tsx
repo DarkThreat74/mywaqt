@@ -385,11 +385,10 @@ export default function ProfileClient({ userId }: { userId?: string } = {}) {
                     {["fajr", "dhuhr", "asr", "maghrib", "isha"].map((pr) => {
                       const log = salah.todayLogs.find((l) => l.prayerName === pr);
                       const prayed = log?.status === "prayed";
-                      const assumed = log?.status === "assumed_prayed";
                       const excused = log?.status === "excused";
                       const name = pr.charAt(0).toUpperCase() + pr.slice(1);
-                      const stateLabel = prayed ? "prayed" : assumed ? "assumed prayed" : excused ? "excused" : "unmarked";
-                      const color = prayed || assumed ? "var(--color-success)" : excused ? "var(--color-accent)" : "var(--color-paper-3)";
+                      const stateLabel = prayed ? "prayed" : excused ? "excused" : "unmarked";
+                      const color = prayed ? "var(--color-success)" : excused ? "var(--color-accent)" : "var(--color-paper-3)";
                       return (
                         <div key={pr} className="flex flex-col items-center gap-0.5">
                           <span
@@ -399,11 +398,11 @@ export default function ProfileClient({ userId }: { userId?: string } = {}) {
                             style={{
                               borderColor: color,
                               backgroundColor: prayed ? color : excused ? "color-mix(in oklab, var(--color-accent) 12%, transparent)" : "transparent",
-                              color: prayed ? "var(--color-paper)" : assumed ? color : excused ? "var(--color-accent)" : "var(--color-ink-muted)",
+                              color: prayed ? "var(--color-paper)" : excused ? "var(--color-accent)" : "var(--color-ink-muted)",
                             }}
                             title={`${name} — ${stateLabel}`}
                           >
-                            {prayed || assumed ? <Check className="h-3.5 w-3.5" /> : excused ? "E" : pr.charAt(0)}
+                            {prayed ? <Check className="h-3.5 w-3.5" /> : excused ? "E" : pr.charAt(0)}
                           </span>
                         </div>
                       );

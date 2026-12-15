@@ -3,7 +3,7 @@ import { db, schema } from "@/lib/db/client";
 import { sendPrayerPush } from "@/lib/notifications/push";
 import { logError } from "@/lib/logError";
 
-const POSITIVE_STATUSES = ["prayed", "assumed_prayed", "excused"] as const;
+const POSITIVE_STATUSES = ["prayed", "excused"] as const;
 
 function prevDate(date: string): string {
   const d = new Date(date + "T00:00:00Z");

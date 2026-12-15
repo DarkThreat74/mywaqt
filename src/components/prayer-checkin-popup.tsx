@@ -649,7 +649,7 @@ export default function PrayerCheckinPopup({
           </>
         )}
 
-        {/* ── State: already prayed (or assumed_prayed) — show confirmation + undo ── */}
+        {/* ── State: already prayed — show confirmation + undo ── */}
         {step === "main" && alreadyPrayed && (
           <>
             <div

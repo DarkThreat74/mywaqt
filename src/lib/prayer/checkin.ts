@@ -445,7 +445,7 @@ export function isPrayedInMakruhTime(
 }
 
 /**
- * Calculate the current streak (consecutive days where all 5 prayers were prayed/assumed_prayed).
+ * Calculate the current streak (consecutive days where all 5 prayers were prayed).
  *
  * Per the "benefit of the doubt" principle: a partial day (e.g., 2/5 logged) does NOT
  * break the streak — the unmarked prayers are assumed prayed. The streak only breaks
@@ -470,10 +470,10 @@ export function calculateStreak(
     const dateStr = `${checkDate.getFullYear()}-${String(checkDate.getMonth() + 1).padStart(2, "0")}-${String(checkDate.getDate()).padStart(2, "0")}`;
 
     const logs = prayerLogsByDate.get(dateStr) || [];
-    // Count prayers that are prayed, assumed_prayed, or excused — an excused
+    // Count prayers that are prayed or excused — an excused
     // day (menstruation/illness/travel) never breaks a streak.
     const prayedCount = logs.filter(
-      (l) => l.status === "prayed" || l.status === "assumed_prayed" || l.status === "excused",
+      (l) => l.status === "prayed" || l.status === "excused",
     ).length;
 
     if (prayedCount === 5) {
@@ -514,7 +514,7 @@ export function calculateBestStreak(
 
     const logs = prayerLogsByDate.get(dateStr) || [];
     const prayedCount = logs.filter(
-      (l) => l.status === "prayed" || l.status === "assumed_prayed" || l.status === "excused",
+      (l) => l.status === "prayed" || l.status === "excused",
     ).length;
 
     if (prayedCount >= 1) {

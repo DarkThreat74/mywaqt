@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CheckCheck, CornerUpLeft, Mail, MessageSquareText, SendHorizonal, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, CornerUpLeft, Mail, MailOpen, MessageSquareText, SendHorizonal, X } from "lucide-react";
 import { useUISFX } from "@/components/uisfx-provider";
+import PaperEnvelope from "@/components/paper-envelope";
 
 type Msg = {
   id: string;
@@ -39,6 +40,19 @@ export default function ChatClient({ friendId }: { friendId: string }) {
     catch { return "cards"; }
   });
   const [openCard, setOpenCard] = useState<Msg | null>(null);
+  // A sealed card opening: the paper-motion envelope plays first, then the
+  // card appears. Held separately so the overlay can show either stage.
+  const [envelopeStage, setEnvelopeStage] = useState<Msg | null>(null);
+
+  // After the envelope finishes its open animation the card takes over.
+  useEffect(() => {
+    if (!envelopeStage) return;
+    const t = setTimeout(() => {
+      setOpenCard(envelopeStage);
+      setEnvelopeStage(null);
+    }, 1750);
+    return () => clearTimeout(t);
+  }, [envelopeStage]);
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [sending, setSending] = useState(false);
@@ -376,6 +390,7 @@ export default function ChatClient({ friendId }: { friendId: string }) {
               me={me}
               friendName={friend?.name ?? "them"}
               onOpen={setOpenCard}
+              onUnseal={setEnvelopeStage}
               onReply={setReplyTo}
               onRetry={retry}
             />
@@ -520,6 +535,33 @@ export default function ChatClient({ friendId }: { friendId: string }) {
         </div>
       </div>
 
+      {/* Sealed card opening — the paper envelope unseals, then the card appears.
+          Tap anywhere to skip the animation. */}
+      {envelopeStage && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center p-5"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)" }}
+          role="dialog" aria-modal="true" aria-label="Opening postcard"
+          onClick={() => { setOpenCard(envelopeStage); setEnvelopeStage(null); }}
+        >
+          <div className="w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <PaperEnvelope
+              to="for you,"
+              body={envelopeStage.content.split("\n").slice(0, 4)}
+              from={friend?.name ?? "a friend"}
+              autoOpen
+            />
+            <button
+              onClick={() => { setOpenCard(envelopeStage); setEnvelopeStage(null); }}
+              className="mx-auto mt-4 flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold"
+              style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink-soft)" }}
+            >
+              Read it now
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Expanded postcard — tap a card on the desk to read it full-size */}
       {openCard && (
         <div
@@ -549,11 +591,12 @@ export default function ChatClient({ friendId }: { friendId: string }) {
    remains the complete ledger. ── */
 const DESK_CAP = 30;
 
-function PostcardDesk({ messages, me, friendName, onOpen, onReply, onRetry }: {
+function PostcardDesk({ messages, me, friendName, onOpen, onUnseal, onReply, onRetry }: {
   messages: Msg[];
   me: string;
   friendName: string;
   onOpen: (m: Msg) => void;
+  onUnseal: (m: Msg) => void;
   onReply: (m: Msg) => void;
   onRetry: (m: Msg) => Promise<void>;
 }) {
@@ -576,7 +619,7 @@ function PostcardDesk({ messages, me, friendName, onOpen, onReply, onRetry }: {
                 tilt={i}
                 onOpen={() => {
                   setOpenedIds((s) => new Set(s).add(m.id));
-                  onOpen(m);
+                  onUnseal(m);
                 }}
               />
             ) : (
@@ -635,8 +678,10 @@ function PostcardFace({ m, own, friendName, tilt, big, onOpen }: {
     <article
       className="rounded-lg border px-4 pb-3 pt-3 shadow-sm transition-transform"
       style={{
-        borderColor: "var(--color-paper-3)",
-        backgroundColor: "var(--color-paper)",
+        borderColor: own ? "var(--color-paper-3)" : "color-mix(in oklab, var(--color-warmth) 40%, var(--color-paper-3))",
+        // Received cards get a warmer paper shade — you can tell theirs from
+        // yours at a glance in the stack.
+        backgroundColor: own ? "var(--color-paper)" : "color-mix(in oklab, var(--color-warmth-faint) 60%, var(--color-paper))",
         transform: `rotate(${deg}deg)`,
       }}
     >
@@ -644,17 +689,34 @@ function PostcardFace({ m, own, friendName, tilt, big, onOpen }: {
         <p className="text-[9px] font-semibold uppercase tracking-[0.2em]" style={{ color: "var(--color-ink-muted)" }}>
           {postmark} · {time}
         </p>
-        {/* stamp — the sender's initial, inked */}
-        <span
-          className="flex h-9 w-8 shrink-0 items-center justify-center border border-dashed text-sm font-bold"
-          style={{
-            borderColor: own ? "var(--color-accent)" : "var(--color-paper-3)",
-            backgroundColor: own ? "var(--color-accent-faint)" : "var(--color-paper-2)",
-            color: own ? "var(--color-accent)" : "var(--color-ink-muted)",
-          }}
-          aria-hidden
-        >
-          {own ? "me" : friendName.charAt(0).toUpperCase()}
+        <span className="flex items-center gap-2">
+          {/* rubber "received" stamp — only on cards that came from them */}
+          {!own && (
+            <span
+              className="flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.14em]"
+              style={{
+                borderColor: "var(--color-warmth)",
+                color: "var(--color-warmth)",
+                transform: "rotate(-7deg)",
+              }}
+              aria-hidden
+            >
+              <MailOpen className="h-2.5 w-2.5" />
+              received
+            </span>
+          )}
+          {/* stamp — the sender's initial, inked */}
+          <span
+            className="flex h-9 w-8 shrink-0 items-center justify-center border border-dashed text-sm font-bold"
+            style={{
+              borderColor: own ? "var(--color-accent)" : "var(--color-warmth)",
+              backgroundColor: own ? "var(--color-accent-faint)" : "var(--color-warmth-faint)",
+              color: own ? "var(--color-accent)" : "var(--color-warmth)",
+            }}
+            aria-hidden
+          >
+            {own ? "me" : friendName.charAt(0).toUpperCase()}
+          </span>
         </span>
       </div>
       {m.replyToId && (

@@ -524,14 +524,16 @@ async function processUserBatch(
     try {
       const { now: userNow, today, yesterdayStr } = userNowAsLocalDate(s.timezone);
 
-      // 1. Resolve yesterday's unmarked prayers — excused on hayd days (the
-      //    obligation was lifted), assumed_prayed otherwise. Only on the
-      //    user's resolve slot — notify-only visits skip the writes entirely.
+      // 1. Resolve yesterday's unmarked prayers — ONLY hayd days, which are
+      //    excused (the obligation was lifted). Other unmarked prayers stay
+      //    unmarked: the old assumed_prayed auto-resolve is gone — nothing
+      //    is ever marked prayed on the user's behalf.
       if (s.resolve) {
       const haydCovered = (haydMap.get(s.userId) ?? []).some(
         (p) => p.startDate <= yesterdayStr && (!p.endDate || p.endDate >= yesterdayStr),
       );
-      const resolveStatus = (haydCovered ? "excused" : "assumed_prayed") as "assumed_prayed" | "excused";
+      if (haydCovered) {
+      const resolveStatus = "excused" as const;
       const yesterdayCached = cachedTimesMap.get(s.userId)?.get(yesterdayStr);
       {
         const yesterdayTimings = yesterdayCached && {
@@ -549,7 +551,7 @@ async function processUserBatch(
           userId: string;
           date: string;
           prayerName: "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
-          status: "assumed_prayed" | "excused";
+          status: "excused";
           wentToMasjid: boolean;
           markedAt: Date;
           lastCheckinAt: Date;
@@ -560,7 +562,7 @@ async function processUserBatch(
           // Without them (cache gap) the date is fully over for the user —
           // resolve anyway so pending rows never linger forever. Over-
           // resolving is safe: the check-in route lets the user overwrite
-          // assumed_prayed/excused with prayed or missed.
+          // excused with prayed or missed.
           if (yesterdayTimings) {
             const window = getPrayerWindow(prayerName, yesterdayTimings);
             // Pass yesterdayStr so isWindowClosed checks against yesterday's window,
@@ -573,7 +575,7 @@ async function processUserBatch(
             logIdsToUpdate.push(existingLog.id);
           } else {
             // No row at all — the user never touched this prayer. Insert an
-            // assumed_prayed row so analytics/streaks see a complete day.
+            // excused row so analytics/streaks see a complete day.
             // onConflictDoNothing makes it safe if a row exists in another
             // status (manually marked between our read and write).
             rowsToInsert.push({
@@ -613,12 +615,13 @@ async function processUserBatch(
           assumedResolved += rowsToInsert.length;
         }
 
-        // Auto-resolution can complete a day without any check-in — record it
-        // so shared streaks, races, and challenges stay consistent with the
-        // personal streak (which already counts assumed_prayed).
+        // Excused resolution can complete a day without any check-in —
+        // record it so shared streaks, races, and challenges stay consistent
+        // with the personal streak.
         if (logIdsToUpdate.length > 0 || rowsToInsert.length > 0) {
           dayCompletions.push([s.userId, yesterdayStr]);
         }
+      }
       }
       }
 

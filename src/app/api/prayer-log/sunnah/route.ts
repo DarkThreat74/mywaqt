@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
 
     // assumed_prayed counts — the user may be backfilling sunnahs on a day
     // whose fard auto-resolved at window close.
-    if (!fardLog || (fardLog.status !== "prayed" && fardLog.status !== "assumed_prayed")) {
+    if (!fardLog || (fardLog.status !== "prayed")) {
       const fardLabel = sunnah.associatedFard.charAt(0).toUpperCase() + sunnah.associatedFard.slice(1);
       return NextResponse.json(
         { error: `You must log ${fardLabel} as prayed before logging this sunnah.` },

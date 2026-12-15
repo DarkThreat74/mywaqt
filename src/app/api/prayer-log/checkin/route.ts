@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
   // If this check-in might have completed the user's day, record it once —
   // first completion drives shared streaks and opt-in friend notifications.
   // 'missed'/'pending' can never newly complete a day, so skip the query.
-  if (finalStatus === "prayed" || finalStatus === "assumed_prayed" || finalStatus === "excused") {
+  if (finalStatus === "prayed" || finalStatus === "excused") {
     after(() => recordDayCompletion(session.userId, date));
   }
 
