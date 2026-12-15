@@ -62,6 +62,13 @@ export default function MutashabihClient() {
   const [deltaFlash, setDeltaFlash] = useState<{ v: number; key: number } | null>(null);
   const startedAt = useRef(0);
   const lastFrag = useRef<string | null>(null);
+  // Family indexes the player has missed — re-served at a low rate so weak
+  // families come back instead of disappearing into the uniform pool.
+  const misses = useRef<number[]>([]);
+  useEffect(() => {
+    try { misses.current = JSON.parse(localStorage.getItem("muta-misses") ?? "[]"); } catch { /* ignore */ }
+  }, []);
+  const familySurahs = families ? [...new Set(families.flatMap((f) => f.instances.map((i) => i.s)))] : [];
 
   useEffect(() => {
     fetch("/data/mutashabihat.json")
@@ -106,7 +113,9 @@ export default function MutashabihClient() {
       pool = families.filter((f) => f.instances.length <= (streak >= 5 ? 7 : 5));
     }
     if (pool.length === 0) pool = families; // never crash on an empty filter
-    let f = pick(pool);
+    // Spaced re-serving: ~1/3 of rounds prefer a family you've missed before.
+    const due = pool.filter((f) => misses.current.includes(families.indexOf(f)));
+    let f = due.length > 0 && Math.random() < 0.35 ? pick(due) : pick(pool);
     if (f.frag === lastFrag.current && pool.length > 1) f = pick(pool); // no back-to-back repeats
     lastFrag.current = f.frag;
     famIdx.current = families.indexOf(f);
@@ -134,6 +143,12 @@ export default function MutashabihClient() {
       setStreak(0);
     }
     postRating(correct, ms, m);
+    const fi = famIdx.current;
+    if (fi !== null) {
+      if (correct) misses.current = misses.current.filter((i) => i !== fi);
+      else if (!misses.current.includes(fi)) misses.current = [fi, ...misses.current].slice(0, 24);
+      try { localStorage.setItem("muta-misses", JSON.stringify(misses.current)); } catch { /* ignore */ }
+    }
   }, [postRating]);
 
   if (loadErr) {
@@ -273,6 +288,7 @@ export default function MutashabihClient() {
           <HomesOptions
             key={round}
             fam={fam}
+            pool={familySurahs}
             picked={picked}
             onPick={(s) => {
               // A family can hold two instances in one surah — marking the
@@ -342,11 +358,24 @@ export function CountOptions({ n, onPick }: { n: number; onPick: (c: number) => 
   );
 }
 
-export function HomesOptions({ fam, picked, onPick }: { fam: Family; picked: number[]; onPick: (s: number) => void }) {
+export function HomesOptions({ fam, picked, pool, onPick }: { fam: Family; picked: number[]; pool: number[]; onPick: (s: number) => void }) {
   const [opts] = useState(() => {
     const real = [...new Set(fam.instances.map((i) => i.s))];
+    const need = Math.max(4, real.length * 2);
     const distract = new Set<number>();
-    while (distract.size < Math.max(4, real.length * 2)) {
+    // Confusable first: surahs that host OTHER mutashabih families (memory
+    // conflates those), then neighbors of the real homes (same-juz feel).
+    const cands = shuffle(pool.filter((s) => !real.includes(s)));
+    const neigh = new Set<number>();
+    for (const r of real) for (const d of [-2, -1, 1, 2]) {
+      const x = r + d;
+      if (x >= 1 && x <= 114 && !real.includes(x)) neigh.add(x);
+    }
+    for (const s of [...cands, ...shuffle([...neigh])]) {
+      if (distract.size >= need) break;
+      distract.add(s);
+    }
+    while (distract.size < need) {
       const s = 1 + Math.floor(Math.random() * 114);
       if (!real.includes(s)) distract.add(s);
     }

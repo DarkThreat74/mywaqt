@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Sparkles, RefreshCw, Trophy, ChevronDown, Eye, Timer, Swords } from "lucide-react";
 import Link from "next/link";
 import {
-  SURAHS, plausibleOptions, loadCorpus, buildIndex, uniqueFragment, leaksAnswer,
+  SURAHS, confusableSurahs, loadCorpus, buildIndex, uniqueFragment, leaksAnswer,
   type Surah, type Verse, type CorpusIndex,
 } from "@/lib/content/quran";
 import MatchView from "./MatchView";
@@ -147,9 +147,8 @@ export default function QuranChallengeClient() {
     setListOpen(false);
     setElapsed(0);
     setRound(r);
-    const answer = SURAHS[r.verse.s - 1];
     setOptions(DIFFS.find((x) => x.id === dc)!.options <= 6
-      ? plausibleOptions(answer, DIFFS.find((x) => x.id === dc)!.options)
+      ? confusableSurahs(r.verse, corpus.idx, DIFFS.find((x) => x.id === dc)!.options)
       : SURAHS);
   }, [corpus]);
 

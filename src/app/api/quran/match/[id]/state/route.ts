@@ -5,7 +5,7 @@ import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
 import { isValidUUID } from "@/lib/validation";
 import { getCorpus } from "@/lib/content/quran-server";
-import { SURAHS, plausibleOptions, mulberry32 } from "@/lib/content/quran";
+import { confusableSurahs, mulberry32 } from "@/lib/content/quran";
 import { INVITE_TTL_MS, recordRatingEvent } from "@/lib/quran-match";
 import { matchMode } from "@/lib/mutashabih";
 import { matchTarget, getMutashabihat } from "@/lib/content/mutashabihat-server";
@@ -183,9 +183,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (current?.startedAt && m.game !== "mutashabih") {
     const optCount = m.difficulty === "easy" ? 4 : m.difficulty === "medium" ? 6 : 114;
     if (optCount <= 6) {
-      const verse = getCorpus().verses[current.verseIdx];
+      const { verses, idx } = getCorpus();
+      const verse = verses[current.verseIdx];
       const rand = mulberry32(m.seed * 31 + current.round);
-      options = plausibleOptions(SURAHS[verse.s - 1], optCount, rand).map((s) => s.n);
+      options = confusableSurahs(verse, idx, optCount, rand).map((s) => s.n);
     }
   }
 

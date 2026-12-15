@@ -200,20 +200,30 @@ export function loadCorpus(raw: { s: number; verses: [number, string, string][] 
 export interface CorpusIndex {
   /** Normalized n-gram (n=3..7) → occurrence count across EVERY position of every verse. */
   grams: Map<string, number>;
+  /** Normalized n-gram (n=3..6) → the surahs containing it. Powers confusable
+   *  distractors — a wrong option that shares real phrasing is the question
+   *  that actually trains a hafiz. */
+  owners: Map<string, Set<number>>;
 }
 
 /** One-time index build over 6236 verses. */
 export function buildIndex(verses: Verse[]): CorpusIndex {
   const grams = new Map<string, number>();
+  const owners = new Map<string, Set<number>>();
   for (const v of verses) {
     for (let n = 3; n <= 7; n++) { // up to 7: fragment 6 + one-word extension check
       for (let i = 0; i + n <= v.nw.length; i++) {
         const g = v.nw.slice(i, i + n).join(" ");
         grams.set(g, (grams.get(g) ?? 0) + 1);
+        if (n <= 6) {
+          const set = owners.get(g) ?? new Set<number>();
+          set.add(v.s);
+          owners.set(g, set);
+        }
       }
     }
   }
-  return { grams };
+  return { grams, owners };
 }
 
 /**
@@ -309,6 +319,57 @@ export function leaksAnswer(v: Verse): boolean {
   if (!tokens) return false;
   const joined = v.nw.join(" ");
   return tokens.some((t) => v.en.includes(t) || joined.includes(t));
+}
+
+/**
+ * Confusable distractors for a verse — surahs ranked by shared phrasing
+ * (longest common n-grams), then surah-length similarity, then Makki/Madani
+ * parity. A distractor that borrows the ayah's actual words is a real test;
+ * a same-length random surah mostly isn't. Falls back to plausibleOptions
+ * ranking when the verse shares nothing (a genuinely unique fragment).
+ */
+export function confusableSurahs(
+  verse: Verse,
+  idx: CorpusIndex,
+  count: number,
+  rand = Math.random,
+): Surah[] {
+  const answer = SURAHS[verse.s - 1];
+  const score = new Map<number, number>();
+  for (let n = Math.min(6, verse.nw.length); n >= 3; n--) {
+    for (let i = 0; i + n <= verse.nw.length; i++) {
+      const set = idx.owners.get(verse.nw.slice(i, i + n).join(" "));
+      if (!set) continue;
+      // Longer shared spans are the memorable ones — weight n².
+      for (const s of set) if (s !== verse.s) score.set(s, (score.get(s) ?? 0) + n * n);
+    }
+  }
+  // Length-similar surahs as the soft tail of the ranking.
+  for (const s of SURAHS) {
+    if (s.n === verse.s) continue;
+    const lenBonus = 1 / (1 + Math.abs(s.ayahs - answer.ayahs) / 40);
+    const sectBonus = s.meccan === answer.meccan ? 0.5 : 0;
+    score.set(s.n, (score.get(s.n) ?? 0) + lenBonus + sectBonus);
+  }
+  const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]);
+  // Top confusables stay dangerous but not deterministic — shuffle within
+  // the top band, then fill from the next band for variety.
+  const band = ranked.slice(0, Math.max(count * 2, 8));
+  for (let i = band.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [band[i], band[j]] = [band[j], band[i]];
+  }
+  const picked = band.slice(0, Math.max(0, count - 1)).map(([n]) => SURAHS[n - 1]);
+  for (const [n] of ranked.slice(band.length)) {
+    if (picked.length >= count - 1) break;
+    if (!picked.some((s) => s.n === n)) picked.push(SURAHS[n - 1]);
+  }
+  const opts = [...picked, answer];
+  for (let i = opts.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [opts[i], opts[j]] = [opts[j], opts[i]];
+  }
+  return opts;
 }
 
 /**

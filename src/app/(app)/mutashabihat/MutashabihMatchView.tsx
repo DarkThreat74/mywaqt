@@ -64,6 +64,7 @@ export default function MutashabihMatchView({
   const [matRound, setMatRound] = useState<number | null>(null); // round # the shown family belongs to
   const [shownAt, setShownAt] = useState(0);
   const sentRef = useRef<{ ready: number | null; answered: number | null }>({ ready: null, answered: null });
+  const familySurahs = [...new Set(families.flatMap((f) => f.instances.map((i) => i.s)))];
   const resultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* ── Poll loop ── */
@@ -434,6 +435,7 @@ export default function MutashabihMatchView({
               <HomesOptions
                 key={st.round.n}
                 fam={fam}
+                pool={familySurahs}
                 picked={homesPicked}
                 onPick={(s) => {
                   const idxs = fam.instances.map((i, ix) => (i.s === s ? ix : -1)).filter((ix) => ix >= 0 && !homesPicked.includes(ix));
