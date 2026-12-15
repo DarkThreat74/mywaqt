@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Clock, Layers, Ruler, Smartphone } from "lucide-react";
-import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, setScrollCounterEnabled, type ScrollDayStats } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, setScrollCounterEnabled, isScrollPillEnabled, setScrollPillEnabled, requestShieldSync, type ScrollDayStats } from "@/lib/salah-shield-native";
 
 const APP_NAMES: Record<string, string> = {
   "com.instagram.android": "Instagram", "com.instagram.lite": "Instagram Lite",
@@ -56,6 +56,7 @@ export default function ScrollClient() {
   const [native, setNative] = useState<boolean | null>(null);
   const [usageAccess, setUsageAccess] = useState(false);
   const [counterOn, setCounterOn] = useState(true);
+  const [pillOn, setPillOn] = useState(true);
   const [today, setToday] = useState<ScrollDayStats | null>(null);
   const [localHist, setLocalHist] = useState<Record<string, ScrollDayStats>>({});
   const [serverDays, setServerDays] = useState<ServerDay[]>([]);
@@ -79,6 +80,7 @@ export default function ScrollClient() {
       if (!live || !s) return;
       setUsageAccess(Boolean(s.usageAccess));
       setCounterOn(s.enabled !== false);
+      setPillOn(isScrollPillEnabled());
       setToday(s.today);
       setLocalHist(s.history);
       setStamp(new Date());
@@ -113,6 +115,9 @@ export default function ScrollClient() {
   }, [today, localHist, serverDays]);
 
   const todayM = today ? meters(today) : null;
+  // Card counts from real adapter indices are confident; distance/debounce
+  // fallbacks are estimates — surface the same "≈" the pill shows.
+  const lowConf = today != null && today.total > 0 && (today.hi ?? today.total) * 2 < today.total;
   const totalSec = Object.values(today?.sec ?? {}).reduce((s, v) => s + v, 0);
   const totalAppSec = Object.values(today?.appSec ?? {}).reduce((s, v) => s + v, 0);
   const sessions = today?.sessions ?? [];
@@ -210,7 +215,7 @@ export default function ScrollClient() {
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
-              onClick={() => { setScrollCounterEnabled(true); setCounterOn(true); }}
+              onClick={() => { setScrollCounterEnabled(true); setCounterOn(true); requestShieldSync(); }}
               className="rounded-lg px-3 py-1.5 text-[11px] font-semibold"
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
             >
@@ -238,8 +243,8 @@ export default function ScrollClient() {
               {cmp && <span className="font-medium" style={{ color: "var(--color-ink)" }}>{cmp} · </span>}
               {todayM != null ? "scrolled today" : "swipes today"}
               {totalSec > 0 ? ` · ${fmtSec(totalSec)} in feeds` : ""}
-              {totalAppSec > 0 ? ` · ${fmtSec(totalAppSec)} apps open` : ""}
-              {` · ${today.total} cards`}
+              {totalAppSec > 0 ? ` · ${fmtSec(totalAppSec)} app open` : ""}
+              {` · ${lowConf ? "≈" : ""}${today.total} cards`}
             </>
           ) : "measuring…"}
           {stamp ? ` · as of ${stamp.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : ""}
@@ -368,8 +373,49 @@ export default function ScrollClient() {
         </Section>
       )}
 
+      {/* Meter settings — the floating pill + counting itself. The pill is
+          drawn natively over feed apps in the app's current skin. */}
+      {native && (
+        <Section title="Counter">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium">Floating counter</p>
+              <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                Live pill over feed apps — draggable, tap for details. Matches your theme.
+              </p>
+            </div>
+            <button
+              role="switch" aria-checked={pillOn} disabled={!counterOn}
+              onClick={() => { const next = !pillOn; setScrollPillEnabled(next); setPillOn(next); requestShieldSync(); }}
+              className="relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50"
+              style={{ backgroundColor: pillOn ? "var(--color-accent)" : "var(--color-paper-3)" }}
+              aria-label="Toggle floating counter"
+            >
+              <span className="absolute top-0.5 h-5 w-5 rounded-full transition-[left]" style={{ backgroundColor: "var(--color-paper)", left: pillOn ? "22px" : "2px" }} />
+            </button>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3" style={{ borderColor: "var(--color-paper-3)" }}>
+            <div className="min-w-0">
+              <p className="text-xs font-medium">Count my scrolls</p>
+              <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                Short-form feeds only — DMs, settings and search never count.
+              </p>
+            </div>
+            <button
+              role="switch" aria-checked={counterOn}
+              onClick={() => { const next = !counterOn; setScrollCounterEnabled(next); setCounterOn(next); requestShieldSync(); }}
+              className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
+              style={{ backgroundColor: counterOn ? "var(--color-accent)" : "var(--color-paper-3)" }}
+              aria-label="Toggle scroll counter"
+            >
+              <span className="absolute top-0.5 h-5 w-5 rounded-full transition-[left]" style={{ backgroundColor: "var(--color-paper)", left: counterOn ? "22px" : "2px" }} />
+            </button>
+          </div>
+        </Section>
+      )}
+
       <p className="mt-6 text-center text-[10px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
-        Real scroll distance measured by the accessibility service — short-form feeds only.<br />Synced to your account for history; nothing is shared.
+        Distance measured from real scroll deltas on-device; feed time counts only feed surfaces; app-open time comes from Android&rsquo;s own usage ledger.<br />Synced to your account for history; nothing is shared.
       </p>
     </div>
   );

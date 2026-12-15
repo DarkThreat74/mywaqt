@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import { getPrayerWindowStart, getPrayerWindowEnd, type PrayerKey, type PrayerTimings } from "@/lib/prayer/checkin";
-import { shieldNativeAvailable, syncShieldSchedule, consumeShieldPrayer, isShieldPausedToday, isScrollCounterEnabled, SHIELD_LS_KEY } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, syncShieldSchedule, consumeShieldPrayer, isShieldPausedToday, isScrollCounterEnabled, isScrollPillEnabled, SHIELD_LS_KEY } from "@/lib/salah-shield-native";
 
 function localDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -48,7 +48,10 @@ export default function SalahGuardSync() {
         }
       }
       // No blockedApps — the service blocks every non-system app by default.
-      void syncShieldSchedule({ enabled, windows, scrollCounter: isScrollCounterEnabled() });
+      // theme flows through so the floating counter is painted in the
+      // active skin — the pill is drawn natively, not by the WebView.
+      const skin = (() => { try { return localStorage.getItem("waqt:skin") === "sketchbook" ? "sketchbook" : "classic"; } catch { return "classic"; } })();
+      void syncShieldSchedule({ enabled, windows, scrollCounter: isScrollCounterEnabled(), scrollPill: isScrollPillEnabled(), theme: skin });
 
       // The overlay's "Open Waqt" launches with shield_prayer — consume it
       // once and let check-in UIs preselect that prayer.
@@ -68,11 +71,14 @@ export default function SalahGuardSync() {
     const onUpdated = () => void sync();
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("waqt:prayer-updated", onUpdated);
+    // Counter/pill toggles re-push prefs immediately — no 45s wait.
+    window.addEventListener("waqt:shield-sync", onUpdated);
     return () => {
       clearTimeout(first);
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("waqt:prayer-updated", onUpdated);
+      window.removeEventListener("waqt:shield-sync", onUpdated);
     };
   }, [sync]);
 

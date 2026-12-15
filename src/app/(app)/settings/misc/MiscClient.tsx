@@ -7,7 +7,7 @@ import { setCachedPrayerSettings, getCachedPrayerSettings } from "@/lib/offline/
 import { getAudioCacheCount, getAudioCacheSize, getDownloadLimitMB, setDownloadLimitMB } from "@/components/audio-player-context";
 import { FunFactToggle, FunFactCountdown, PrayerPersonalization, type PrayerSettings } from "../SettingsClient";
 import { AppearanceExtras } from "@/components/settings/appearance-look";
-import { shieldNativeAvailable, getShieldStatus, setShieldArmed, isShieldArmed, isShieldPausedToday, setShieldPausedToday, openShieldSetting, getScrollStats, isScrollCounterEnabled, setScrollCounterEnabled, type ScrollDayStats } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, getShieldStatus, setShieldArmed, isShieldArmed, isShieldPausedToday, setShieldPausedToday, openShieldSetting, getScrollStats, isScrollCounterEnabled, setScrollCounterEnabled, requestShieldSync, type ScrollDayStats } from "@/lib/salah-shield-native";
 
 type Tab = "look" | "planner" | "cards" | "downloads" | "personal" | "guard";
 
@@ -784,7 +784,7 @@ function ScrollCounterPanel() {
         </div>
         <button
           role="switch" aria-checked={on} disabled={!native}
-          onClick={() => { const next = !on; setScrollCounterEnabled(next); setOn(next); }}
+          onClick={() => { const next = !on; setScrollCounterEnabled(next); setOn(next); requestShieldSync(); }}
           className="relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50"
           style={{ backgroundColor: on ? "var(--color-accent)" : "var(--color-paper-3)" }}
           aria-label="Toggle scroll counter"
@@ -811,7 +811,7 @@ function ScrollCounterPanel() {
                 <div key={a.name} className="flex items-center justify-between text-[11px]">
                   <span style={{ color: "var(--color-ink)" }}>{a.name}</span>
                   <span className="tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-                    {a.m != null ? `${fmtM(a.m)} · ` : ""}{a.n}{a.sec > 0 ? ` · ${fmtSec(a.sec)}` : ""}
+                    {a.m != null ? `${fmtM(a.m)} · ` : ""}{a.n}{a.sec > 0 ? ` · ${fmtSec(a.sec)} feed` : ""}
                   </span>
                 </div>
               ))}

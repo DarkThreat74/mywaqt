@@ -100,6 +100,8 @@ export async function syncShieldSchedule(payload: {
   windows: ShieldWindow[];
   blockedApps?: string[];
   scrollCounter?: boolean;
+  scrollPill?: boolean;
+  theme?: string;
 }): Promise<void> {
   const p = await getPlugin();
   if (!p) return;
@@ -223,6 +225,9 @@ const SCROLL_COUNTER_KEY = "waqt:scroll-counter";
 export interface ScrollDayStats {
   date: string;
   total: number;
+  /** Cards counted from real adapter indices — the confident share of
+   *  `total`. When hi*2 < total the count is mostly estimated → show "≈". */
+  hi?: number;
   apps: Record<string, number>;
   sec: Record<string, number>;
   hours?: Record<string, number>;
@@ -245,6 +250,20 @@ export function setScrollCounterEnabled(on: boolean): void {
   try { localStorage.setItem(SCROLL_COUNTER_KEY, on ? "1" : "0"); } catch { /* ignore */ }
 }
 
+// Floating pill over feed apps — separate from counting itself.
+const SCROLL_PILL_KEY = "waqt:scroll-pill";
+export function isScrollPillEnabled(): boolean {
+  try { return localStorage.getItem(SCROLL_PILL_KEY) !== "0"; } catch { return true; }
+}
+export function setScrollPillEnabled(on: boolean): void {
+  try { localStorage.setItem(SCROLL_PILL_KEY, on ? "1" : "0"); } catch { /* ignore */ }
+}
+
+/** Ask the guard-sync component to re-push prefs now (counter/pill toggles). */
+export function requestShieldSync(): void {
+  try { window.dispatchEvent(new CustomEvent("waqt:shield-sync")); } catch { /* ignore */ }
+}
+
 /** Today's count + 14-day history from the native service. Null on web. */
 export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; history: Record<string, ScrollDayStats>; enabled: boolean; usageAccess?: boolean } | null> {
   const p = await getPlugin();
@@ -257,6 +276,7 @@ export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; 
         const d = JSON.parse(raw);
         return {
           date: d.date ?? "", total: d.total ?? 0,
+          hi: typeof d.hi === "number" ? d.hi : undefined,
           apps: d.apps ?? {}, sec: d.sec ?? {},
           hours: d.hours ?? undefined,
           sessions: Array.isArray(d.sessions) ? d.sessions : undefined,
@@ -274,6 +294,7 @@ export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; 
         const d = h[k];
         if (d && typeof d === "object") history[k] = {
           date: d.date ?? k, total: d.total ?? 0,
+          hi: typeof d.hi === "number" ? d.hi : undefined,
           apps: d.apps ?? {}, sec: d.sec ?? {},
           hours: d.hours ?? undefined,
           sessions: Array.isArray(d.sessions) ? d.sessions : undefined,

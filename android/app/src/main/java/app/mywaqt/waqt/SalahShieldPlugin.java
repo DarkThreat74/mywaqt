@@ -194,6 +194,15 @@ public class SalahShieldPlugin extends Plugin {
         if (data.has("scrollCounter")) {
             edit.putBoolean("scroll_counter", data.optBoolean("scrollCounter", true));
         }
+        // Floating pill visibility + the app's skin — the pill is painted
+        // natively, so the web layer pushes which theme to draw.
+        if (data.has("scrollPill")) {
+            edit.putBoolean("counter_pill", data.optBoolean("scrollPill", true));
+        }
+        if (data.has("theme")) {
+            String th = data.optString("theme", "classic");
+            edit.putString("counter_skin", "sketchbook".equals(th) ? "sketchbook" : "classic");
+        }
         edit.apply();
         call.resolve();
     }

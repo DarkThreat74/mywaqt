@@ -286,7 +286,9 @@ public class ShieldAccessibilityService extends AccessibilityService {
             try {
                 int dy = event.getScrollDeltaY(), dx = event.getScrollDeltaX();
                 if (dy != -1 || dx != -1) {
-                    int d = Math.max(Math.abs(dy), Math.abs(dx));
+                    // -1 = axis not reported. abs() of the sentinel is 1, so
+                    // guard per-axis or "no data" becomes 1px per event.
+                    int d = Math.max(dy == -1 ? 0 : Math.abs(dy), dx == -1 ? 0 : Math.abs(dx));
                     return d <= screenH * 4 ? d : 0;
                 }
             } catch (Exception ignored) {}
@@ -474,14 +476,29 @@ public class ShieldAccessibilityService extends AccessibilityService {
             java.util.Map<String, Long> segStart = new java.util.HashMap<>();
             while (evs.hasNextEvent()) {
                 evs.getNextEvent(e);
+                int type = e.getEventType();
+                // Screen off / shutdown / keyguard: close every open segment
+                // at that timestamp. Without this, a missed PAUSED event
+                // (common on OEM builds) leaves the last app "open" through
+                // hours of standby — the overnight-inflation bug.
+                // 16=SCREEN_NON_INTERACTIVE, 17=KEYGUARD_SHOWN, 26=DEVICE_SHUTDOWN
+                if (type == 16 || type == 17 || type == 26) {
+                    for (java.util.Map.Entry<String, Long> en : segStart.entrySet()) {
+                        long el = e.getTimeStamp() - en.getValue();
+                        if (el > 0) out.put(en.getKey(), (out.containsKey(en.getKey()) ? out.get(en.getKey()) : 0L) + el / 1000);
+                    }
+                    segStart.clear();
+                    active.clear();
+                    continue;
+                }
                 String pkg = e.getPackageName();
                 if (pkg == null || !SCROLL_APPS.contains(pkg)) continue;
                 int act = active.containsKey(pkg) ? active.get(pkg) : 0;
-                if (e.getEventType() == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                if (type == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
                     // RESUMED — deprecated alias; same constant, fires per activity
                     if (act == 0) segStart.put(pkg, Math.max(start, e.getTimeStamp()));
                     active.put(pkg, act + 1);
-                } else if (e.getEventType() == android.app.usage.UsageEvents.Event.MOVE_TO_BACKGROUND) {
+                } else if (type == android.app.usage.UsageEvents.Event.MOVE_TO_BACKGROUND) {
                     if (act > 0) {
                         active.put(pkg, act - 1);
                         if (act - 1 == 0 && segStart.containsKey(pkg)) {
@@ -627,7 +644,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
         int dy = 0, dx = 0;
         try { dy = event.getScrollDeltaY(); dx = event.getScrollDeltaX(); } catch (Exception ignored) {}
         if (dy == -1 && dx == -1) return true;        // deltas unavailable
-        int dist = Math.max(Math.abs(dy), Math.abs(dx));
+        int dist = Math.max(dy == -1 ? 0 : Math.abs(dy), dx == -1 ? 0 : Math.abs(dx));
         if (from >= 0 && to >= 0) {
             // Both signals available: unmoved index AND tiny distance →
             // in-place update / bounce. Either signal moving → real swipe.
@@ -671,19 +688,45 @@ public class ShieldAccessibilityService extends AccessibilityService {
 
     // ── Floating counter pill ──
 
+    // Pill look follows the app's synced skin — pushed by the web layer in
+    // syncSchedule. Rebuilt when the skin flips so a theme change repaints
+    // without an app restart.
+    private String pillSkin = null;
+    private int pillInk = 0xffefe8dd;
+
+    private boolean pillEnabled() {
+        return prefs().getBoolean("counter_pill", true);
+    }
+
     private void showCounter(int total) {
-        if (!counterEnabled()) { hideCounter(); return; }
+        if (!counterEnabled() || !pillEnabled()) { hideCounter(); return; }
         if (wm == null) return;
+        String skin = prefs().getString("counter_skin", "classic");
+        if (counterView != null && !skin.equals(pillSkin)) {
+            hideCounter(); // fall through — rebuilt below in the new skin
+        }
         if (counterView == null) {
+            pillSkin = skin;
             counterText = new TextView(this);
             counterText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             counterText.setTypeface(Typeface.DEFAULT_BOLD);
-            counterText.setTextColor(Color.parseColor("#efe8dd"));
             counterText.setPadding(dp(12), dp(6), dp(12), dp(6));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Color.parseColor("#e61a1815")); // warm ink, ~90% opaque
-            bg.setCornerRadius(dp(14));
-            bg.setStroke(dp(1), Color.parseColor("#40efe8dd"));
+            if ("sketchbook".equals(skin)) {
+                // Field-notebook tag: paper, pencil-dash edge, slight tilt.
+                pillInk = Color.parseColor("#1f1a14");
+                bg.setColor(Color.parseColor("#f1ebdd"));
+                bg.setCornerRadius(dp(5));
+                bg.setStroke(dp(1), Color.parseColor("#a89d8f"), dp(5), dp(3));
+                counterText.setRotation(-1.5f);
+                counterText.setTypeface(Typeface.SERIF);
+            } else {
+                pillInk = Color.parseColor("#efe8dd");
+                bg.setColor(Color.parseColor("#e61a1815")); // warm ink, ~90% opaque
+                bg.setCornerRadius(dp(14));
+                bg.setStroke(dp(1), Color.parseColor("#40efe8dd"));
+            }
+            counterText.setTextColor(pillInk);
             counterText.setBackground(bg);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -782,7 +825,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
         } else {
             counterText.setText(lead + " today" + (t.isEmpty() ? "" : " · " + t));
         }
-        counterText.setTextColor(0xffefe8dd);
+        counterText.setTextColor(pillInk);
     }
 
     /** Flushes pending feed time every 30s while a counted app is in front —
