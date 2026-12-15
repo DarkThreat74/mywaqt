@@ -316,7 +316,7 @@ export default function SignupForm() {
             Verify you&apos;re human
           </h1>
           <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
-            Quick security check to keep bots out. This usually happens automatically.
+            Quick security check to keep bots out — grab the glowing toy to continue.
           </p>
 
           <div className="flex justify-center">

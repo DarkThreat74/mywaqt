@@ -22,6 +22,14 @@
     a { color:inherit; }
     .page { min-height:100vh; overflow:hidden; }
 
+    /* paper grain: faint fibre noise from layered gradients, no assets */
+    body {
+      background-image:
+        radial-gradient(ellipse 90% 60% at 15% 0%, rgba(169,95,53,.045), transparent 60%),
+        radial-gradient(ellipse 70% 50% at 90% 90%, rgba(20,107,112,.05), transparent 65%),
+        repeating-linear-gradient(107deg, transparent 0 7px, rgba(51,47,42,.012) 7px 8px);
+    }
+
     /* ruled notebook lines behind the hero */
     .ruled {
       background-image:repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--paper3) 31px, var(--paper3) 32px);
@@ -35,6 +43,8 @@
     .nav-cta { border-radius:3px; padding:10px 16px; background:var(--ink); color:var(--paper)!important; box-shadow:2px 3px 0 var(--paper3); }
 
     .hero { min-height:calc(100vh - 70px); display:flex; align-items:center; padding:64px clamp(20px,8vw,120px) 90px; position:relative; }
+    /* the adhan call, faded like a pencil wash across the page */
+    .hero:before { content:"حي على الصلاة"; position:absolute; right:-10%; top:4%; color:var(--accent); opacity:.07; white-space:nowrap; font-size:clamp(110px,20vw,320px); line-height:1; transform:rotate(-5deg); pointer-events:none; }
     .copy { position:relative; z-index:1; max-width:680px; }
     .eyebrow { font-family:var(--hand); color:var(--accent); font-size:15px; }
     h1 { max-width:720px; margin:14px 0 8px; font-size:clamp(44px,8vw,88px); line-height:1.02; letter-spacing:-.03em; font-weight:600; }
@@ -62,10 +72,19 @@
     /* torn divider */
     .tear { border-top:2px dashed var(--paper3); margin:0 clamp(20px,8vw,120px); }
 
+    /* how it works — margin-note steps */
+    .how { padding:52px clamp(20px,8vw,120px); max-width:1080px; }
+    .how h2 { font-family:var(--hand); font-weight:400; font-size:clamp(24px,4vw,34px); margin:0 0 26px; color:var(--ink); }
+    .steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:26px; }
+    .step { display:flex; gap:14px; align-items:flex-start; }
+    .step b { font-family:var(--hand); color:var(--warm); font-size:22px; line-height:1; rotate:-4deg; flex:none; }
+    .step p { margin:0; font-size:13.5px; line-height:1.55; color:var(--muted); }
+    .step p strong { color:var(--ink); font-weight:600; }
+
     /* feature cards — taped index cards, hand-placed tilts */
     .features { padding:38px clamp(20px,8vw,120px) 70px; }
     .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px; max-width:1080px; }
-    .feature { position:relative; min-height:130px; padding:26px 22px 22px; background:var(--paper2); border:1px solid var(--paper3); border-radius:3px; box-shadow:2px 4px 0 rgba(0,0,0,.06); animation:card-land .6s backwards; }
+    .feature { position:relative; min-height:130px; padding:26px 22px 22px; background:var(--paper2); border:1px solid var(--paper3); border-radius:3px; box-shadow:2px 4px 0 rgba(0,0,0,.06); animation:card-land .6s backwards; rotate:var(--tilt); transition:rotate .25s ease; }
     .feature:nth-child(3n+1) { --tilt:-1.1deg; animation-delay:.1s; }
     .feature:nth-child(3n+2) { --tilt:.8deg; animation-delay:.2s; }
     .feature:nth-child(3n) { --tilt:-0.6deg; animation-delay:.3s; }
@@ -73,7 +92,12 @@
     .feature b { display:block; margin-bottom:8px; font-size:16px; }
     .feature span { color:var(--muted); font-size:13px; line-height:1.45; }
     .feature:hover { rotate:0deg; }
-    .feature { rotate:var(--tilt); transition:rotate .25s ease; }
+
+    /* a letter, pinned up */
+    .letter { margin:0 clamp(20px,8vw,120px) 70px; max-width:760px; background:var(--paper2); border:1px solid var(--paper3); border-radius:3px; box-shadow:3px 5px 0 rgba(0,0,0,.07); padding:40px clamp(24px,5vw,56px) 34px; position:relative; rotate:-.5deg; animation:card-land .6s .15s backwards; }
+    .letter:before { content:""; position:absolute; top:-11px; left:50%; width:88px; height:24px; margin-left:-44px; background:var(--paper3); opacity:.8; transform:rotate(2deg); animation:tape-on .45s .6s backwards; border-radius:1px; }
+    .letter p { font-family:var(--hand); font-size:clamp(17px,2.4vw,21px); line-height:1.7; color:var(--ink-soft); margin:0 0 14px; }
+    .sig { font-family:var(--hand); color:var(--muted); font-size:15px; }
 
     .stamp { display:inline-block; margin-top:22px; padding:8px 18px; border:2.5px dashed var(--warm); border-radius:50%; font-family:var(--hand); color:var(--warm); font-size:15px; rotate:-6deg; animation:stamp-slam .55s 1.15s backwards; }
 
@@ -83,24 +107,28 @@
     @keyframes ink-draw { to { stroke-dashoffset:0; } }
     @keyframes ink-pop { from { opacity:0; scale:.4; } to { opacity:1; scale:1; } }
     @keyframes ink-spring { from { opacity:0; scale:.5; rotate:-14deg; } to { opacity:1; scale:1; rotate:0deg; } }
-    @keyframes card-land { from { opacity:0; translate:0 -18px; rotate:calc(var(--tilt) * 4); } to { opacity:1; translate:0 0; rotate:var(--tilt); } }
+    @keyframes card-land { from { opacity:0; translate:0 -18px; rotate:calc(var(--tilt, -.5deg) * 4); } to { opacity:1; translate:0 0; rotate:var(--tilt, -.5deg); } }
     @keyframes tape-on { from { scale:0 .2; } to { scale:1 1; } }
     @keyframes stamp-slam { 0% { opacity:0; scale:2.2; } 55% { opacity:1; scale:.92; } 80% { scale:1.06; } 100% { opacity:1; scale:1; } }
 
     @media (prefers-reduced-motion:reduce) {
-      .doodle path, .doodle circle, .doodle, .feature, .feature:before, .stamp, .doodle-star path { animation:none !important; stroke-dashoffset:0 !important; }
+      .doodle path, .doodle circle, .doodle, .feature, .feature:before, .letter, .letter:before, .stamp, .doodle-star path { animation:none !important; stroke-dashoffset:0 !important; }
     }
 
     @media (max-width:640px) {
       header { padding-left:18px; padding-right:18px; }
       nav a:not(.nav-cta) { display:none; }
       .hero { min-height:calc(100vh - 70px); padding:52px 20px 70px; align-items:flex-end; }
+      .hero:before { right:-30%; top:9%; font-size:130px; }
       h1 { font-size:clamp(42px,13vw,66px); }
       .actions { display:grid; grid-template-columns:1fr; }
       .button { width:100%; }
+      .how { padding:40px 20px; }
+      .steps { grid-template-columns:1fr; gap:18px; }
       .features { padding:26px 20px 52px; }
       .grid { grid-template-columns:1fr; }
       .feature { min-height:auto; }
+      .letter { margin:0 20px 56px; }
       .d-moon { width:52px; top:9%; }
       .d-compass { display:none; }
       .d-beads { width:44px; bottom:auto; top:20%; left:auto; right:12px; }
@@ -146,6 +174,15 @@
         </div>
       </section>
       <div class="tear"></div>
+      <section class="how" aria-label="How it works">
+        <h2>how it works —</h2>
+        <div class="steps">
+          <div class="step"><b>1.</b><p><strong>The day is ruled by waqt.</strong> Your prayer times draw the lines; everything else gets penciled in around them.</p></div>
+          <div class="step"><b>2.</b><p><strong>A gentle check-in.</strong> A quiet nudge asks if you prayed — no streaks weaponized, no guilt scores.</p></div>
+          <div class="step"><b>3.</b><p><strong>Missed is written down.</strong> Qadaa stays visible until you make it up — honest, not punishing.</p></div>
+        </div>
+      </section>
+      <div class="tear"></div>
       <section class="features" aria-label="Waqt features">
         <div class="grid">
           <div class="feature"><b>Prayer first</b><span>Check in, keep qadaa visible, and build accountability without turning worship into a score.</span></div>
@@ -155,6 +192,11 @@
           <div class="feature"><b>Life in one place</b><span>Goals, dreams, dhikr, Qibla, masjids, and the small daily details.</span></div>
           <div class="feature"><b>Free where it matters</b><span>Prayer accountability stays free forever.</span></div>
         </div>
+      </section>
+      <div class="tear"></div>
+      <section class="letter" aria-label="A note from the Waqt desk">
+        <p>We built Waqt the way you'd keep a notebook — prayers written in ink, plans penciled in around them, and nothing on the page that makes worship feel like a chore.</p>
+        <p class="sig">— the Waqt desk</p>
       </section>
     </main>
     <footer>

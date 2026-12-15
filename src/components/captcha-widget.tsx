@@ -70,7 +70,18 @@ export const CaptchaWidget = forwardRef<CaptchaHandle, CaptchaWidgetProps>(
       ro.observe(wrap);
       ro.observe(cap);
       apply();
-      return () => ro.disconnect();
+      // Failsafe: the widget's enter animation is framer-motion driven by
+      // rAF. In starved WebViews (backgrounded/occluded) it never runs and
+      // the stage sits at opacity: 0 forever — force it visible.
+      const showTimer = setTimeout(() => {
+        if (getComputedStyle(cap).opacity === "0") {
+          cap.style.opacity = "1";
+        }
+      }, 1200);
+      return () => {
+        ro.disconnect();
+        clearTimeout(showTimer);
+      };
     }, [useTurnstile]);
 
     // If Turnstile doesn't verify within 8s, show a fallback link
