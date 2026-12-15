@@ -38,13 +38,18 @@ type HeadingRefs = {
   lastReading: React.MutableRefObject<number>;
   dropped: React.MutableRefObject<number>;
   warmup: React.MutableRefObject<number[]>;
+  window: React.MutableRefObject<number[]>;   // last raw readings, for the median prefilter
+  rate: React.MutableRefObject<number | null>; // EWMA of accepted turn speed, deg/sample
 };
 
 // The first heading is the most suspicious — an uncalibrated magnetometer
 // opens on whatever field it last saw, which is how the needle "points a
-// different way every refresh". Buffer the first few readings and open on
-// their circular medoid instead of trusting the first sample.
-const WARMUP_N = 5;
+// different way every refresh". Buffer readings and open on their circular
+// medoid — but only once the field has actually settled (spread ≤ 25°),
+// up to a cap so a hopeless magnetometer doesn't stall the compass.
+const WARMUP_MIN = 5;
+const WARMUP_MAX = 15;
+const WARMUP_SETTLE_DEG = 25;
 
 function circularMedoid(samples: number[]): number {
   let best = samples[0], bestCost = Infinity;
@@ -55,30 +60,61 @@ function circularMedoid(samples: number[]): number {
   return best;
 }
 
-function updateHeading(refs: HeadingRefs, raw: number) {
-  const SENSOR_ALPHA = 0.22;
+function circularSpread(samples: number[], center: number): number {
+  return samples.reduce((m, s) => Math.max(m, Math.abs(angleDelta(center, s))), 0);
+}
+
+// Turn-rate EWMA → adaptive gain. A compass held still deserves heavy
+// smoothing (the magnetometer's jitter is pure noise); a compass actually
+// turning must keep up. Mapping still→responsive beats any fixed alpha.
+const RATE_STILL = 0.6;   // deg/sample at ~15 Hz → gains below
+const RATE_TURN = 5;
+const ALPHA_STILL = 0.08;
+const ALPHA_TURN = 0.55;
+
+function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null) {
   refs.lastReading.current = Date.now();
+
+  // Median-of-3 prefilter — single-sample spikes never reach the gain stage.
+  const win = refs.window.current;
+  win.push(rawIn);
+  if (win.length > 3) win.shift();
+  const raw = win.length === 3 ? circularMedoid(win) : win[win.length - 1];
+
   const prev = refs.filtered.current;
   if (prev === null) {
     refs.warmup.current.push(raw);
-    if (refs.warmup.current.length < WARMUP_N) return;
-    const seed = circularMedoid(refs.warmup.current);
+    const w = refs.warmup.current;
+    if (w.length < WARMUP_MIN) return;
+    const seed = circularMedoid(w);
+    if (w.length < WARMUP_MAX && circularSpread(w, seed) > WARMUP_SETTLE_DEG) return;
     refs.filtered.current = seed;
     refs.current.current = seed;
     refs.dropped.current = 0;
+    refs.rate.current = null;
     return;
-  } else {
-    const jump = angleDelta(prev, raw);
-    // >90° between readings is a magnetometer spike — drop it, unless every
-    // reading disagrees (a real fast turn): after 8 drops, trust the sensor
-    // again so the needle can't freeze forever.
-    if (Math.abs(jump) > 90 && refs.dropped.current < 8) {
-      refs.dropped.current += 1;
-      return;
-    }
-    refs.dropped.current = 0;
-    refs.filtered.current = (prev + jump * SENSOR_ALPHA + 360) % 360;
   }
+
+  const jump = angleDelta(prev, raw);
+  // >90° off the filtered heading is a spike — drop it, unless the next
+  // readings keep agreeing (a real fast turn). 8 consecutive dissenters
+  // re-seed so the needle can't freeze forever.
+  if (Math.abs(jump) > 90 && refs.dropped.current < 8) {
+    refs.dropped.current += 1;
+    return;
+  }
+  refs.dropped.current = 0;
+
+  const turn = Math.abs(jump);
+  refs.rate.current = refs.rate.current === null ? turn : refs.rate.current * 0.7 + turn * 0.3;
+  const t = Math.min(Math.max((refs.rate.current - RATE_STILL) / (RATE_TURN - RATE_STILL), 0), 1);
+  let alpha = ALPHA_STILL + (ALPHA_TURN - ALPHA_STILL) * t;
+  // The fused sensor's own 95%-confidence error is the honest noise signal —
+  // a wide error cone tightens the gain further instead of trusting noise.
+  if (typeof errDeg === "number" && Number.isFinite(errDeg) && errDeg > 0) {
+    alpha = Math.min(alpha, 0.5 / (1 + errDeg / 12));
+  }
+  refs.filtered.current = (prev + jump * alpha + 360) % 360;
 }
 
 function getNative(): NonNullable<QiblaNative> | undefined {
@@ -126,6 +162,8 @@ export default function QiblaCompassClient() {
 
   const filteredHeadingRef = useRef<number | null>(null);
   const warmupRef = useRef<number[]>([]);
+  const rawWindowRef = useRef<number[]>([]);
+  const rateRef = useRef<number | null>(null);
   const nativeEmittedRef = useRef(false);
   const currentHeadingRef = useRef(0);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -222,6 +260,8 @@ export default function QiblaCompassClient() {
     lastReading: lastReadingRef,
     dropped: droppedRef,
     warmup: warmupRef,
+    window: rawWindowRef,
+    rate: rateRef,
   }).current;
 
   // ── rAF render loop ──
@@ -271,6 +311,8 @@ export default function QiblaCompassClient() {
     // warm-up only re-runs when there is no heading to keep. nativeEmittedRef
     // stays sticky so the web fallback can never re-join mid-session.
     warmupRef.current = [];
+    rawWindowRef.current = [];
+    rateRef.current = null;
     const native = getNative();
 
     // WebView fallback — Chrome's own sensor stack, independent of the app
@@ -337,7 +379,7 @@ export default function QiblaCompassClient() {
           setAccuracyLow(r.sensorAccuracy === 1);
           if (typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg)) setHeadingErr(r.headingErrorDeg);
           if (typeof r.declination === "number" && !Number.isNaN(r.declination)) setDeclination(r.declination);
-          updateHeading(headingRefs, r.heading);
+          updateHeading(headingRefs, r.heading, typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg) ? r.headingErrorDeg : null);
         } catch { /* a bad sensor payload must never take the page down */ }
       }).then((h) => { removeH = () => void h.remove(); }).catch(() => {});
       void native.addListener("accuracy", (d) => {
