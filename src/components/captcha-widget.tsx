@@ -55,14 +55,16 @@ export const CaptchaWidget = forwardRef<CaptchaHandle, CaptchaWidgetProps>(
     // claw track, toys and tray are all absolute pixel positions. Shrinking
     // the container clips the stage and misaligns the claw; the only safe
     // way to fit small screens is to scale the whole stage as one unit.
+    // `zoom` (not transform) — the widget animates its own inline transform
+    // on mount, and overwriting it leaves the stage frozen at opacity: 0.
     useEffect(() => {
       const wrap = wrapRef.current;
       const cap = wrap?.querySelector<HTMLElement>(".clawcap");
       if (!wrap || !cap) return;
       const apply = () => {
         const s = Math.min(1, wrap.clientWidth / 380);
-        cap.style.transform = `scale(${s})`;
-        setCapH(Math.round(cap.offsetHeight * s));
+        cap.style.zoom = String(s);
+        setCapH(Math.round(cap.offsetHeight));
       };
       const ro = new ResizeObserver(apply);
       ro.observe(wrap);
@@ -164,12 +166,11 @@ export const CaptchaWidget = forwardRef<CaptchaHandle, CaptchaWidgetProps>(
         </div>
         <style>{`
           /* The widget is pinned at its native 380px stage — the measured
-             wrapper applies transform: scale() so small phones see the whole
-             machine instead of a clipped corner of it. */
+             wrapper applies zoom so small phones see the whole machine
+             instead of a clipped corner of it. */
           .waqt-cap-fit .clawcap {
             width: 380px;
             flex: none;
-            transform-origin: top center;
           }
 
           /* ── Thumb-friendly controls — the stock joystick is small and the
