@@ -136,6 +136,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Admin accounts authenticate through /admin only — never through the
+  // regular user login. Same generic 401 so it can't be probed.
+  if (user.role === "admin") {
+    return NextResponse.json(
+      { error: "Invalid email or password." },
+      { status: 401 },
+    );
+  }
+
   // ── Clear failed attempts on successful password login ──
   await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.email, normalizedEmail));
 
