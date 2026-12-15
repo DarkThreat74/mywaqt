@@ -122,6 +122,7 @@ interface QadaaInfo {
   initialOwed?: Record<string, number> | null;
   unloggedMissed?: number;
   unloggedByPrayer?: Record<string, number>;
+  unloggedRows?: { date: string; prayerName: string }[];
 }
 
 interface TodayLog {
@@ -2374,43 +2375,71 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
 
                 {(qadaa.unloggedMissed ?? 0) > 0 && (
                   <div
-                    className="mb-3 flex flex-col gap-2.5 rounded-lg border px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="mb-3 rounded-lg border px-3 py-3"
                     style={{
                       borderColor: "var(--color-warmth)",
                       backgroundColor: "color-mix(in oklab, var(--color-warmth) 7%, transparent)",
                     }}
                     role="status"
                   >
-                    <p className="text-xs leading-relaxed" style={{ color: "var(--color-ink-soft)" }}>
-                      {qadaa.unloggedMissed} {qadaa.unloggedMissed === 1 ? "prayer was" : "prayers were"} not logged
-                      and marked as missed
-                      {(() => {
-                        const labels: Record<string, string> = { fajr: "Fajr", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha" };
-                        const parts = (["fajr", "dhuhr", "asr", "maghrib", "isha"] as const)
-                          .filter((k) => (qadaa.unloggedByPrayer?.[k] ?? 0) > 0)
-                          .map((k) => `${qadaa.unloggedByPrayer![k]} ${labels[k]}`);
-                        return parts.length > 0 ? ` (${parts.join(", ")})` : "";
-                      })()}
-                      {" "}since the last time you updated the qadaa tracker.
-                    </p>
-                    <div className="flex shrink-0 gap-2">
-                      <button
-                        onClick={() => handleUnlogged("absorb")}
-                        disabled={unloggedBusy}
-                        className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
-                        style={{ borderColor: "var(--color-warmth)", color: "var(--color-warmth)" }}
-                      >
-                        Add to qadaa
-                      </button>
-                      <button
-                        onClick={() => handleUnlogged("dismiss")}
-                        disabled={unloggedBusy}
-                        className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
-                        style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
-                      >
-                        Dismiss
-                      </button>
+                    {/* Header row — count + the bulk actions. Every listed
+                        prayer joins the owed columns on "Add to qadaa". */}
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs leading-relaxed" style={{ color: "var(--color-ink-soft)" }}>
+                        {qadaa.unloggedMissed} {qadaa.unloggedMissed === 1 ? "prayer" : "prayers"} to review
+                        — unmarked or missed, waiting to be added to qadaa.
+                      </p>
+                      <div className="flex shrink-0 gap-2">
+                        <button
+                          onClick={() => handleUnlogged("absorb")}
+                          disabled={unloggedBusy}
+                          className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+                          style={{ borderColor: "var(--color-warmth)", color: "var(--color-warmth)" }}
+                        >
+                          Add to qadaa
+                        </button>
+                        <button
+                          onClick={() => handleUnlogged("dismiss")}
+                          disabled={unloggedBusy}
+                          className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+                          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
+                        >
+                          Not now
+                        </button>
+                      </div>
                     </div>
+
+                    {/* Per-date rows — each day lists its prayers and links
+                        to that calendar day so it can be corrected first. */}
+                    {(qadaa.unloggedRows?.length ?? 0) > 0 && (
+                      <ul className="mt-2.5 flex flex-col gap-1 border-t pt-2.5" style={{ borderColor: "color-mix(in oklab, var(--color-warmth) 30%, transparent)" }}>
+                        {Object.entries(
+                          (qadaa.unloggedRows ?? []).reduce<Record<string, string[]>>((acc, r) => {
+                            (acc[r.date] ??= []).push(r.prayerName);
+                            return acc;
+                          }, {}),
+                        ).map(([date, prayers]) => {
+                          const labels: Record<string, string> = { fajr: "Fajr", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha" };
+                          const day = new Date(date + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+                          return (
+                            <li key={date} className="flex items-center justify-between gap-2 text-xs">
+                              <span style={{ color: "var(--color-ink-soft)" }}>
+                                <span className="font-medium" style={{ color: "var(--color-ink)" }}>{day}</span>
+                                {" — "}
+                                {prayers.map((p) => labels[p] ?? p).join(", ")}
+                              </span>
+                              <Link
+                                href={`/calendar/day?date=${date}`}
+                                className="shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold"
+                                style={{ borderColor: "var(--color-warmth)", color: "var(--color-warmth)" }}
+                              >
+                                open day →
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </div>
                 )}
 

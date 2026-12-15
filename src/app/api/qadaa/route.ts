@@ -33,34 +33,41 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // Missed prayers MARKED after the waterline (the instant the user last
-  // engaged with the tracker), grouped per salah — surfaced as an "add to
-  // qadaa?" nudge. marked_at falls back to last_checkin_at/row date.
+  // Review pool — two kinds of rows surface in the "add to qadaa" card:
+  //   missed  — prayers the user explicitly marked missed since the waterline
+  //   pending — prayers from fully-past days that were never marked at all
+  //             (assumed_prayed is retired; these are the honest unmarked).
   const waterline = ledger.unloggedSeenThrough ?? new Date(0);
   const markedExpr = sql`coalesce(${schema.prayerLog.markedAt}, ${schema.prayerLog.lastCheckinAt}, ${schema.prayerLog.date}::timestamptz)`;
-  const missedRows = await db
-    .select({
-      prayerName: schema.prayerLog.prayerName,
-      missed: sql<number>`count(*)::int`,
-    })
+
+  // The user's local "today" — pending rows for today are still open
+  // windows, so only strictly-past dates count as unmarked.
+  const [ps] = await db
+    .select({ timezone: schema.prayerSettings.timezone })
+    .from(schema.prayerSettings)
+    .where(eq(schema.prayerSettings.userId, session.userId))
+    .limit(1);
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: ps?.timezone || "UTC" });
+
+  const rows = await db
+    .select({ date: schema.prayerLog.date, prayerName: schema.prayerLog.prayerName, status: schema.prayerLog.status })
     .from(schema.prayerLog)
     .where(
       and(
         eq(schema.prayerLog.userId, session.userId),
-        eq(schema.prayerLog.status, "missed"),
+        sql`(${schema.prayerLog.status} = 'missed' OR (${schema.prayerLog.status} = 'pending' AND ${schema.prayerLog.date} < ${todayStr}))`,
         sql`${markedExpr} > ${waterline}`,
       ),
     )
-    .groupBy(schema.prayerLog.prayerName);
+    .orderBy(schema.prayerLog.date);
 
   const unloggedByPrayer: Record<string, number> = {};
-  let unloggedMissed = 0;
-  for (const r of missedRows) {
-    if (r.missed > 0) {
-      unloggedByPrayer[r.prayerName] = r.missed;
-      unloggedMissed += r.missed;
-    }
+  const unloggedRows: { date: string; prayerName: string }[] = [];
+  for (const r of rows) {
+    unloggedByPrayer[r.prayerName] = (unloggedByPrayer[r.prayerName] ?? 0) + 1;
+    unloggedRows.push({ date: String(r.date), prayerName: r.prayerName });
   }
+  const unloggedMissed = unloggedRows.length;
 
   return NextResponse.json({
     fajrOwed: ledger.fajrOwed,
@@ -74,5 +81,6 @@ export async function GET(request: NextRequest) {
     initialOwed: ledger.initialOwed ?? null,
     unloggedMissed,
     unloggedByPrayer,
+    unloggedRows,
   });
 }

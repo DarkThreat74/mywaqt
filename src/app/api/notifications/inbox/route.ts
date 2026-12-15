@@ -187,7 +187,7 @@ export async function GET(request: NextRequest) {
             .where(
               and(
                 eq(schema.prayerLog.userId, session.userId),
-                eq(schema.prayerLog.status, "missed"),
+                sql`(${schema.prayerLog.status} = 'missed' OR (${schema.prayerLog.status} = 'pending' AND ${schema.prayerLog.date} < ${todayStr}))`,
                 sql`${markedExpr} > ${ledger.unloggedSeenThrough ?? new Date(0)}`,
               ),
             )

@@ -69,6 +69,26 @@ export async function POST(request: NextRequest) {
     };
 
     if (action === "absorb") {
+      // Unmarked past-day rows being added to qadaa become real "missed"
+      // records — absorb is the moment they're labelled. Compute the user's
+      // local today so today's open windows are never flipped.
+      const [ps] = await db
+        .select({ timezone: schema.prayerSettings.timezone })
+        .from(schema.prayerSettings)
+        .where(eq(schema.prayerSettings.userId, session.userId))
+        .limit(1);
+      const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: ps?.timezone || "UTC" });
+      await db
+        .update(schema.prayerLog)
+        .set({ status: "missed" })
+        .where(
+          and(
+            eq(schema.prayerLog.userId, session.userId),
+            eq(schema.prayerLog.status, "pending"),
+            sql`${schema.prayerLog.date} < ${todayStr}`,
+          ),
+        );
+
       // Per-prayer missed counts since the waterline — one grouped query.
       const rows = await db
         .select({
