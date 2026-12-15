@@ -28,6 +28,15 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--brand:#77B6B5;--on-brand:#173739;--tonal:#214E50;--on-tonal:#D9ECE8;--bg:#211F1B;--surface:#2A2722;--surface2:#37322B;--text:#EEE7DC;--sub:#AAA094;--line:#4A433A;--outline:#8D8275;--err:#F2B8B5;--land:#1B1E1D;--urban:#222625;--water:#233646;--grid:rgba(255,255,255,.05);--ring:rgba(255,255,255,.4);--lbl:#D5D8D4;--halo:#141615;--hwy:#8C6D2E;--hwyc:#5C4720;--rd:#3A3E3C;--rdc:#2A2D2C;--scrim:rgba(0,0,0,.55)}}
 :root[data-theme=dark]{--brand:#77B6B5;--on-brand:#173739;--tonal:#214E50;--on-tonal:#D9ECE8;--bg:#211F1B;--surface:#2A2722;--surface2:#37322B;--text:#EEE7DC;--sub:#AAA094;--line:#4A433A;--outline:#8D8275;--err:#F2B8B5;--land:#1B1E1D;--urban:#222625;--water:#233646;--grid:rgba(255,255,255,.05);--ring:rgba(255,255,255,.4);--lbl:#D5D8D4;--halo:#141615;--hwy:#8C6D2E;--hwyc:#5C4720;--rd:#3A3E3C;--rdc:#2A2D2C;--scrim:rgba(0,0,0,.55)}
+/* Paperwhite — Waqt's sketchbook skin. Ink-on-paper map, serif-free (the
+   app is self-contained so we keep system fonts and let ink borders carry it). */
+:root[data-skin=paperwhite]:not([data-theme=dark]){--brand:#1F1D1A;--on-brand:#F4F1E7;--tonal:#EFE9DA;--on-tonal:#1F1D1A;--bg:#F4F1E7;--surface:#FBFAF4;--surface2:#F0EBDD;--text:#1F1D1A;--sub:#7C7467;--line:#D9D0BE;--outline:#8D8275;--err:#A43D2C;--land:#EFE9DA;--urban:#E7E0CE;--water:#DCD6C2;--grid:rgba(31,29,26,.06);--ring:rgba(31,29,26,.35);--lbl:#4B463E;--halo:#F4F1E7;--hwy:#B85F6D;--hwyc:#D9B9A8;--rd:#F7F4EA;--rdc:#C9C0AC;--scrim:rgba(31,29,26,.45);--sh1:0 1px 0 rgba(31,29,26,.12);--sh2:0 2px 0 rgba(31,29,26,.14)}
+:root[data-skin=paperwhite][data-theme=dark]{--brand:#F0EADC;--on-brand:#28241E;--tonal:#3A352C;--on-tonal:#F0EADC;--bg:#28241E;--surface:#332E27;--surface2:#3F382E;--text:#F0EADC;--sub:#A79D8D;--line:#51493E;--outline:#8D8275;--err:#ED8871;--land:#221F19;--urban:#2B2720;--water:#2E2A22;--grid:rgba(240,234,220,.06);--ring:rgba(240,234,220,.35);--lbl:#D4CBBB;--halo:#28241E;--hwy:#D98A98;--hwyc:#5C4348;--rd:#3A352C;--rdc:#241F1A;--scrim:rgba(0,0,0,.55)}
+@media (prefers-color-scheme:dark){:root[data-skin=paperwhite]:not([data-theme=light]):not([data-theme=dark]){--brand:#F0EADC;--on-brand:#28241E;--tonal:#3A352C;--on-tonal:#F0EADC;--bg:#28241E;--surface:#332E27;--surface2:#3F382E;--text:#F0EADC;--sub:#A79D8D;--line:#51493E;--outline:#8D8275;--err:#ED8871;--land:#221F19;--urban:#2B2720;--water:#2E2A22;--grid:rgba(240,234,220,.06);--ring:rgba(240,234,220,.35);--lbl:#D4CBBB;--halo:#28241E;--hwy:#D98A98;--hwyc:#5C4348;--rd:#3A352C;--rdc:#241F1A;--scrim:rgba(0,0,0,.55)}}
+/* hand-drawn touches when paperwhite is on */
+:root[data-skin=paperwhite] .li{border:1.5px solid var(--line);box-shadow:2px 2px 0 rgba(31,29,26,.08);border-radius:14px}
+:root[data-skin=paperwhite] #search{border:1.5px solid var(--line)}
+:root[data-skin=paperwhite] .opt[aria-pressed="true"],:root[data-skin=paperwhite] .btn{border:1.5px solid var(--text);box-shadow:2px 2px 0 rgba(31,29,26,.18)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;background:var(--land);color:var(--text);overscroll-behavior:none}
@@ -291,9 +300,15 @@ const TOWNS=[['Chicago',41.8781,-87.6298,1],['Naperville',41.7508,-88.1535,1],['
 const GL={};for(const k in IC)GL[k]=new Path2D(IC[k]);
 const $=s=>document.querySelector(s);
 const store={get(){try{return JSON.parse(localStorage.getItem('fa2'))||{}}catch(e){return{}}},set(o){try{localStorage.setItem('fa2',JSON.stringify(o))}catch(e){}}};
-let saved=Object.assign({fav:[],vis:[],notes:{},theme:'auto'},store.get());
-// ?theme=light|dark overrides the saved theme without persisting (used by the mywaqt.app/sirat wrapper).
-let themeOverride='';try{const _qt=new URLSearchParams(location.search).get('theme');if(_qt==='light'||_qt==='dark')themeOverride=_qt}catch(e){}
+let saved=Object.assign({fav:[],vis:[],notes:{},theme:'auto',skin:''},store.get());
+// Skin seed: first boot takes the Waqt shell's skin (waqt:skin) so the map
+// matches the app it lives inside; paperwhite is the default everywhere else.
+if(saved.skin!=='paperwhite'&&saved.skin!=='classic'){
+ try{saved.skin=(localStorage.getItem('waqt:skin')==='classic')?'classic':'paperwhite'}catch(e){saved.skin='paperwhite'}
+}
+// ?theme=light|dark and ?skin=paperwhite|classic override the saved values
+// without persisting (used by the mywaqt.app/sirat wrapper).
+let themeOverride='',skinOverride='';try{const _qp=new URLSearchParams(location.search),_qt=_qp.get('theme'),_qs=_qp.get('skin');if(_qt==='light'||_qt==='dark')themeOverride=_qt;if(_qs==='paperwhite'||_qs==='classic')skinOverride=_qs}catch(e){}
 const persist=()=>store.set(saved);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -697,7 +712,7 @@ function buildInfo(){const standalone=matchMedia('(display-mode: standalone)').m
   <div class="btns"><button class="btn" id="bLoc">${svg('pin')}Use my location</button></div><p style="margin-top:8px">Pick any town, or use your location. Your location stays on this phone.</p></div>
  <div class="li" id="dlBox"></div>
  <div class="li"><h3>Install</h3>${standalone?'<p>Running as an installed app.</p>':installEvt?'<p style="margin-bottom:10px">Add Sirat to your home screen.</p><button class="btn f" id="bInstall">Install app</button>':'<p>In Chrome on Android, open the menu and choose Install app. The button appears here once the page is on https.</p>'}</div>
- <div class="li"><h3>Appearance</h3><div class="opts" style="margin-top:8px">${[['auto','Phone setting'],['light','Light'],['dark','Dark']].map(([v,t])=>`<button class="opt" data-theme="${v}" aria-pressed="${saved.theme===v}">${t}</button>`).join('')}</div></div>
+ <div class="li"><h3>Appearance</h3><div class="opts" style="margin-top:8px">${[['auto','Phone setting'],['light','Light'],['dark','Dark']].map(([v,t])=>`<button class="opt" data-theme="${v}" aria-pressed="${saved.theme===v}">${t}</button>`).join('')}</div><h3 style="margin-top:12px">Style</h3><div class="opts" style="margin-top:8px">${[['paperwhite','Paperwhite'],['classic','Classic']].map(([v,t])=>`<button class="opt" data-skin="${v}" aria-pressed="${saved.skin===v}">${t}</button>`).join('')}</div></div>
  <div class="li"><h3>Map dots</h3><div class="leg"><span class="dot" style="background:var(--brand)"></span>Open now<span class="dot" style="background:#8D918E"></span>Closed now<span class="dot" style="background:var(--surface);border-color:var(--brand)"></span>Hours not verified</div><p style="margin-top:10px">Zoomed out, only the top-rated places in each area show. Zoom in to see the rest.</p></div>
  <div class="li"><h3>About the list</h3><p>${cnt('E')} restaurants, ${cnt('S')} stores, ${cnt('M')} masjids and ${cnt('D')} things to do. Restaurants and stores are certified by HMS or HFSAA only. Masjids are tagged Sunni or Shia from listings and reviews, so confirm if it matters. Each was checked on the date shown on its page. Ratings are a hint, not proof, and places can close without notice, so call first.</p></div>`;
  infoProgress()}
@@ -720,6 +735,7 @@ function renderDl(){const box=$('#dlBox');if(!box)return;const dl=ST.dl,run=!!(d
 $('#iBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.id==='bInstall'&&installEvt){installEvt.prompt();installEvt.userChoice.finally(()=>{installEvt=null;buildInfo()})}
  if(b.dataset.theme){saved.theme=b.dataset.theme;persist();applyTheme();buildInfo()}
+ if(b.dataset.skin){saved.skin=b.dataset.skin;persist();applyTheme();buildInfo()}
  if(b.id==='bLoc')locate();
  if(b.id==='bDl1')startDownload(1);
  if(b.id==='bDl2')startDownload(2);
@@ -729,7 +745,7 @@ $('#iBody').addEventListener('change',e=>{if(e.target.id!=='selFrom')return;cons
  if(v==='home')setRef({lat:HOME.lat,lng:HOME.lng,name:HOME.name,user:false,home:true});
  else if(v!=='me'){const t=TOWNS.find(x=>x[0]===v);setRef({lat:t[1],lng:t[2],name:t[0],user:false,home:false})}});
 function setRef(r){ref=r;recalc();render(false);fly(wx(r.lng),wy(r.lat),Math.max(V.s,6));toast('Measuring from '+(r.home?'Glen Ellyn':r.name))}
-function applyTheme(){const r=document.documentElement,t=themeOverride||saved.theme;t==='auto'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',t);colors();draw()}
+function applyTheme(){const r=document.documentElement,t=themeOverride||saved.theme;t==='auto'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',t);r.setAttribute('data-skin',skinOverride||saved.skin);colors();draw()}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{colors();draw()});
 function locate(){if(!navigator.geolocation){toast('Location is not available');return}
  navigator.geolocation.getCurrentPosition(pos=>{const lat=pos.coords.latitude,lng=pos.coords.longitude;const x=wx(lng),y=wy(lat);

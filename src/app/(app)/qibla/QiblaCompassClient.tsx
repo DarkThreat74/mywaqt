@@ -37,16 +37,36 @@ type HeadingRefs = {
   current: React.MutableRefObject<number>;
   lastReading: React.MutableRefObject<number>;
   dropped: React.MutableRefObject<number>;
+  warmup: React.MutableRefObject<number[]>;
 };
+
+// The first heading is the most suspicious — an uncalibrated magnetometer
+// opens on whatever field it last saw, which is how the needle "points a
+// different way every refresh". Buffer the first few readings and open on
+// their circular medoid instead of trusting the first sample.
+const WARMUP_N = 5;
+
+function circularMedoid(samples: number[]): number {
+  let best = samples[0], bestCost = Infinity;
+  for (const s of samples) {
+    const cost = samples.reduce((sum, o) => sum + Math.abs(angleDelta(s, o)), 0);
+    if (cost < bestCost) { bestCost = cost; best = s; }
+  }
+  return best;
+}
 
 function updateHeading(refs: HeadingRefs, raw: number) {
   const SENSOR_ALPHA = 0.22;
   refs.lastReading.current = Date.now();
   const prev = refs.filtered.current;
   if (prev === null) {
-    refs.filtered.current = raw;
-    refs.current.current = raw;
+    refs.warmup.current.push(raw);
+    if (refs.warmup.current.length < WARMUP_N) return;
+    const seed = circularMedoid(refs.warmup.current);
+    refs.filtered.current = seed;
+    refs.current.current = seed;
     refs.dropped.current = 0;
+    return;
   } else {
     const jump = angleDelta(prev, raw);
     // >90° between readings is a magnetometer spike — drop it, unless every
@@ -105,6 +125,8 @@ export default function QiblaCompassClient() {
   const [sensorDiag, setSensorDiag] = useState<string | null>(null);
 
   const filteredHeadingRef = useRef<number | null>(null);
+  const warmupRef = useRef<number[]>([]);
+  const nativeEmittedRef = useRef(false);
   const currentHeadingRef = useRef(0);
   const dialRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
@@ -199,6 +221,7 @@ export default function QiblaCompassClient() {
     current: currentHeadingRef,
     lastReading: lastReadingRef,
     dropped: droppedRef,
+    warmup: warmupRef,
   }).current;
 
   // ── rAF render loop ──
@@ -244,6 +267,10 @@ export default function QiblaCompassClient() {
   useEffect(() => {
     cleanupRef.current?.();
     cleanupRef.current = null;
+    // Re-attaching (e.g. a fresh GPS fix) keeps the last good heading — the
+    // warm-up only re-runs when there is no heading to keep. nativeEmittedRef
+    // stays sticky so the web fallback can never re-join mid-session.
+    warmupRef.current = [];
     const native = getNative();
 
     // WebView fallback — Chrome's own sensor stack, independent of the app
@@ -294,11 +321,16 @@ export default function QiblaCompassClient() {
       let webCleanup: (() => void) | null = null;
       // If the app-process sensor stack fails, Chrome's may still work —
       // they're independent paths to the same sensors.
-      const fallbackToWeb = () => { if (!webCleanup) webCleanup = attachWeb(); };
+      // One heading source at a time — native and Chrome's stack deliver the
+      // same physical direction under different conventions, so letting both
+      // feed the filter is how the needle ended up "pointing everywhere".
+      const fallbackToWeb = () => { if (!webCleanup && !nativeEmittedRef.current) webCleanup = attachWeb(); };
       try {
       void native.addListener("heading", (r) => {
         try {
           if (typeof r.heading !== "number" || Number.isNaN(r.heading)) return;
+          nativeEmittedRef.current = true;
+          if (webCleanup) { webCleanup(); webCleanup = null; }
           lastReadingRef.current = Date.now();
           setSensorState(r.sensorAccuracy === 0 ? "unavailable" : "live");
           setSensorDiag(null);

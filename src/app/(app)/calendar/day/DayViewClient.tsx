@@ -16,6 +16,7 @@ import { instantToWall, wallClockToUtc } from "@/lib/timezone";
 import { isBirthdayOn, turningAge } from "@/lib/birthdays/math";
 import PlanBlocksSheet, { type BlockWithAssignments } from "@/components/plan-blocks-sheet";
 import { PolaroidLightbox, ScrapbookItemView, ScrapbookStudio, type ScrapbookItem } from "@/components/scrapbook";
+import { crumple, restore } from "@/lib/paper-motion";
 import { freeGaps, fmtDur, fmtMin, DAY_START, DAY_END, type Interval } from "@/lib/blocks/gaps";
 import { beginIntake, getSession, subscribeSession, resumeSession, setOverlayOpen } from "@/lib/study/session";
 import { lockBodyScroll } from "@/lib/body-scroll-lock";
@@ -460,9 +461,12 @@ export default function DayViewClient({ date }: { date: string }) {
 
   const deleteScrapbookItem = (itemId: string) => {
     if (scrapbookDeleting.has(itemId)) return;
-    play("delete");
     setScrapbookDeleting((prev) => new Set(prev).add(itemId));
-    window.setTimeout(async () => {
+    const el = document.querySelector<HTMLElement>(`[data-scrap-id="${CSS.escape(itemId)}"]`);
+    // The kit crumples a cloned sheet over the real element, then commit()
+    // fires at ~0.7s — or immediately when motion is off, so deletes never
+    // depend on the animation finishing.
+    crumple(el, async () => {
       const res = await fetch(`/api/scrapbook?id=${encodeURIComponent(itemId)}`, { method: "DELETE" }).catch(() => null);
       setScrapbookDeleting((prev) => {
         const next = new Set(prev);
@@ -470,15 +474,17 @@ export default function DayViewClient({ date }: { date: string }) {
         return next;
       });
       if (!res?.ok) {
+        restore(el);
         setError("Couldn't remove that scrapbook item. Try again.");
         return;
       }
+      play("delete");
       setScrapbookItems((prev) => {
         const next = prev.filter((item) => item.id !== itemId);
         try { localStorage.setItem(`waqt:scrapbook:${date}`, JSON.stringify(next)); } catch { /* full */ }
         return next;
       });
-    }, 700);
+    }, { paper: false });
   };
 
   // Close the add-tag popup on any outside pointer-down.

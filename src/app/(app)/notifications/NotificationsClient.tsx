@@ -53,11 +53,11 @@ export default function NotificationsClient() {
       ) : (
         <div className="flex flex-col gap-3">
           {inbox.notifications.map((n) => (
-            <article key={n.id} className="flex gap-3 rounded-2xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <article key={n.id} data-kind={n.type} className="flex gap-3 rounded-2xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: "var(--color-accent-faint)", color: "var(--color-accent)" }}>{icon(n.type)}</span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{n.title}</p>
-                {n.body && <p className="mt-1 text-sm" style={{ color: "var(--color-ink-soft)" }}>{n.body}</p>}
+                {n.body && <p className={n.type === "dua_received" ? "dua-letter-body mt-1 text-sm" : "mt-1 text-sm"} style={{ color: "var(--color-ink-soft)" }}>{n.body}</p>}
                 <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>{new Date(n.createdAt).toLocaleString()}</p>
               </div>
               <button

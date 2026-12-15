@@ -114,7 +114,7 @@ export default function DuaToast() {
       <div
         role="dialog"
         aria-label="Make a dua"
-        className="pointer-events-auto w-full rounded-xl border p-3 shadow-lg backdrop-blur-md"
+        className="dua-note pointer-events-auto w-full rounded-xl border p-3 shadow-lg backdrop-blur-md"
         style={{
           borderColor: "var(--color-accent)",
           backgroundColor: "var(--color-paper)",
@@ -123,7 +123,7 @@ export default function DuaToast() {
       >
         <div className="flex items-center gap-2">
           <span className="text-base leading-none" aria-hidden>🤲</span>
-          <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>
+          <p className="dua-note-title min-w-0 flex-1 truncate text-[12.5px] font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>
             {sender.name} nudged you — you prayed {prayer}. Make dua for them.
           </p>
           <button
@@ -143,7 +143,7 @@ export default function DuaToast() {
                 key={i}
                 disabled={sending}
                 onClick={() => void sendDua({ preset: i })}
-                className="w-full rounded-lg border px-2.5 py-1.5 text-left text-[12px] font-medium leading-snug disabled:opacity-50"
+                className="dua-note-preset w-full rounded-lg border px-2.5 py-1.5 text-left text-[12px] font-medium leading-snug disabled:opacity-50"
                 style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)", backgroundColor: "color-mix(in oklab, var(--color-accent) 5%, transparent)", minHeight: 34 }}
               >
                 {d}
@@ -151,7 +151,7 @@ export default function DuaToast() {
             ))}
             <button
               onClick={() => setCustom("")}
-              className="w-full rounded-lg border border-dashed px-2.5 py-1.5 text-center text-[11.5px] font-medium"
+              className="dua-note-own w-full rounded-lg border border-dashed px-2.5 py-1.5 text-center text-[11.5px] font-medium"
               style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)", minHeight: 32 }}
             >
               Write your own…

@@ -215,10 +215,17 @@ public class QiblaSensorPlugin extends Plugin implements SensorEventListener {
         if (!listening) return;
         float[] matrix = new float[9];
         if (amFallback) {
+            // Raw accel+mag is noisy — lowpass each axis before composing the
+            // rotation matrix, or the needle shimmers on gyro-less devices.
+            final float ALPHA = 0.25f;
             if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
-                System.arraycopy(event.values, 0, lastAccel, 0, 3); haveAccel = true;
+                if (!haveAccel) System.arraycopy(event.values, 0, lastAccel, 0, 3);
+                else for (int i = 0; i < 3; i++) lastAccel[i] += ALPHA * (event.values[i] - lastAccel[i]);
+                haveAccel = true;
             } else if (event.sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
-                System.arraycopy(event.values, 0, lastMag, 0, 3); haveMag = true;
+                if (!haveMag) System.arraycopy(event.values, 0, lastMag, 0, 3);
+                else for (int i = 0; i < 3; i++) lastMag[i] += ALPHA * (event.values[i] - lastMag[i]);
+                haveMag = true;
             }
             if (!haveAccel || !haveMag) return;
             float[] R = new float[9], I = new float[9];

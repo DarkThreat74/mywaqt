@@ -8,6 +8,7 @@ import { pickContactsNative } from "@/lib/salah-shield-native";
 import { compressImage } from "@/lib/image";
 import PhotoLightbox from "@/components/photo-lightbox";
 import PhotoCropper from "@/components/photo-cropper";
+import PaperEnvelope from "@/components/paper-envelope";
 
 /**
  * Friends — your people, mapped. An orbit view puts you at the center;
@@ -298,6 +299,8 @@ export default function FriendsClient() {
   const [shareBusy, setShareBusy] = useState(false);
   const [shareConsent, setShareConsent] = useState(false);
   const [shareIncludeNotes, setShareIncludeNotes] = useState(true);
+  const [shareSend, setShareSend] = useState<null | { loading: boolean; friends: { friendId: string; shownName: string }[] }>(null);
+  const [sentEnvelope, setSentEnvelope] = useState<string | null>(null); // recipient name — drives the letter overlay
   const [shareState, setShareState] = useState<{ active: boolean; createdAt: string | null; url: string | null } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -374,13 +377,21 @@ export default function FriendsClient() {
   const byTier: Friend[][] = [[], [], [], []];
   shown.forEach((f) => byTier[tierOf(f)].push(f));
   byTier.forEach((ring) => ring.sort((a, b) => scoreOf(b) - scoreOf(a)));
-  const nodes: { f: Friend; x: number; y: number; tier: number }[] = [];
+  const nodes: { f: Friend; x: number; y: number; tier: number; crowded: boolean }[] = [];
   byTier.forEach((ring, tier) => {
     const sorted = [...ring].sort((a, b) => clusterOf(a).localeCompare(clusterOf(b)));
     const r = TIERS[tier].r * 50;
+    // Packed ring → split into two staggered sub-rings so names stop colliding.
+    // More than ~14 nodes per ring is where ~10 units of label width start to
+    // overlap; two bands of alternating radius roughly double the breathing room.
+    const bands = sorted.length > 14 ? 2 : 1;
     sorted.forEach((f, i) => {
-      const a = (i / sorted.length) * Math.PI * 2 + tier * 0.6 - Math.PI / 2;
-      nodes.push({ f, x: 50 + r * Math.cos(a), y: 50 + r * Math.sin(a), tier });
+      const band = i % bands;
+      const bandCount = Math.ceil(sorted.length / bands);
+      const bandIndex = Math.floor(i / bands);
+      const rr = r + (bands === 2 ? (band === 0 ? -2.6 : 2.6) : 0);
+      const a = (bandIndex / bandCount) * Math.PI * 2 + tier * 0.6 - Math.PI / 2 + band * 0.15;
+      nodes.push({ f, x: 50 + rr * Math.cos(a), y: 50 + rr * Math.sin(a), tier, crowded: bands === 2 });
     });
   });
   const edges: [number, number][] = [];
@@ -390,6 +401,80 @@ export default function FriendsClient() {
       if (clusterOf(nodes[i].f) && clusterOf(nodes[i].f) === clusterOf(nodes[j].f)) edges.push([i, j]);
     }
   }
+
+  // ── Orbit pan/zoom — 60+ people can't all be legible at once; let the map
+  // behave like a map. Wheel/pinch zooms to the pointer, drag pans, crowded
+  // rings reveal names once you're zoomed in enough to read them. ──
+  const [orbView, setOrbView] = useState({ k: 1, tx: 0, ty: 0 });
+  const orbSvgRef = useRef<SVGSVGElement>(null);
+  const orbMovedRef = useRef(false);
+  const orbPointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const orbPinchRef = useRef<{ dist: number; k: number } | null>(null);
+  const orbDragRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+
+  const orbPoint = (clientX: number, clientY: number) => {
+    const r = orbSvgRef.current?.getBoundingClientRect();
+    if (!r) return { x: 50, y: 50 };
+    return { x: ((clientX - r.left) / r.width) * 100, y: ((clientY - r.top) / r.height) * 100 };
+  };
+  const orbZoomAt = (px: number, py: number, factor: number) => {
+    setOrbView((v) => {
+      const k = Math.min(4, Math.max(1, v.k * factor));
+      const s = k / v.k;
+      return { k, tx: Math.max(-150, Math.min(150, px - (px - v.tx) * s)), ty: Math.max(-150, Math.min(150, py - (py - v.ty) * s)) };
+    });
+  };
+  useEffect(() => {
+    const el = orbSvgRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      orbMovedRef.current = true;
+      const p = orbPoint(e.clientX, e.clientY);
+      orbZoomAt(p.x, p.y, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  const orbPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    orbPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    orbMovedRef.current = false;
+    if (orbPointersRef.current.size === 1) {
+      orbDragRef.current = { x: e.clientX, y: e.clientY, tx: orbView.tx, ty: orbView.ty };
+    } else if (orbPointersRef.current.size === 2) {
+      const [a, b] = [...orbPointersRef.current.values()];
+      orbPinchRef.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: orbView.k };
+      orbDragRef.current = null;
+    }
+  };
+  const orbPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!orbPointersRef.current.has(e.pointerId)) return;
+    orbPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (orbPinchRef.current && orbPointersRef.current.size === 2) {
+      const [a, b] = [...orbPointersRef.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const p = orbPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+      orbMovedRef.current = true;
+      orbZoomAt(p.x, p.y, dist / orbPinchRef.current.dist * (orbPinchRef.current.k / orbView.k));
+      return;
+    }
+    const drag = orbDragRef.current;
+    if (!drag) return;
+    const r = orbSvgRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const dx = ((e.clientX - drag.x) / r.width) * 100, dy = ((e.clientY - drag.y) / r.height) * 100;
+    if (Math.abs(dx) + Math.abs(dy) > 1.5) orbMovedRef.current = true;
+    if (orbMovedRef.current) {
+      setOrbView((v) => ({ ...v, tx: Math.max(-150, Math.min(150, drag.tx + dx)), ty: Math.max(-150, Math.min(150, drag.ty + dy)) }));
+    }
+  };
+  const orbPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    orbPointersRef.current.delete(e.pointerId);
+    if (orbPointersRef.current.size < 2) orbPinchRef.current = null;
+    if (orbPointersRef.current.size === 0) orbDragRef.current = null;
+  };
+  const orbClick = (f: Friend) => { if (!orbMovedRef.current) openSheet(f); };
 
   // ── Sheet state ──────────────────────────────────────────────────
   const [firstName, setFirstName] = useState("");
@@ -675,11 +760,10 @@ export default function FriendsClient() {
     if (!sheet || sheet === "new" || sheet === "self") return;
     setShareBusy(true);
     try {
-      const skin = typeof document !== "undefined" ? document.documentElement.getAttribute("data-skin") : null;
       const response = await fetch(`/api/friends/${sheet.id}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ skin: skin === "classic" || skin === "sketchbook" ? skin : undefined, includeNotes: shareIncludeNotes }),
+        body: JSON.stringify({ skin: currentSkin(), includeNotes: shareIncludeNotes }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.url) throw new Error("share");
@@ -698,6 +782,51 @@ export default function FriendsClient() {
     } finally {
       setShareBusy(false);
     }
+  }
+
+  const currentSkin = () => {
+    const skin = typeof document !== "undefined" ? document.documentElement.getAttribute("data-skin") : null;
+    return skin === "classic" || skin === "sketchbook" ? skin : undefined;
+  };
+
+  // The link lands inside Waqt itself — a message to an accepted prayer
+  // friend. The envelope overlay is the send confirmation.
+  async function sendToWaqtAccount(userId: string, name: string) {
+    if (!sheet || sheet === "new" || sheet === "self") return;
+    setShareBusy(true);
+    try {
+      const response = await fetch(`/api/friends/${sheet.id}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skin: currentSkin(), includeNotes: shareIncludeNotes }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.url) throw new Error("share");
+      const sent = await fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ friendId: userId, content: `I made you a friend profile — it's yours to keep: ${data.url}` }),
+      }).catch(() => null);
+      if (!sent?.ok) throw new Error("message");
+      setShareState({ active: true, createdAt: new Date().toISOString(), url: data.url });
+      setShareConsent(false);
+      setShareSend(null);
+      setSentEnvelope(name);
+    } catch {
+      setContactHint("Couldn't send it to their account — try the link instead.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function loadPrayerFriends() {
+    setShareSend({ loading: true, friends: [] });
+    const res = await fetch("/api/prayer-friends", { cache: "no-store" }).catch(() => null);
+    const data = res?.ok ? await res.json().catch(() => []) : [];
+    const friends = Array.isArray(data)
+      ? data.filter((f) => typeof f?.friendId === "string").map((f) => ({ friendId: f.friendId as string, shownName: String(f.shownName ?? f.firstName ?? f.displayName ?? "Friend") }))
+      : [];
+    setShareSend({ loading: false, friends });
   }
 
   // Claim "copied" only when the clipboard actually holds the link —
@@ -874,7 +1003,17 @@ export default function FriendsClient() {
             {/* The orbit is decorative-fast for sighted users; every node is
                 also keyboard-focusable, and the tier lists below are the full
                 accessible equivalent. */}
-            <svg viewBox="0 0 100 100" className="sk-orb h-full w-full" role="group" aria-label="Friend orbit map">
+            <svg
+              ref={orbSvgRef}
+              viewBox="0 0 100 100"
+              className="sk-orb h-full w-full touch-none"
+              role="group" aria-label="Friend orbit map — drag to pan, pinch or scroll to zoom"
+              onPointerDown={orbPointerDown}
+              onPointerMove={orbPointerMove}
+              onPointerUp={orbPointerUp}
+              onPointerCancel={orbPointerUp}
+            >
+              <g transform={`translate(${orbView.tx} ${orbView.ty}) scale(${orbView.k})`}>
               {TIERS.map((t, i) => (
                 <circle key={i} className="sk-ring" cx="50" cy="50" r={t.r * 50} fill="none" stroke="var(--color-paper-3)" strokeWidth="0.3" />
               ))}
@@ -888,7 +1027,7 @@ export default function FriendsClient() {
               {/* You — tap opens your card */}
               <g
                 className="sk-you"
-                onClick={() => openSheet("self")}
+                onClick={() => { if (!orbMovedRef.current) openSheet("self"); }}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet("self"); } }}
                 role="button" tabIndex={0} aria-label="Your card"
                 style={{ cursor: "pointer" }}
@@ -907,7 +1046,7 @@ export default function FriendsClient() {
                 <g
                   key={n.f.id}
                   className="sk-nd"
-                  onClick={() => openSheet(n.f)}
+                  onClick={() => orbClick(n.f)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet(n.f); } }}
                   role="button" tabIndex={0} aria-label={`${n.f.name} — ${TIERS[n.tier].label}`}
                   style={{ cursor: "pointer" }}
@@ -929,12 +1068,25 @@ export default function FriendsClient() {
                     </>
                   )}
                   <circle cx={n.x} cy={n.y} r="3" fill="none" stroke="var(--color-accent)" strokeWidth="0.35" />
-                  <text x={n.x} y={n.y + 5.4} textAnchor="middle" fontSize="2.2" fill="var(--color-ink-muted)">
-                    {n.f.name.split(" ")[0]}
-                  </text>
+                  {(!n.crowded || orbView.k >= 1.6) && (
+                    <text x={n.x} y={n.y + 5.4} textAnchor="middle" fontSize="2.2" fill="var(--color-ink-muted)">
+                      {n.f.name.split(" ")[0]}
+                    </text>
+                  )}
                 </g>
               ))}
+              </g>
             </svg>
+            {orbView.k > 1.01 && (
+              <button
+                type="button"
+                onClick={() => setOrbView({ k: 1, tx: 0, ty: 0 })}
+                className="absolute bottom-1 right-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold"
+                style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink-muted)" }}
+              >
+                reset map
+              </button>
+            )}
             <p className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 text-center text-[9px] uppercase tracking-widest" style={{ color: "var(--color-ink-muted)" }}>
               your orbit
             </p>
@@ -1505,6 +1657,36 @@ export default function FriendsClient() {
                           {shareBusy ? "Creating…" : "Create link"}
                         </button>
                       </div>
+                      <button
+                        onClick={() => (shareSend ? setShareSend(null) : void loadPrayerFriends())}
+                        disabled={shareBusy}
+                        className="mt-2 w-full rounded-lg border border-dashed py-2 text-xs font-semibold"
+                        style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}
+                      >
+                        {shareSend ? "Hide Waqt accounts" : "Share with their Waqt account →"}
+                      </button>
+                      {shareSend && (
+                        <div className="mt-2">
+                          {shareSend.loading ? (
+                            <p className="py-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>Finding their account…</p>
+                          ) : shareSend.friends.length === 0 ? (
+                            <p className="py-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>No Waqt friends yet — they&rsquo;re reachable by link only.</p>
+                          ) : (
+                            shareSend.friends.map((pf) => (
+                              <button
+                                key={pf.friendId}
+                                onClick={() => void sendToWaqtAccount(pf.friendId, pf.shownName)}
+                                disabled={shareBusy}
+                                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold disabled:opacity-50"
+                                style={{ color: "var(--color-ink)" }}
+                              >
+                                {pf.shownName}
+                                <span style={{ color: "var(--color-ink-muted)" }}>✉</span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="mb-4 rounded-xl border px-3 py-2.5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
@@ -1536,6 +1718,16 @@ export default function FriendsClient() {
                     </div>
                   )}
                   {contactHint && <p className="mb-4 -mt-2 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>{contactHint}</p>}
+
+                  {sentEnvelope && (
+                    <div className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-black/40 p-5" role="dialog" aria-modal="true" aria-label="Profile sent" onClick={() => setSentEnvelope(null)}>
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <PaperEnvelope to={`dear ${sentEnvelope},`} body={["a friend profile,", "sealed for you."]} from="waqt" autoOpen />
+                        <p className="pm-hint" role="status">sent to {sentEnvelope}&rsquo;s Waqt account</p>
+                        <button type="button" onClick={() => setSentEnvelope(null)} className="mx-auto mt-3 block rounded-full px-4 py-1.5 text-xs font-semibold" style={{ color: "var(--color-paper)" }}>Done</button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="flex gap-2">
                     <button

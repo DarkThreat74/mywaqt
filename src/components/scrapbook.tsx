@@ -273,7 +273,7 @@ export function ScrapbookStudio({
 export function ScrapbookItemView({ item, deleting = false, onDelete, onOpen }: { item: ScrapbookItem; deleting?: boolean; onDelete: (id: string) => void; onOpen?: (item: ScrapbookItem) => void }) {
   const [flipped, setFlipped] = useState(item.kind === "postcard" ? item.flipped : false);
   return (
-    <div className={`sk-scrap-item sk-scrap-item-${item.kind}${deleting ? " is-crumpling" : ""}`}>
+    <div data-scrap-id={item.id} className={`sk-scrap-item sk-scrap-item-${item.kind}${deleting ? " is-crumpling" : ""}`}>
       <button type="button" onClick={() => onDelete(item.id)} aria-label={`Delete ${item.kind}`} className="sk-scrap-del"><X className="h-3.5 w-3.5" /></button>
       {item.kind === "note" && (() => {
         const p = PAPERS[item.paper] ?? PAPERS[0];
