@@ -145,10 +145,23 @@ public class SalahShieldPlugin extends Plugin {
         }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            ctx.startActivity(i);
+            // Prefer the foreground Activity — a bare application context
+            // with NEW_TASK is blocked on some OEM builds (MIUI, One UI),
+            // which is how "Grant" silently opened nothing.
+            Activity act = getActivity();
+            if (act != null) act.startActivity(i); else ctx.startActivity(i);
             call.resolve();
         } catch (Exception e) {
-            call.reject("Couldn't open settings", e);
+            // Last resort: the root Settings screen always exists — resolving
+            // on this keeps the web flow's "finish in settings" state honest.
+            try {
+                Intent fb = new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                Activity act = getActivity();
+                if (act != null) act.startActivity(fb); else ctx.startActivity(fb);
+                call.resolve();
+            } catch (Exception e2) {
+                call.reject("Couldn't open settings", e);
+            }
         }
     }
 
@@ -231,11 +244,19 @@ public class SalahShieldPlugin extends Plugin {
     /** Deep-links to Android's Usage access screen — app-open time ground truth. */
     @PluginMethod
     public void requestUsageAccess(PluginCall call) {
+        Context ctx = getContext();
         try {
             Intent i = new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(i);
-        } catch (Exception ignored) {}
+            Activity act = getActivity();
+            if (act != null) act.startActivity(i); else ctx.startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent fb = new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                Activity act = getActivity();
+                if (act != null) act.startActivity(fb); else ctx.startActivity(fb);
+            } catch (Exception ignored) {}
+        }
         call.resolve();
     }
 

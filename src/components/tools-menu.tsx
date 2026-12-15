@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { X, LayoutGrid, Check, User, ChevronRight, Bell } from "lucide-react";
+import { X, LayoutGrid, Check, User, ChevronRight, Bell, Hourglass } from "lucide-react";
 import { useHiddenTabs, refreshNavPrefs } from "@/lib/nav-prefs";
 import { useInbox } from "@/lib/inbox";
+import { shieldNativeAvailable } from "@/lib/salah-shield-native";
 import { APP_BY_KEY, StoreArt } from "@/lib/app-registry";
 import { loadLayout, saveLayout, hasLocalLayout, type LayoutItem } from "@/lib/app-layout";
 
@@ -32,6 +33,7 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [folderOpen, setFolderOpen] = useState<string | null>(null); // folder id
+  const showScreenTime = mounted && shieldNativeAvailable();
   const hiddenTabs = useHiddenTabs();
   const inbox = useInbox();
   const router = useRouter();
@@ -239,6 +241,22 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
             {(inbox.unreadMessages ?? 0) > 99 ? "99+" : inbox.unreadMessages}
           </span>
         )}
+      </span>
+    );
+  }
+
+  // Folder preview glyphs — bare art, no tile chrome. Four mini bordered
+  // tiles inside a 56px folder read as a jammed blob; bare glyphs spread
+  // evenly read as four apps behind a cover.
+  function miniGlyph(appKey: string, size: number) {
+    const Art = APP_BY_KEY.get(appKey)?.art;
+    if (!Art) return null;
+    return (
+      <span
+        className="flex items-center justify-center"
+        style={{ width: size, height: size, color: "var(--color-ink-soft)" }}
+      >
+        <Art />
       </span>
     );
   }
@@ -601,10 +619,10 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                         aria-label={`${item.name} folder`}
                       >
                         <span
-                          className="sk-app-folder relative grid h-14 w-14 shrink-0 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
+                          className="sk-app-folder relative grid h-14 w-14 shrink-0 grid-cols-2 place-items-center gap-1 rounded-2xl p-2.5"
                           style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }}
                         >
-                          {item.keys.slice(0, 4).map((k) => <span key={k}>{iconTile(k, 20)}</span>)}
+                          {item.keys.slice(0, 4).map((k) => <span key={k} className="flex items-center justify-center">{miniGlyph(k, 15)}</span>)}
                           {editing && (
                             <span
                               role="button"
@@ -689,6 +707,13 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                   <span>notifications</span>
                   <ChevronRight className="h-5 w-5" />
                 </Link>
+                {showScreenTime && (
+                  <Link href="/scroll" onClick={() => setOpen(false)}>
+                    <Hourglass className="h-5 w-5" />
+                    <span>screen time</span>
+                    <ChevronRight className="h-5 w-5" />
+                  </Link>
+                )}
               </div>
 
               {items.length === 0 && (
@@ -723,10 +748,10 @@ export default function ToolsMenu({ variant = "icon" }: { variant?: "icon" | "si
                 iconTile(dragItem.key, 56)
               ) : (
                 <span
-                  className="grid h-14 w-14 grid-cols-2 place-items-center gap-0.5 rounded-2xl p-2"
+                  className="grid h-14 w-14 grid-cols-2 place-items-center gap-1 rounded-2xl p-2.5"
                   style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)" }}
                 >
-                  {dragItem.keys.slice(0, 4).map((k) => <span key={k}>{iconTile(k, 20)}</span>)}
+                  {dragItem.keys.slice(0, 4).map((k) => <span key={k} className="flex items-center justify-center">{miniGlyph(k, 15)}</span>)}
                 </span>
               )}
             </div>

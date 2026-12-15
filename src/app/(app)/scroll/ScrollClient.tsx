@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Clock, Layers, Ruler, Smartphone } from "lucide-react";
-import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, type ScrollDayStats } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, setScrollCounterEnabled, type ScrollDayStats } from "@/lib/salah-shield-native";
 
 const APP_NAMES: Record<string, string> = {
   "com.instagram.android": "Instagram", "com.instagram.lite": "Instagram Lite",
@@ -55,6 +55,7 @@ type ServerDay = {
 export default function ScrollClient() {
   const [native, setNative] = useState<boolean | null>(null);
   const [usageAccess, setUsageAccess] = useState(false);
+  const [counterOn, setCounterOn] = useState(true);
   const [today, setToday] = useState<ScrollDayStats | null>(null);
   const [localHist, setLocalHist] = useState<Record<string, ScrollDayStats>>({});
   const [serverDays, setServerDays] = useState<ServerDay[]>([]);
@@ -77,6 +78,7 @@ export default function ScrollClient() {
       const s = await getScrollStats();
       if (!live || !s) return;
       setUsageAccess(Boolean(s.usageAccess));
+      setCounterOn(s.enabled !== false);
       setToday(s.today);
       setLocalHist(s.history);
       setStamp(new Date());
@@ -195,6 +197,33 @@ export default function ScrollClient() {
           <button onClick={() => void requestUsageAccess()} className="mt-2 rounded-lg px-3 py-1.5 text-[11px] font-semibold" style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
             Open Usage access settings
           </button>
+        </div>
+      )}
+
+      {/* Setup — counter off. The tile should land here when screen time
+          was never switched on, not on an empty "measuring…" dashboard. */}
+      {native && !counterOn && (
+        <div className="mt-4 rounded-2xl border p-4" style={{ borderColor: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 6%, var(--color-paper))" }}>
+          <p className="text-sm font-semibold">Screen time is off</p>
+          <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+            Turn on scroll counting and this page becomes your meter — today, this week, all time, per app. Counting stays on this device.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              onClick={() => { setScrollCounterEnabled(true); setCounterOn(true); }}
+              className="rounded-lg px-3 py-1.5 text-[11px] font-semibold"
+              style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
+            >
+              Turn on counting
+            </button>
+            <button
+              onClick={() => void requestUsageAccess()}
+              className="rounded-lg border px-3 py-1.5 text-[11px] font-semibold"
+              style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+            >
+              Usage access settings
+            </button>
+          </div>
         </div>
       )}
 
