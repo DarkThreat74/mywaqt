@@ -1,8 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, BellRing, HandHeart, Megaphone, MessageCircle, Swords, UserMinus, UserPlus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, BellRing, HandHeart, Mail, Megaphone, MessageCircle, Swords, UserMinus, UserPlus, X } from "lucide-react";
 import { useInbox, refreshInbox, type Inbox } from "@/lib/inbox";
+import { APP_VERSION, unseenUpdates } from "@/lib/app-updates";
+import PaperEnvelope from "@/components/paper-envelope";
+
+const SEEN_KEY = "waqt:seen-app-version";
 
 function inboxCount(inbox: Inbox) {
   return inbox.notifications.length + inbox.friendRequests.length + inbox.gameInvites.length;
@@ -26,6 +31,23 @@ export default function NotificationsClient() {
   const liveIds = new Set(inbox.notifications.map((n) => n.id));
   const earlier = inbox.recent.filter((n) => n.acked && !liveIds.has(n.id));
 
+  // Release envelope — one card per app version the user hasn't opened.
+  // Missed versions fold into the single newest card, so skipping three
+  // releases still surfaces one envelope, never a stack.
+  const [unseen, setUnseen] = useState<ReturnType<typeof unseenUpdates>>([]);
+  const [envOpen, setEnvOpen] = useState(false);
+  useEffect(() => {
+    const seen = Number(localStorage.getItem(SEEN_KEY) ?? 0);
+    const t = setTimeout(() => setUnseen(unseenUpdates(seen)), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const latest = unseen[0] ?? null;
+  const markSeen = () => {
+    try { localStorage.setItem(SEEN_KEY, String(APP_VERSION)); } catch { /* private mode */ }
+    setUnseen([]);
+    setEnvOpen(false);
+  };
+
   async function act(fn: () => Promise<Response>) {
     const res = await fn().catch(() => null);
     if (res?.ok) refreshInbox();
@@ -44,6 +66,56 @@ export default function NotificationsClient() {
           <Bell className="h-5 w-5" />
         </span>
       </header>
+
+      {latest && (
+        <article className="mb-4 flex gap-3 rounded-2xl border p-4" style={{ borderColor: "var(--color-accent)", backgroundColor: "var(--color-accent-faint)" }}>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: "var(--color-paper)", color: "var(--color-accent)" }}>
+            <Mail className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{latest.title}</p>
+            <p className="mt-1 text-sm" style={{ color: "var(--color-ink-soft)" }}>
+              {unseen.length > 1 ? `${unseen.length} updates since you last looked — sealed in one envelope.` : "Sealed inside — open it to see what changed."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEnvOpen(true)}
+            className="h-fit rounded-full border px-3 py-2 text-xs font-semibold"
+            style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)" }}
+          >
+            Open
+          </button>
+        </article>
+      )}
+
+      {envOpen && latest && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-5"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)" }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={latest.title}
+          onClick={markSeen}
+        >
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm">
+            <PaperEnvelope
+              to="You"
+              body={unseen.flatMap((u) => u.lines)}
+              from="The Waqt update"
+              autoOpen
+            />
+            <button
+              type="button"
+              onClick={markSeen}
+              className="mx-auto mt-4 flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold"
+              style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink-soft)" }}
+            >
+              <X className="h-3.5 w-3.5" /> Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {inboxCount(inbox) === 0 && earlier.length === 0 ? (
         <section className="rounded-2xl border px-5 py-10 text-center" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>

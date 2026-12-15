@@ -547,6 +547,7 @@ export default function SettingsClient({
 
   // Logout state
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutArm, setLogoutArm] = useState(false);
   const [deleteStep, setDeleteStep] = useState(0); // 0 idle · 1 warned · 2 typed · 3 hold
   const [deleteTyped, setDeleteTyped] = useState("");
   const [deleteHolding, setDeleteHolding] = useState(false);
@@ -1219,6 +1220,13 @@ export default function SettingsClient({
   }
 
   async function handleLogout() {
+    // Two-tap confirm — first tap arms, second signs out. Auto-disarms.
+    if (!logoutArm) {
+      setLogoutArm(true);
+      setTimeout(() => setLogoutArm(false), 3000);
+      return;
+    }
+    setLogoutArm(false);
     setLoggingOut(true);
     // Unsubscribe push before logout so the old user doesn't get stale notifications
     try {
@@ -2270,7 +2278,7 @@ export default function SettingsClient({
             style={{ borderColor: "var(--color-paper-3)", color: "var(--color-error)" }}
           >
             <LogOut className="h-4 w-4" />
-            {loggingOut ? "Logging out..." : "Log out"}
+            {loggingOut ? "Logging out..." : logoutArm ? "Tap again to sign out" : "Log out"}
           </button>
         </div>
 

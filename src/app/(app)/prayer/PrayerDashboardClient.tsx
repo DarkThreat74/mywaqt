@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { Flame, Handshake, MapPin, Users, User, UserPlus, Copy, Check, Calendar, Trophy, TrendingUp, Target, Bell, Link2, ChevronDown, MessageCircle, Pencil, Eye, Ban } from "lucide-react";
+import { Flame, Handshake, MapPin, Users, User, UserPlus, Check, Calendar, Trophy, TrendingUp, Target, Bell, Link2, ChevronDown, MessageCircle, Pencil, Eye, Ban } from "lucide-react";
 import { getSunnahsForMadhab, type SunnahDefinition } from "@/lib/prayer/sunnahs";
 import { getCurrentMinutesInTimezonePrecise, todayInTimezone, prayerDisplayName, openPrayer, activeMakruh, makruhWindows, effectiveWindowEnd, parseMinutes, sanitizeTimings } from "@/lib/prayer/checkin";
 import { getCachedPrayerSettings, getCachedHaydPeriods, setCachedHaydPeriods, setCachedPrayerSettings } from "@/lib/offline/settings-cache";
@@ -246,15 +246,12 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
   // Check-in popup — the league's primary action; which salah is being logged.
   const [checkinPrayer, setCheckinPrayer] = useState<PrayerKey | null>(null);
   const [friends, setFriends] = useState<Friend[]>([]);
-  const [prayerCode, setPrayerCode] = useState<string | null>(null);
   const [qadaa, setQadaa] = useState<QadaaInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [statsRange, setStatsRange] = useState<StatsRange>("weekly");
-  const [addFriendCode, setAddFriendCode] = useState("");
   const [friendError, setFriendError] = useState<string | null>(null);
   const [friendSuccess, setFriendSuccess] = useState<string | null>(null);
   const [addingFriend, setAddingFriend] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [pendingRequests, setPendingRequests] = useState<Array<{
     id: string;
     createdAt: string;
@@ -597,10 +594,9 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
       await new Promise((r) => setTimeout(r, 600));
       if (cancelled) return;
       try {
-        const [analyticsRes, friendsRes, codeRes, qadaaRes, logsRes, sunnahRes, timesRes, pendingRes, outgoingRes, visibilityRes, profileRes, haydRes, activateRes] = await Promise.all([
+        const [analyticsRes, friendsRes, qadaaRes, logsRes, sunnahRes, timesRes, pendingRes, outgoingRes, visibilityRes, profileRes, haydRes, activateRes] = await Promise.all([
           fetch(`/api/prayer-log/analytics?range=${statsRange}`).catch(() => null),
           fetch("/api/prayer-friends").catch(() => null),
-          fetch("/api/prayer-friends/my-code").catch(() => null),
           fetch("/api/qadaa").catch(() => null),
           fetch(`/api/prayer-log?date=${todayStr}`).catch(() => null),
           fetch(`/api/prayer-log/sunnah?date=${todayStr}`).catch(() => null),
@@ -627,10 +623,6 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
           const data = await friendsRes.json().catch(() => []);
           if (Array.isArray(data)) setFriends(data);
           try { await getOfflineDB().friends.put({ id: "current", data, _cachedAt: Date.now() }); } catch { /* non-critical */ }
-        }
-        if (codeRes?.ok) {
-          const data = await codeRes.json().catch(() => ({}));
-          if (data.prayerCode) setPrayerCode(data.prayerCode);
         }
         if (pendingRes?.ok) {
           const data = await pendingRes.json().catch(() => ({ requests: [] }));
@@ -822,27 +814,6 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
     return () => window.removeEventListener("waqt:events-synced", handleSynced);
   }, [fetchTodayData, statsRange]);
 
-  async function handleCopyCode() {
-    if (!prayerCode) return;
-    // Try native share sheet first (native app), then web share, then clipboard
-    const shared = await shareNative({
-      title: "My Waqt Prayer Code",
-      text: `Add me on Waqt! My prayer code is: ${prayerCode}`,
-    });
-    if (shared) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(prayerCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore
-    }
-  }
-
   async function handleInviteLink() {
     setFriendError(null);
     try {
@@ -861,8 +832,8 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
       if (!shared) {
         try {
           await navigator.clipboard.writeText(data.url);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
+          setFriendSuccess("Invite link copied — send it to them anywhere.");
+          setTimeout(() => setFriendSuccess(null), 3000);
         } catch { /* ignore */ }
       }
     } catch {
@@ -886,7 +857,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
   }, [nameQuery]);
 
   async function handleAddFriend(codeArg?: string) {
-    const code = (codeArg ?? addFriendCode).trim().toUpperCase();
+    const code = (codeArg ?? "").trim().toUpperCase();
     if (!code) return;
     setFriendError(null);
     setFriendSuccess(null);
@@ -900,7 +871,6 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.pending) {
         setFriendSuccess(data.message || "Friend request sent! They'll need to accept it.");
-        setAddFriendCode("");
         setNameQuery("");
         setNameResults(null);
         setTimeout(() => setFriendSuccess(null), 5000);
@@ -914,13 +884,11 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
         });
         setPendingRequests((prev) => prev.filter((r) => r.requester.id !== data.friend.id));
         setFriendSuccess(`You are now friends with ${data.friend.firstName || data.friend.displayName || "friend"}!`);
-        setAddFriendCode("");
         setNameQuery("");
         setNameResults(null);
         setTimeout(() => setFriendSuccess(null), 4000);
       } else if (data.offline) {
         setFriendSuccess("Saved offline — will sync when online.");
-        setAddFriendCode("");
         setTimeout(() => setFriendSuccess(null), 3000);
       } else {
         setFriendError(data.error || "Failed to add friend.");
@@ -2583,74 +2551,29 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
               </div>
             )}
             {friendsActive !== false && friendsView === "add" && (<>
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>
-                  Your code
-                </label>
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex-1 rounded-lg border px-3 py-2 text-center text-base font-bold tracking-widest sm:text-lg"
-                    style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", color: "var(--color-ink)" }}
-                  >
-                    {prayerCode || "—"}
-                  </div>
-                  <button
-                    onClick={handleCopyCode}
-                    className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
-                    style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)", minHeight: 40 }}
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5" style={{ color: "var(--color-success)" }} /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                  <button
-                    onClick={handleInviteLink}
-                    className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
-                    style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)", minHeight: 40 }}
-                    title="Share a one-time invite link — no code entry needed"
-                  >
-                    <Link2 className="h-3.5 w-3.5" /> Link
-                  </button>
-                </div>
-              </div>
-              <div className="flex-1">
-                <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>
-                  Add friend
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={addFriendCode}
-                    onChange={(e) => setAddFriendCode(e.target.value)}
-                    placeholder="Enter code"
-                    maxLength={6}
-                    className="flex-1 rounded-lg border px-3 py-2 text-sm uppercase tracking-widest"
-                    style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)", minHeight: 40 }}
-                  />
-                  <button
-                    onClick={() => handleAddFriend()}
-                    disabled={addingFriend || !addFriendCode.trim()}
-                    className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50"
-                    style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)", minHeight: 40 }}
-                  >
-                    <UserPlus className="h-3.5 w-3.5" /> {addingFriend ? "Adding..." : "Add"}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* ── Find by name ── */}
+            {/* ── Find by name — the only way in. Requests live 3 days;
+                unanswered ones expire and can be re-sent. ── */}
             <div className="relative mb-4">
-              <input
-                type="text"
-                value={nameQuery}
-                onChange={(e) => setNameQuery(e.target.value)}
-                placeholder="Search by name — e.g. “Saad”"
-                maxLength={40}
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-                style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)", minHeight: 40 }}
-                aria-label="Search friends by name"
-              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={nameQuery}
+                  onChange={(e) => setNameQuery(e.target.value)}
+                  placeholder="Search by name — e.g. “Saad”"
+                  maxLength={40}
+                  className="flex-1 rounded-lg border px-3 py-2 text-sm"
+                  style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)", minHeight: 40 }}
+                  aria-label="Search friends by name"
+                />
+                <button
+                  onClick={handleInviteLink}
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
+                  style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)", minHeight: 40 }}
+                  title="Share an invite link — no search needed"
+                >
+                  <Link2 className="h-3.5 w-3.5" /> Link
+                </button>
+              </div>
               {nameResults !== null && nameQuery.trim().length >= 2 && (
                 <div className="mt-1 space-y-1 rounded-xl border p-1.5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
                   {nameResults.length === 0 && (
@@ -2669,7 +2592,6 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                         )}
                         <div className="min-w-0">
                         <span className="block truncate text-sm font-medium" style={{ color: "var(--color-ink)" }}>{r.name}</span>
-                        <span className="text-[11px] tracking-wider" style={{ color: "var(--color-ink-muted)" }}>{r.code}</span>
                         </div>
                       </div>
                       {r.relation === "accepted" ? (
@@ -2677,7 +2599,7 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
                           <Check className="h-3 w-3" style={{ color: "var(--color-success)" }} /> Friends
                         </span>
                       ) : r.relation === "pending" ? (
-                        <span className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>Pending</span>
+                        <span className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>Requested</span>
                       ) : (
                         <button
                           onClick={() => handleAddFriend(r.code)}
