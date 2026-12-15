@@ -72,7 +72,7 @@ const RATE_TURN = 5;
 const ALPHA_STILL = 0.08;
 const ALPHA_TURN = 0.55;
 
-function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null, tiltDeg?: number | null, fieldUt?: number | null): boolean {
+function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null, tiltDeg?: number | null, fieldUt?: number | null, accuracy?: number | null): boolean {
   refs.lastReading.current = Date.now();
 
   // A steeply-tilted phone makes azimuth meaningless (gimbal territory).
@@ -94,7 +94,9 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null,
 
   const prev = refs.filtered.current;
   if (prev === null) {
-    refs.warmup.current.push(raw);
+    // accuracy 0 = SENSOR_STATUS_UNRELIABLE — don't let dead-calibration
+    // samples into the seed pool; the needle would open on garbage.
+    if (accuracy !== 0) refs.warmup.current.push(raw);
     const w = refs.warmup.current;
     if (w.length < WARMUP_MIN) return false;
     const seed = circularMedoid(w);
@@ -406,11 +408,17 @@ export default function QiblaCompassClient() {
           setAccuracyLow(r.sensorAccuracy === 1);
           if (typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg)) setHeadingErr(r.headingErrorDeg);
           if (typeof r.declination === "number" && !Number.isNaN(r.declination)) setDeclination(r.declination);
-          const steep = typeof r.tiltDeg === "number" && r.tiltDeg > 55;
+          // Hysteresis on both warnings — a value hovering at the threshold
+          // must enter hot and exit cool, not flap the banner every sample.
+          const tilt = typeof r.tiltDeg === "number" ? r.tiltDeg : 0;
+          const steep = tiltHighRef.current ? tilt > 45 : tilt > 55;
           if (steep !== tiltHighRef.current) { tiltHighRef.current = steep; setTiltHigh(steep); }
-          const noisy = typeof r.fieldUt === "number" && r.fieldUt > 0 && (r.fieldUt > 90 || r.fieldUt < 15);
+          const field = typeof r.fieldUt === "number" ? r.fieldUt : 0;
+          const noisy = interferenceRef.current
+            ? field > 0 && (field > 78 || field < 20)
+            : field > 0 && (field > 90 || field < 15);
           if (noisy !== interferenceRef.current) { interferenceRef.current = noisy; setInterference(noisy); }
-          updateHeading(headingRefs, r.heading, typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg) ? r.headingErrorDeg : null, r.tiltDeg ?? null, r.fieldUt ?? null);
+          updateHeading(headingRefs, r.heading, typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg) ? r.headingErrorDeg : null, r.tiltDeg ?? null, r.fieldUt ?? null, typeof r.sensorAccuracy === "number" ? r.sensorAccuracy : null);
         } catch { /* a bad sensor payload must never take the page down */ }
       }).then((h) => { removeH = () => void h.remove(); }).catch(() => {});
       void native.addListener("accuracy", (d) => {
@@ -616,6 +624,20 @@ export default function QiblaCompassClient() {
               />
             );
           })}
+          {/* Uncertainty wedge — the fused sensor's own 95% error cone,
+              rendered as a ring band around north so confidence is visible,
+              not just a chip number. Rotates with the dial. */}
+          {headingErr !== null && headingErr > 2 && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 rounded-full"
+              style={{
+                background: `conic-gradient(from ${-Math.min(headingErr, 60)}deg at 50% 50%, transparent 0deg, color-mix(in oklab, var(--color-accent) 14%, transparent) 0deg, color-mix(in oklab, var(--color-accent) 14%, transparent) ${Math.min(headingErr * 2, 120)}deg, transparent ${Math.min(headingErr * 2, 120)}deg)`,
+                maskImage: "radial-gradient(circle, transparent 64%, black 66%, black 78%, transparent 80%)",
+                WebkitMaskImage: "radial-gradient(circle, transparent 64%, black 66%, black 78%, transparent 80%)",
+              }}
+            />
+          )}
           {(["N", "E", "S", "W"] as const).map((dir, i) => (
             <div
               key={dir}
