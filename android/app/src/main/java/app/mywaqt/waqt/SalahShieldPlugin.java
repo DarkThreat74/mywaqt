@@ -335,7 +335,11 @@ public class SalahShieldPlugin extends Plugin {
 
     @PluginMethod
     public void pickContacts(PluginCall call) {
-        Intent intent = new Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI);
+        // Phone-directory pick, not Contacts.CONTENT_URI: the returned URI is
+        // a data/phones row carrying name + number directly, so no second
+        // lookup is needed under the temporary read grant.
+        Intent intent = new Intent(Intent.ACTION_PICK,
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); // honored by stock + Google Contacts
         try {
             startActivityForResult(call, intent, "handleContactsPicked");
@@ -362,27 +366,27 @@ public class SalahShieldPlugin extends Plugin {
         call.resolve(new JSObject().put("contacts", out));
     }
 
+    /** Reads a picked phone-row URI directly — projection returns
+     *  DISPLAY_NAME, NUMBER and the owning CONTACT_ID for the photo lookup. */
     private JSObject readContact(ContentResolver cr, Uri uri) {
         JSObject c = new JSObject();
         long id = -1;
         try (Cursor cur = cr.query(uri,
-                new String[]{ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME},
+                new String[]{
+                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER},
                 null, null, null)) {
             if (cur != null && cur.moveToFirst()) {
                 id = cur.getLong(0);
                 c.put("name", cur.getString(1));
+                c.put("phone", cur.getString(2));
             }
         } catch (Exception ignored) {}
         if (id >= 0) {
-            try (Cursor p = cr.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER},
-                    ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?",
-                    new String[]{String.valueOf(id)}, null)) {
-                if (p != null && p.moveToFirst()) c.put("phone", p.getString(0));
-            } catch (Exception ignored) {}
-        }
-        try {
-            java.io.InputStream in = ContactsContract.Contacts.openContactPhotoInputStream(cr, uri);
+            try {
+                java.io.InputStream in = ContactsContract.Contacts.openContactPhotoInputStream(cr,
+                        Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, String.valueOf(id)));
             if (in != null) {
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[8192];
@@ -391,7 +395,8 @@ public class SalahShieldPlugin extends Plugin {
                 in.close();
                 c.put("photo", "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP));
             }
-        } catch (Exception ignored) {}
+            } catch (Exception ignored) {}
+        }
         return c;
     }
 
