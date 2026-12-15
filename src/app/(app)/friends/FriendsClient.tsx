@@ -297,6 +297,7 @@ export default function FriendsClient() {
   const [importing, setImporting] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareConsent, setShareConsent] = useState(false);
+  const [shareIncludeNotes, setShareIncludeNotes] = useState(true);
   const [shareState, setShareState] = useState<{ active: boolean; createdAt: string | null; url: string | null } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -674,7 +675,12 @@ export default function FriendsClient() {
     if (!sheet || sheet === "new" || sheet === "self") return;
     setShareBusy(true);
     try {
-      const response = await fetch(`/api/friends/${sheet.id}/share`, { method: "POST" });
+      const skin = typeof document !== "undefined" ? document.documentElement.getAttribute("data-skin") : null;
+      const response = await fetch(`/api/friends/${sheet.id}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skin: skin === "classic" || skin === "sketchbook" ? skin : undefined, includeNotes: shareIncludeNotes }),
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.url) throw new Error("share");
       setShareState({ active: true, createdAt: new Date().toISOString(), url: data.url });
@@ -1475,8 +1481,12 @@ export default function FriendsClient() {
                       <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Share {f.name.split(" ")[0]}&rsquo;s profile?</p>
                       <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
                         Anyone with the link sees: <b style={{ color: "var(--color-ink-soft)" }}>name, crew, where-you-met tag, and photos</b>.
-                        Never shared: your notes, phone, birthday, or details.
+                        Never shared: phone, birthday, or details.
                       </p>
+                      <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs" style={{ color: "var(--color-ink-soft)" }}>
+                        <input type="checkbox" checked={shareIncludeNotes} onChange={(e) => setShareIncludeNotes(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
+                        Include my notes about them
+                      </label>
                       <div className="mt-2.5 flex gap-2">
                         <button
                           onClick={() => setShareConsent(false)}

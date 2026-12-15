@@ -1398,6 +1398,8 @@ export const friendProfileShares = pgTable('friend_profile_shares', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   friendId: uuid('friend_id').notNull().references(() => friends.id, { onDelete: 'cascade' }),
   tokenHash: text('token_hash').notNull().unique(),
+  skin: text('skin'),
+  includeNotes: boolean('include_notes').notNull().default(true),
   expiresAt: timestamp('expires_at', { withTimezone: true }),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

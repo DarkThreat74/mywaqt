@@ -16,7 +16,8 @@ export interface AppearancePrefs {
 }
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
-  skin: "classic",
+  // Sketchbook (paperwhite) is the default look — classic stays opt-in.
+  skin: "sketchbook",
   plat: "auto",
   drawn: true,
   font: "hand",

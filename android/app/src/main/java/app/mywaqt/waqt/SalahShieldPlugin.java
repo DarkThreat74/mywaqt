@@ -340,7 +340,8 @@ public class SalahShieldPlugin extends Plugin {
         // lookup is needed under the temporary read grant.
         Intent intent = new Intent(Intent.ACTION_PICK,
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
-        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); // honored by stock + Google Contacts
+        // "Connect to contacts" is a single pick; import is multi — honor the flag.
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.getBoolean("multiple", true));
         try {
             startActivityForResult(call, intent, "handleContactsPicked");
         } catch (Exception e) {
@@ -383,6 +384,26 @@ public class SalahShieldPlugin extends Plugin {
                 c.put("phone", cur.getString(2));
             }
         } catch (Exception ignored) {}
+        if (id < 0) {
+            // Some pickers return a bare contacts URI instead of a data/phones
+            // row — fall back to the contact projection, then Phone lookup.
+            try (Cursor cur = cr.query(uri,
+                    new String[]{ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME},
+                    null, null, null)) {
+                if (cur != null && cur.moveToFirst()) {
+                    id = cur.getLong(0);
+                    c.put("name", cur.getString(1));
+                }
+            } catch (Exception ignored) {}
+            if (id >= 0) {
+                try (Cursor p = cr.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER},
+                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?",
+                        new String[]{String.valueOf(id)}, null)) {
+                    if (p != null && p.moveToFirst()) c.put("phone", p.getString(0));
+                } catch (Exception ignored) {}
+            }
+        }
         if (id >= 0) {
             try {
                 java.io.InputStream in = ContactsContract.Contacts.openContactPhotoInputStream(cr,

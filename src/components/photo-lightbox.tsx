@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { X, Download, Share2 } from "lucide-react";
+import { X, Download, Share2, Copy } from "lucide-react";
 
 /**
  * Photo lightbox — tap a profile/friend/expense photo, it opens full-screen.
@@ -13,11 +13,13 @@ export default function PhotoLightbox({
   alt,
   onClose,
   saveLabel,
+  dateLabel,
 }: {
   src: string;
   alt: string;
   onClose: () => void;
   saveLabel?: string;
+  dateLabel?: string;
 }) {
   const [zoomed, setZoomed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -129,7 +131,35 @@ export default function PhotoLightbox({
         />
       </div>
 
-      <div className="mt-5 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      {dateLabel && (
+        <p className="mt-3 text-xs" style={{ color: "color-mix(in oklab, var(--color-paper) 75%, transparent)" }} onClick={(e) => e.stopPropagation()}>{dateLabel}</p>
+      )}
+      <div className="mt-4 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+        <button
+          onClick={async () => {
+            try {
+              const blob = await (await fetch(src)).blob();
+              const png = blob.type === "image/png" ? blob : await new Promise<Blob | null>((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                  const c = document.createElement("canvas");
+                  c.width = img.naturalWidth; c.height = img.naturalHeight;
+                  c.getContext("2d")?.drawImage(img, 0, 0);
+                  c.toBlob((b) => resolve(b), "image/png");
+                };
+                img.onerror = () => resolve(null);
+                img.src = URL.createObjectURL(blob);
+              });
+              if (!png) throw new Error("transcode");
+              await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+              setHint("Copied.");
+            } catch { setHint("Couldn't copy — try save instead."); }
+          }}
+          className="flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-paper) 20%, transparent)", color: "var(--color-paper)" }}
+        >
+          <Copy className="h-4 w-4" /> Copy
+        </button>
         <button
           onClick={saveToDevice}
           disabled={busy}

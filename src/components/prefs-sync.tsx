@@ -74,6 +74,25 @@ export default function PrefsSync() {
             localStorage.setItem(APPEARANCE_KEYS.calm, prefs.calm ? "1" : "0");
             appearanceChanged = true;
           }
+          // One-time paperwhite migration — sketchbook becomes the default
+          // look for everyone, including users who explicitly chose classic.
+          // Runs once per device; the flag exists after first run so picking
+          // classic again afterwards sticks. Server pref is updated too so
+          // other devices converge on the same skin.
+          if (localStorage.getItem("waqt:skin-migrated-v2") !== "1") {
+            localStorage.setItem("waqt:skin-migrated-v2", "1");
+            const stored = localStorage.getItem(APPEARANCE_KEYS.skin);
+            const effective = isSkin(stored) ? stored : null;
+            if (effective === "classic") {
+              localStorage.setItem(APPEARANCE_KEYS.skin, "sketchbook");
+              fetch("/api/settings/prefs", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ skin: "sketchbook" }),
+              }).catch(() => {});
+              appearanceChanged = true;
+            }
+          }
           if (appearanceChanged) applyAppearanceFromStorage();
           if (typeof prefs.funfactDisabled === "boolean") {
             if (prefs.funfactDisabled) localStorage.setItem("waqt:funfact:disabled", "1");

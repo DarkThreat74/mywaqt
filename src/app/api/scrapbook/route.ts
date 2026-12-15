@@ -48,6 +48,17 @@ function cleanItem(raw: unknown): Record<string, unknown> | null {
       caption: text(item.caption, 120).trim(),
       scribble: bool(item.scribble),
       sticker: bool(item.sticker),
+      ...(() => {
+        const tags = Array.isArray(item.taggedFriends)
+          ? item.taggedFriends
+              .filter((t): t is { id: string; name: string } => !!t && typeof t === "object" && typeof (t as { id?: unknown }).id === "string" && isValidUUID((t as { id: string }).id))
+              .slice(0, 20)
+              .map((t) => ({ id: t.id, name: text(t.name, 80).trim() }))
+          : [];
+        return tags.length
+          ? { taggedFriends: tags, taggedFriendIds: tags.map((t) => t.id) }
+          : {};
+      })(),
     };
   }
   return {

@@ -23,10 +23,10 @@
   --color-paper-2: oklch(0.95 0.01 80);
   --color-paper-3: oklch(0.91 0.01 75);
 
-  /* Accent — deep teal, grounded and contemplative */
-  --color-accent: oklch(0.45 0.09 195);
-  --color-accent-soft: oklch(0.65 0.06 195);
-  --color-accent-faint: oklch(0.92 0.02 195);
+  /* Accent — deep pine green, grounded and contemplative */
+  --color-accent: oklch(0.44 0.10 162);
+  --color-accent-soft: oklch(0.62 0.07 162);
+  --color-accent-faint: oklch(0.93 0.025 162);
 
   /* Warmth — terracotta for subtle highlights */
   --color-warmth: oklch(0.62 0.08 45);
@@ -35,7 +35,7 @@
   /* Semantic */
   --color-error: oklch(0.55 0.18 25);
   --color-success: oklch(0.55 0.12 145);
-  --color-focus: oklch(0.45 0.09 195);
+  --color-focus: oklch(0.44 0.10 162);
 
   /* Exercise tier badges — categorical hues, white text, shared across
      workout surfaces via src/lib/workout/tiers.ts */
@@ -72,14 +72,14 @@
     --color-paper: #f5f0e8;
     --color-paper-2: #ebe4d9;
     --color-paper-3: #d9d0c3;
-    --color-accent: #146b70;
-    --color-accent-soft: #5f9698;
-    --color-accent-faint: #dceceb;
+    --color-accent: #1d6a50;
+    --color-accent-soft: #5f9a86;
+    --color-accent-faint: #dcebdf;
     --color-warmth: #a95f35;
     --color-warmth-faint: #f0dfd2;
     --color-error: #a43d2c;
     --color-success: #3c7d5a;
-    --color-focus: #146b70;
+    --color-focus: #1d6a50;
     --color-prayer-fajr: #2e4f7a;
     --color-prayer-dhuhr: #8a5a1f;
     --color-prayer-asr: #7a4a63;
@@ -93,14 +93,14 @@
     --color-paper: #2a2520;
     --color-paper-2: #342e28;
     --color-paper-3: #494039;
-    --color-accent: #77b6b5;
-    --color-accent-soft: #9ac9c5;
-    --color-accent-faint: #273f3e;
+    --color-accent: #7fbc9d;
+    --color-accent-soft: #a3cbb6;
+    --color-accent-faint: #26403a;
     --color-warmth: #d99a70;
     --color-warmth-faint: #4b3328;
     --color-error: #ed8871;
     --color-success: #8bc69a;
-    --color-focus: #77b6b5;
+    --color-focus: #7fbc9d;
   }
 }
 
@@ -136,9 +136,9 @@
   --color-paper: oklch(0.16 0.01 60);
   --color-paper-2: oklch(0.20 0.01 60);
   --color-paper-3: oklch(0.25 0.01 60);
-  --color-accent: oklch(0.62 0.08 195);
-  --color-accent-soft: oklch(0.72 0.06 195);
-  --color-accent-faint: oklch(0.28 0.02 195);
+  --color-accent: oklch(0.68 0.09 162);
+  --color-accent-soft: oklch(0.75 0.07 162);
+  --color-accent-faint: oklch(0.30 0.03 162);
   --color-warmth: oklch(0.68 0.08 45);
   --color-warmth-faint: oklch(0.28 0.02 45);
   --color-prayer-fajr: oklch(0.70 0.09 235);
@@ -156,9 +156,9 @@
     --color-paper: oklch(0.16 0.01 60);
     --color-paper-2: oklch(0.20 0.01 60);
     --color-paper-3: oklch(0.25 0.01 60);
-    --color-accent: oklch(0.62 0.08 195);
-    --color-accent-soft: oklch(0.72 0.06 195);
-    --color-accent-faint: oklch(0.28 0.02 195);
+    --color-accent: oklch(0.68 0.09 162);
+    --color-accent-soft: oklch(0.75 0.07 162);
+    --color-accent-faint: oklch(0.30 0.03 162);
     --color-warmth: oklch(0.68 0.08 45);
     --color-warmth-faint: oklch(0.28 0.02 45);
     --color-prayer-fajr: oklch(0.70 0.09 235);
@@ -907,6 +907,23 @@ a,
   margin-top: 26px;
 }
 
+/* Two-up on phones — polaroids and notes share a row instead of stacking. */
+@media (max-width: 640px) {
+  .sk-scrapbook-items {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .sk-scrap-item {
+    display: block;
+    margin: 0;
+  }
+  .sk-scrap-item .sk-polaroid-small {
+    width: 100%;
+  }
+}
+
 .sk-scrap-item {
   position: relative;
   display: inline-block;
@@ -1152,4 +1169,20 @@ html[data-skin="classic"] .qt-app .qt-pagenav {
    desktop the pill bar is self-explanatory. */
 @media (min-width: 1024px) {
   .qt-fab-hint { display: none; }
+}
+
+.sk-polaroid-tags {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--color-ink-muted);
+  font-style: italic;
+}
+
+.sk-polaroid-lightbox {
+  width: min(340px, 88vw);
+  padding: 14px 14px 12px;
+}
+
+.sk-polaroid-lightbox .sk-polaroid-photo {
+  aspect-ratio: 1;
 }

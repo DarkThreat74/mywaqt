@@ -15,7 +15,7 @@ import { syncEventsToCache, addEventToCache, updateEventInCache, deleteEventFrom
 import { instantToWall, wallClockToUtc } from "@/lib/timezone";
 import { isBirthdayOn, turningAge } from "@/lib/birthdays/math";
 import PlanBlocksSheet, { type BlockWithAssignments } from "@/components/plan-blocks-sheet";
-import { ScrapbookItemView, ScrapbookStudio, type ScrapbookItem } from "@/components/scrapbook";
+import { PolaroidLightbox, ScrapbookItemView, ScrapbookStudio, type ScrapbookItem } from "@/components/scrapbook";
 import { freeGaps, fmtDur, fmtMin, DAY_START, DAY_END, type Interval } from "@/lib/blocks/gaps";
 import { beginIntake, getSession, subscribeSession, resumeSession, setOverlayOpen } from "@/lib/study/session";
 import { lockBodyScroll } from "@/lib/body-scroll-lock";
@@ -334,6 +334,7 @@ export default function DayViewClient({ date }: { date: string }) {
   const [scrapbookItems, setScrapbookItems] = useState<ScrapbookItem[]>([]);
   const [scrapbookStudio, setScrapbookStudio] = useState<ScrapbookItem["kind"] | null>(null);
   const [scrapbookDeleting, setScrapbookDeleting] = useState<Set<string>>(new Set());
+  const [scrapbookLightbox, setScrapbookLightbox] = useState<Extract<ScrapbookItem, { kind: "polaroid" }> | null>(null);
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(null);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -2872,11 +2873,12 @@ export default function DayViewClient({ date }: { date: string }) {
           </p>
           <div className="flex flex-wrap items-start gap-3">
             {scrapbookItems.map((item) => (
-              <ScrapbookItemView key={item.id} item={item} deleting={scrapbookDeleting.has(item.id)} onDelete={deleteScrapbookItem} />
+              <ScrapbookItemView key={item.id} item={item} deleting={scrapbookDeleting.has(item.id)} onDelete={deleteScrapbookItem} onOpen={(it) => { if (it.kind === "polaroid") setScrapbookLightbox(it); }} />
             ))}
           </div>
         </section>
       )}
+      {scrapbookLightbox && <PolaroidLightbox item={scrapbookLightbox} onClose={() => setScrapbookLightbox(null)} />}
 
       {/* Empty-day state — one sentence + one action (G8) */}
       {!loading && events.length === 0 && dayBlocks.length === 0 && (

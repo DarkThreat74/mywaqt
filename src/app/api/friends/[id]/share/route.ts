@@ -30,8 +30,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!isValidUUID(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [friend] = await db.select({ id: schema.friends.id }).from(schema.friends).where(and(eq(schema.friends.id, id), eq(schema.friends.userId, session.userId))).limit(1);
   if (!friend) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const body = await request.json().catch(() => ({}));
+  const skin = body?.skin === "classic" || body?.skin === "sketchbook" ? body.skin : null;
+  const includeNotes = typeof body?.includeNotes === "boolean" ? body.includeNotes : true;
   const token = randomBytes(32).toString("base64url");
-  await db.insert(schema.friendProfileShares).values({ userId: session.userId, friendId: id, tokenHash: hash(token) });
+  await db.insert(schema.friendProfileShares).values({ userId: session.userId, friendId: id, tokenHash: hash(token), skin, includeNotes });
   // Always share the real domain — env.appUrl is the dev origin and leaks
   // dead localhost links into share sheets.
   return NextResponse.json({ url: `https://${SITE_DOMAIN}/friend-share/${token}` });

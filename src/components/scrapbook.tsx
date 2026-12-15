@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ImagePlus, Plus, X } from "lucide-react";
+import { Copy, Download, ImagePlus, Plus, X } from "lucide-react";
 import { compressImage } from "@/lib/image";
 
 export type ScrapbookItem =
   | { id: string; kind: "note"; createdAt: string; text: string; color: number; paper: number; shape: number }
-  | { id: string; kind: "polaroid"; createdAt: string; pic: number; caption: string; scribble: boolean; sticker: boolean; imageUrl?: string; imageData?: string; imageMime?: string }
+  | { id: string; kind: "polaroid"; createdAt: string; pic: number; caption: string; scribble: boolean; sticker: boolean; imageUrl?: string; imageData?: string; imageMime?: string; taggedFriends?: { id: string; name: string }[] }
   | { id: string; kind: "postcard"; createdAt: string; to: string; text: string; flipped: boolean };
 
 const NOTE_COLORS = [
@@ -114,7 +114,8 @@ export function ScrapbookStudio({
   const dialogRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState({ text: "small note for today", color: 0, paper: 1, shape: 0 });
-  const [pol, setPol] = useState({ pic: 0, caption: "", scribble: false, sticker: false });
+  const [pol, setPol] = useState<{ pic: number; caption: string; scribble: boolean; sticker: boolean; tagged: { id: string; name: string }[] }>({ pic: 0, caption: "", scribble: false, sticker: false, tagged: [] });
+  const [friendOpts, setFriendOpts] = useState<{ id: string; name: string }[] | null>(null);
   const [photo, setPhoto] = useState<{ data: string; mime: string; dataUrl: string } | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [postcard, setPostcard] = useState({ to: "", text: "", flipped: false });
@@ -122,10 +123,19 @@ export function ScrapbookStudio({
   useEffect(() => {
     const first = dialogRef.current?.querySelector<HTMLElement>("textarea, input, button");
     first?.focus();
+    if (kind === "polaroid") {
+      fetch("/api/friends", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const list = Array.isArray(d?.friends) ? d.friends : Array.isArray(d) ? d : [];
+          setFriendOpts(list.filter((f: { id?: unknown; name?: unknown }) => typeof f?.id === "string" && typeof f?.name === "string").map((f: { id: string; name: string }) => ({ id: f.id, name: f.name })));
+        })
+        .catch(() => setFriendOpts([]));
+    }
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, kind]);
 
   const save = () => {
     if (kind === "note" && !note.text.trim()) return;
@@ -135,8 +145,9 @@ export function ScrapbookStudio({
         ? { id: id(), kind, createdAt: new Date().toISOString(), ...note, text: note.text.trim() }
         : kind === "polaroid"
           ? {
-              id: id(), kind, createdAt: new Date().toISOString(), ...pol, caption: pol.caption.trim(),
+              id: id(), kind, createdAt: new Date().toISOString(), pic: pol.pic, caption: pol.caption.trim(), scribble: pol.scribble, sticker: pol.sticker,
               ...(photo ? { imageUrl: photo.dataUrl, imageData: photo.data, imageMime: photo.mime } : {}),
+              ...(pol.tagged.length ? { taggedFriends: pol.tagged } : {}),
             }
           : { id: id(), kind, createdAt: new Date().toISOString(), ...postcard, to: postcard.to.trim(), text: postcard.text.trim() },
     );
@@ -211,8 +222,11 @@ export function ScrapbookStudio({
               <Chip pressed={pol.scribble} disabled={!!photo} onClick={() => setPol((p) => ({ ...p, scribble: !p.scribble }))}>draw</Chip>
               <Chip pressed={false} disabled={photoBusy} onClick={() => fileRef.current?.click()}>{photoBusy ? "uploading…" : <span className="inline-flex items-center gap-1"><ImagePlus className="h-3.5 w-3.5" /> upload</span>}</Chip>
               <Chip pressed={pol.sticker} onClick={() => setPol((p) => ({ ...p, sticker: !p.sticker }))}>sticker</Chip>
-              <Chip pressed={false} disabled={photoBusy} onClick={() => { setPhoto(null); setPol({ pic: 0, caption: "", scribble: false, sticker: false }); }}>undo</Chip>
+              <Chip pressed={false} disabled={photoBusy} onClick={() => { setPhoto(null); setPol({ pic: 0, caption: "", scribble: false, sticker: false, tagged: [] }); }}>undo</Chip>
             </div>
+            {friendOpts && friendOpts.length > 0 && (
+              <div className="sk-scrap-row"><b>with</b>{friendOpts.map((f) => <Chip key={f.id} pressed={pol.tagged.some((t) => t.id === f.id)} onClick={() => setPol((p) => ({ ...p, tagged: p.tagged.some((t) => t.id === f.id) ? p.tagged.filter((t) => t.id !== f.id) : [...p.tagged, f] }))}>{f.name.split(" ")[0]}</Chip>)}</div>
+            )}
           </>
         )}
 
@@ -256,7 +270,7 @@ export function ScrapbookStudio({
   );
 }
 
-export function ScrapbookItemView({ item, deleting = false, onDelete }: { item: ScrapbookItem; deleting?: boolean; onDelete: (id: string) => void }) {
+export function ScrapbookItemView({ item, deleting = false, onDelete, onOpen }: { item: ScrapbookItem; deleting?: boolean; onDelete: (id: string) => void; onOpen?: (item: ScrapbookItem) => void }) {
   const [flipped, setFlipped] = useState(item.kind === "postcard" ? item.flipped : false);
   return (
     <div className={`sk-scrap-item sk-scrap-item-${item.kind}${deleting ? " is-crumpling" : ""}`}>
@@ -274,10 +288,11 @@ export function ScrapbookItemView({ item, deleting = false, onDelete }: { item: 
         );
       })()}
       {item.kind === "polaroid" && (
-        <div className="sk-polaroid-card sk-polaroid-small">
+        <button type="button" onClick={() => onOpen?.(item)} aria-label={`Open polaroid ${item.caption || ""}`} className="sk-polaroid-card sk-polaroid-small text-left">
           <div className="sk-polaroid-photo"><Pic pic={item.pic} scribble={item.scribble} sticker={item.sticker} src={item.imageUrl} /></div>
           <p>{item.caption || "today"}</p>
-        </div>
+          {item.taggedFriends?.length ? <p className="sk-polaroid-tags">with {item.taggedFriends.map((t) => t.name.split(" ")[0]).join(", ")}</p> : null}
+        </button>
       )}
       {item.kind === "postcard" && (
         <button type="button" className={`sk-postcard-object sk-postcard-small ${flipped ? "is-flipped" : ""}`} onClick={() => setFlipped((f) => !f)} aria-label="Flip the postcard">
@@ -290,6 +305,77 @@ export function ScrapbookItemView({ item, deleting = false, onDelete }: { item: 
           </span>
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Whole-card polaroid viewer — opens the polaroid itself (frame + caption +
+ * tags), not just the photo. Copy/Download act on the uploaded photo when one
+ * exists; drawn polaroids are view-only.
+ */
+export function PolaroidLightbox({ item, onClose }: { item: ScrapbookItem & { kind: "polaroid" }; onClose: () => void }) {
+  const [hint, setHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  async function toBlob(): Promise<Blob | null> {
+    if (!item.imageUrl) return null;
+    try { return await (await fetch(item.imageUrl)).blob(); } catch { return null; }
+  }
+
+  async function copy() {
+    const blob = await toBlob();
+    if (!blob || typeof ClipboardItem === "undefined") { setHint("Couldn't copy — try download."); return; }
+    try {
+      // ClipboardItem only accepts PNG — transcode when the photo isn't one.
+      const png = blob.type === "image/png" ? blob : await new Promise<Blob | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement("canvas");
+          c.width = img.naturalWidth; c.height = img.naturalHeight;
+          c.getContext("2d")?.drawImage(img, 0, 0);
+          c.toBlob((b) => resolve(b), "image/png");
+        };
+        img.onerror = () => resolve(null);
+        img.src = URL.createObjectURL(blob);
+      });
+      if (!png) throw new Error("transcode");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      setHint("Copied.");
+    } catch { setHint("Couldn't copy — try download."); }
+  }
+
+  async function download() {
+    const blob = await toBlob();
+    if (!blob) { setHint("No photo on this polaroid."); return; }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `polaroid.${blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg"}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setHint("Saved to downloads.");
+  }
+
+  return (
+    <div className="fixed inset-0 z-[130] flex flex-col items-center justify-center p-5" style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 88%, transparent)" }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Polaroid">
+      <button type="button" onClick={onClose} className="absolute right-4 top-4 flex items-center justify-center rounded-full" style={{ color: "var(--color-paper)", minHeight: 44, minWidth: 44 }} aria-label="Close"><X className="h-6 w-6" /></button>
+      <div onClick={(e) => e.stopPropagation()} className="sk-polaroid-card sk-polaroid-lightbox">
+        <div className="sk-polaroid-photo"><Pic pic={item.pic} scribble={item.scribble} sticker={item.sticker} src={item.imageUrl} /></div>
+        <p>{item.caption || "today"}</p>
+        {item.taggedFriends?.length ? <p className="sk-polaroid-tags">with {item.taggedFriends.map((t) => t.name).join(", ")}</p> : null}
+      </div>
+      {item.imageUrl && (
+        <div className="mt-5 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          <button type="button" onClick={() => void copy()} className="flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold" style={{ backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}><Copy className="h-4 w-4" /> Copy</button>
+          <button type="button" onClick={() => void download()} className="flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold" style={{ backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}><Download className="h-4 w-4" /> Download</button>
+        </div>
+      )}
+      {hint && <p role="status" className="mt-2 text-xs" style={{ color: "var(--color-paper)" }}>{hint}</p>}
     </div>
   );
 }
