@@ -28,3 +28,36 @@ export function restoreAppTheme() {
     /* keep whatever is set */
   }
 }
+
+// Admin portal skin — "sketchbook" (handwritten paper) or "classic".
+// Mirrors the inline script's logic for loading the sketchbook stylesheet.
+export type AdminSkin = "classic" | "sketchbook";
+
+export function readAdminSkin(): AdminSkin {
+  try {
+    return localStorage.getItem("waqt:admin:skin") === "classic" ? "classic" : "sketchbook";
+  } catch {
+    return "sketchbook";
+  }
+}
+
+export function applyAdminSkin(s: AdminSkin) {
+  document.documentElement.setAttribute("data-skin", s);
+  if (s === "sketchbook" && !document.getElementById("sketchbook-css")) {
+    const l = document.createElement("link");
+    l.id = "sketchbook-css";
+    l.rel = "stylesheet";
+    l.href = "/sketchbook.css?v=143";
+    document.head.appendChild(l);
+  }
+}
+
+// Leaving /admin restores the user's own skin (same default as the boot script).
+export function restoreAppSkin() {
+  try {
+    const s = localStorage.getItem("waqt:skin");
+    applyAdminSkin(s === "classic" ? "classic" : "sketchbook");
+  } catch {
+    /* keep whatever is set */
+  }
+}

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Sun, Moon, Monitor, Volume2, LayoutGrid, Save, RefreshCw, CheckCircle2, Megaphone } from "lucide-react";
-import { applyAdminTheme } from "@/lib/admin-theme";
+import { useState, useEffect } from "react";
+import { Sun, Moon, Monitor, Volume2, LayoutGrid, Save, RefreshCw, CheckCircle2, Megaphone, PenLine, Square } from "lucide-react";
+import { applyAdminTheme, applyAdminSkin, readAdminSkin, type AdminSkin } from "@/lib/admin-theme";
 
 type ThemeMode = "light" | "dark" | "system";
 
@@ -86,6 +86,34 @@ export function AdminSettings() {
   });
   const [saving, setSaving] = useState(false);
 
+  // Admin portal skin (local, this browser) + site skin (server, visitor default)
+  const [portalSkin, setPortalSkin] = useState<AdminSkin>(() => readAdminSkin());
+  const [siteSkin, setSiteSkin] = useState<AdminSkin | null>(null);
+  const [siteSkinBusy, setSiteSkinBusy] = useState(false);
+  const [siteSkinMsg, setSiteSkinMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void fetch("/api/admin/site", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.siteSkin === "classic" || d?.siteSkin === "sketchbook") setSiteSkin(d.siteSkin); })
+      .catch(() => {});
+  }, []);
+
+  const saveSiteSkin = async (skin: AdminSkin) => {
+    setSiteSkin(skin);
+    setSiteSkinBusy(true);
+    setSiteSkinMsg(null);
+    const res = await fetch("/api/admin/site", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ siteSkin: skin }),
+    }).catch(() => null);
+    setSiteSkinBusy(false);
+    setSiteSkinMsg(res?.ok ? "Saved — new visitors see it within a minute." : "Couldn't save — try again.");
+    if (res?.ok) setTimeout(() => setSiteSkinMsg(null), 3000);
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -139,6 +167,80 @@ export function AdminSettings() {
             </button>
           ))}
         </div>
+      </SettingsSection>
+
+      {/* Skin — handwritten vs classic */}
+      <SettingsSection title="Skin — handwriting vs classic" icon={PenLine}>
+        <p className="text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+          Sketchbook is the handwritten paper look; Classic is the clean editorial look.
+        </p>
+
+        <p className="mt-1 text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>
+          This portal
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {([
+            { value: "sketchbook", label: "Handwritten", icon: PenLine },
+            { value: "classic", label: "Classic", icon: Square },
+          ] as const).map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              onClick={() => {
+                setPortalSkin(value);
+                try { localStorage.setItem("waqt:admin:skin", value); } catch { /* ignore */ }
+                applyAdminSkin(value);
+              }}
+              className="flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors"
+              style={{
+                borderColor: portalSkin === value ? "var(--color-accent)" : "var(--color-paper-3)",
+                color: portalSkin === value ? "var(--color-accent)" : "var(--color-ink-soft)",
+                backgroundColor:
+                  portalSkin === value ? "color-mix(in oklab, var(--color-accent) 8%, transparent)" : "transparent",
+                minHeight: 44,
+              }}
+              aria-pressed={portalSkin === value}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <p className="mt-3 text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--color-ink-muted)" }}>
+          Landing page — default for visitors
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {([
+            { value: "sketchbook", label: "Handwritten", icon: PenLine },
+            { value: "classic", label: "Classic", icon: Square },
+          ] as const).map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              onClick={() => void saveSiteSkin(value)}
+              disabled={siteSkinBusy}
+              className="flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50"
+              style={{
+                borderColor: siteSkin === value ? "var(--color-accent)" : "var(--color-paper-3)",
+                color: siteSkin === value ? "var(--color-accent)" : "var(--color-ink-soft)",
+                backgroundColor:
+                  siteSkin === value ? "color-mix(in oklab, var(--color-accent) 8%, transparent)" : "transparent",
+                minHeight: 44,
+              }}
+              aria-pressed={siteSkin === value}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+        {siteSkinMsg && (
+          <p role="status" className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
+            {siteSkinMsg}
+          </p>
+        )}
+        <p className="text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+          Visitors who already picked a skin keep their own choice — this only sets the default.
+        </p>
       </SettingsSection>
 
       {/* Feature Toggles */}

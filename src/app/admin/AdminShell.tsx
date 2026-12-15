@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { AudioPlayerProvider } from "@/components/audio-player-context";
 import GlobalAudioPlayer from "@/components/global-audio-player";
-import { applyAdminTheme, readAdminTheme, restoreAppTheme } from "@/lib/admin-theme";
+import { applyAdminTheme, readAdminTheme, restoreAppTheme, applyAdminSkin, readAdminSkin, restoreAppSkin } from "@/lib/admin-theme";
 
 export type AdminTab = "overview" | "users" | "talks" | "recite" | "feedback" | "settings";
 
@@ -126,7 +126,9 @@ export function AdminShell({
   // when set to "system". On unmount, hand data-theme back to the app theme.
   useEffect(() => {
     const apply = () => applyAdminTheme(readAdminTheme());
+    const applySkin = () => applyAdminSkin(readAdminSkin());
     apply();
+    applySkin();
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     // Safari <14 and old Android WebViews only have addListener/removeListener.
     if (mq.addEventListener) mq.addEventListener("change", apply);
@@ -139,6 +141,7 @@ export function AdminShell({
       window.removeEventListener("storage", apply);
       window.removeEventListener("waqt:admin-theme", apply);
       restoreAppTheme();
+      restoreAppSkin();
     };
   }, []);
 

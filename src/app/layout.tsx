@@ -5,6 +5,7 @@ import "./globals.css";
 import { UISFXProvider } from "@/components/uisfx-provider";
 import NativeShellEnhancements from "@/components/native-shell-enhancements";
 import { SITE_URL } from "@/lib/site-config";
+import { getSiteSkin } from "@/lib/app-settings";
 
 const spectral = Spectral({
   variable: "--font-spectral",
@@ -124,7 +125,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // The nonce comes from middleware (x-nonce) and is also present in the
   // response CSP; Next.js applies the same nonce to its own boot scripts.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const themeScript = `(function(){try{var g=function(k){try{return localStorage.getItem(k)}catch(e){return null}},t=g("waqt:theme"),r=document.documentElement,d=${process.env.NODE_ENV === "development"};r.setAttribute("data-theme",t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light");var s=g("waqt:skin"),p=g("waqt:plat"),plat=/iPhone|iPad|iPod/.test(navigator.userAgent)?"ios":/Android/.test(navigator.userAgent)?"android":"none",q;if(p==="ios"||p==="android")plat=p;if(d){q=new URLSearchParams(location.search);var qs=q.get("skin");if(qs==="classic"||qs==="sketchbook")s=qs;var qp=q.get("plat");if(qp==="none"||qp==="ios"||qp==="android")plat=qp}var b=function(k,v){var x=g(k);return x==="1"||x==="true"?true:x==="0"||x==="false"?false:v};var sk=s==="classic"?"classic":"sketchbook";r.setAttribute("data-skin",sk);if(sk==="sketchbook"&&!document.getElementById("sketchbook-css")){var l=document.createElement("link");l.id="sketchbook-css";l.rel="stylesheet";l.href="/sketchbook.css?v=143";document.head.appendChild(l)}r.setAttribute("data-plat",plat);r.setAttribute("data-drawn",b("waqt:drawn",true)?"on":"off");r.setAttribute("data-font",g("waqt:font")==="serif"?"serif":"hand");r.setAttribute("data-size",g("waqt:size")==="regular"?"regular":"compact");r.setAttribute("data-colour",g("waqt:colour")==="ink"?"ink":"soft");r.setAttribute("data-calm",b("waqt:calm",false)?"on":"off")}catch(e){}})()`;
+  // Admin-chosen visitor default (app_settings.site_skin, cached 30s) —
+  // a user's own waqt:skin preference still wins.
+  const siteSkin = await getSiteSkin();
+  const themeScript = `(function(){try{var g=function(k){try{return localStorage.getItem(k)}catch(e){return null}},t=g("waqt:theme"),r=document.documentElement,d=${process.env.NODE_ENV === "development"};r.setAttribute("data-theme",t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light");var s=g("waqt:skin"),p=g("waqt:plat"),plat=/iPhone|iPad|iPod/.test(navigator.userAgent)?"ios":/Android/.test(navigator.userAgent)?"android":"none",q;if(p==="ios"||p==="android")plat=p;if(d){q=new URLSearchParams(location.search);var qs=q.get("skin");if(qs==="classic"||qs==="sketchbook")s=qs;var qp=q.get("plat");if(qp==="none"||qp==="ios"||qp==="android")plat=qp}var b=function(k,v){var x=g(k);return x==="1"||x==="true"?true:x==="0"||x==="false"?false:v};var sk=s==="classic"||s==="sketchbook"?s:"${siteSkin}";r.setAttribute("data-skin",sk);if(sk==="sketchbook"&&!document.getElementById("sketchbook-css")){var l=document.createElement("link");l.id="sketchbook-css";l.rel="stylesheet";l.href="/sketchbook.css?v=143";document.head.appendChild(l)}r.setAttribute("data-plat",plat);r.setAttribute("data-drawn",b("waqt:drawn",true)?"on":"off");r.setAttribute("data-font",g("waqt:font")==="serif"?"serif":"hand");r.setAttribute("data-size",g("waqt:size")==="regular"?"regular":"compact");r.setAttribute("data-colour",g("waqt:colour")==="ink"?"ink":"soft");r.setAttribute("data-calm",b("waqt:calm",false)?"on":"off")}catch(e){}})()`;
 
   return (
     <html
