@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     if (isHoneypotTripped({ website, company })) {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
-    if (renderedAt !== undefined && renderedAt !== -1 && isTimeTrapTripped(renderedAt, 2)) {
+    if (renderedAt !== undefined && renderedAt !== -1 && isTimeTrapTripped(renderedAt)) {
       return NextResponse.json(
         { error: "Please take a moment to fill out the form." },
         { status: 400 },

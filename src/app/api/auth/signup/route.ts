@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
   // ── Time-trap — bots submit in <2s ──
   // Note: renderedAt = -1 means the client hasn't mounted yet (useEffect hasn't run).
   // Treat -1 as valid (not a bot) to avoid false positives on fast connections.
-  if (renderedAt !== undefined && renderedAt !== -1 && isTimeTrapTripped(renderedAt, 2)) {
+  if (renderedAt !== undefined && renderedAt !== -1 && isTimeTrapTripped(renderedAt)) {
     return NextResponse.json(
       { error: "Please take a moment to fill out the form." },
       { status: 400 },

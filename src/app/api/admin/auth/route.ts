@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     // ── Time-trap — bots submit in <2s, humans can't type that fast ──
     // Note: renderedAt = -1 means the client hasn't mounted yet.
     // Treat -1 as valid to avoid false positives on fast connections.
-    if (renderedAt !== undefined && renderedAt !== -1 && isTimeTrapTripped(renderedAt, 2)) {
+    if (renderedAt !== undefined && renderedAt !== -1 && isTimeTrapTripped(renderedAt)) {
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 },

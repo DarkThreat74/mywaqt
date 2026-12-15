@@ -78,11 +78,14 @@ export function isHoneypotTripped(fields: Record<string, unknown>): boolean {
  * Missing or invalid renderedAt is treated as suspicious (bot omitted it).
  *
  * @param renderedAt - timestamp (ms) when the form was rendered, sent from client
- * @param minSeconds - minimum human-readable time expected (default 2s)
+ * @param minSeconds - minimum human-readable time expected (default 0.4s —
+ *   machine-speed only; password managers let humans legitimately submit
+ *   in under 2s, which is why the old 2s trap false-positived real users)
  * @returns true if the submission is suspiciously fast
  */
-export function isTimeTrapTripped(renderedAt: number | undefined, minSeconds = 2): boolean {
+export function isTimeTrapTripped(renderedAt: number | undefined, minSeconds = 0.4): boolean {
   if (!renderedAt || typeof renderedAt !== 'number') return true;
   const elapsed = (Date.now() - renderedAt) / 1000;
-  return elapsed < minSeconds;
+  // elapsed < 0 = client clock ahead of server — can't prove bot, pass.
+  return elapsed >= 0 && elapsed < minSeconds;
 }
