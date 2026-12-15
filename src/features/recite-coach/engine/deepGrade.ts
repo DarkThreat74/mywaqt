@@ -6,7 +6,7 @@
 // Requires the tester's engine assets to be installed (engineInstalled());
 // when they aren't, the report shows the style tier only and says so.
 
-import { engineInstalled, engineWorkerSource } from "@/features/quran-tester/engine";
+import { engineInstalled, engineWorkerSource, chosenTier } from "@/features/quran-tester/engine";
 import { borrowQtEngine, qtPost, releaseQtEngine, subscribeQt } from "@/features/quran-tester/session";
 
 export interface DeepIssue {
@@ -173,7 +173,7 @@ export async function gradeAudio(
           else if (m.type === "error" || m.type === "engine-dead") { clearTimeout(timer); handlers.delete(h); reject(new Error(m.message ?? "engine worker failed")); }
         };
         handlers.add(h);
-        worker.postMessage({ type: "init", sampleRate });
+        worker.postMessage({ type: "init", sampleRate, tier: chosenTier() });
       });
     }
 

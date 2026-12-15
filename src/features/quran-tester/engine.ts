@@ -38,14 +38,21 @@ const MODEL_TIERS = {
   full: { id: "tilawa-v3-full-c16-l256-int8", version: "1", bytes: 68_114_094 },
   lite: { id: "tilawa-v3-lite-c16-l256-int8", version: "1", bytes: 24_869_045 },
 } as const;
+export type EngineTier = keyof typeof MODEL_TIERS;
 const REF_BYTES = 8_517_268;
+
+/** What the setup sheet shows per tier: model + ref-v3, rounded. */
+export const TIER_INFO: Record<EngineTier, { label: string; mb: number; blurb: string }> = {
+  full: { label: "Full", mb: Math.round((68_114_094 + REF_BYTES) / 1e6), blurb: "Best accuracy — the reference model" },
+  lite: { label: "Lite", mb: Math.round((24_869_045 + REF_BYTES) / 1e6), blurb: "A third the size — for phones and small storage" },
+};
 
 // Assets come through our own /qt-dl/ proxy (tilawa.dev upstream — or our R2
 // mirror when volume grows). `file` is the SDK storage key so prefetch and
 // the worker's ModelStorage hit the same cache entry — and the SDK still
 // sha256-verifies whatever the proxy returned before booting.
-function buildAssets(): EngineAsset[] {
-  const t = MODEL_TIERS[preferredTier()];
+function buildAssets(tier: EngineTier): EngineAsset[] {
+  const t = MODEL_TIERS[tier];
   return [
     {
       file: `${t.id}@${t.version}/model.onnx`,
@@ -62,10 +69,47 @@ function buildAssets(): EngineAsset[] {
   ];
 }
 
-export const ENGINE_ASSETS: EngineAsset[] = buildAssets();
+/** Assets for a given tier — the setup sheet and downloadEngine both read
+ *  this so the size label can never drift from the real bytes. */
+export function tierAssets(tier: EngineTier): EngineAsset[] {
+  return buildAssets(tier);
+}
+
+export const ENGINE_ASSETS: EngineAsset[] = buildAssets(preferredTier());
 
 export const ENGINE_CACHE = "quran-tester-engine-v2";
 const LS_KEY = "qt:engine-installed";
+const LS_TIER = "qt:engine-tier";
+
+/** The tier the user actually installed (or would install by default). The
+ *  worker needs this — SDK autoTier on a phone would request the lite model
+ *  even when the user deliberately downloaded full. */
+export function chosenTier(): EngineTier {
+  try {
+    const t = localStorage.getItem(LS_TIER);
+    if (t === "full" || t === "lite") return t;
+  } catch { /* storage unavailable */ }
+  return preferredTier();
+}
+
+/** Which model file is actually in the bucket, or null. */
+async function presentTier(cache: Cache): Promise<EngineTier | null> {
+  for (const t of Object.keys(MODEL_TIERS) as EngineTier[]) {
+    const m = MODEL_TIERS[t];
+    const missing = await missingOrEmpty(cache, engineUrl({
+      file: `${m.id}@${m.version}/model.onnx`, url: "", bytes: m.bytes,
+    }));
+    if (!missing) return t;
+  }
+  return null;
+}
+
+/** Installed model tier, or null when nothing is installed. */
+export async function installedTier(): Promise<EngineTier | null> {
+  if (typeof caches === "undefined") return null;
+  if (localStorage.getItem(LS_KEY) !== "1") return null;
+  return presentTier(await caches.open(ENGINE_CACHE));
+}
 
 // ort WASM runtime + capture worklet + basmala font — vendored statics,
 // prefetched into the bucket so "installed" means truly offline-ready.
@@ -124,10 +168,13 @@ export async function engineInstalled(): Promise<boolean> {
   if (typeof caches === "undefined") return false;
   if (localStorage.getItem(LS_KEY) !== "1") return false;
   const cache = await caches.open(ENGINE_CACHE);
-  const engineOk = await Promise.all(
-    ENGINE_ASSETS.map((a) => missingOrEmpty(cache, engineUrl(a))),
-  );
-  if (engineOk.some(Boolean)) return false;
+  // Whichever model tier is present counts — the user picks at setup, and
+  // autoTier would otherwise reject a full install on a lite device.
+  const [refMissing, tier] = await Promise.all([
+    missingOrEmpty(cache, engineUrl({ file: "reference/ref-v3.json", url: "", bytes: REF_BYTES })),
+    presentTier(cache),
+  ]);
+  if (refMissing || !tier) return false;
   // Legacy installs predate the runtime prefetch — check those files too,
   // or an offline first-run would fail on a missing ort wasm/worklet.
   const runtimeOk = await Promise.all(
@@ -178,12 +225,14 @@ export async function engineWorkerSource(): Promise<string> {
  */
 export async function downloadEngine(
   onProgress: (doneBytes: number, totalBytes: number, current: string) => void,
+  tier: EngineTier = preferredTier(),
 ): Promise<void> {
-  const total = ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0);
+  const assets = buildAssets(tier);
+  const total = assets.reduce((s, a) => s + a.bytes, 0);
   let done = 0;
   const cache = await caches.open(ENGINE_CACHE);
 
-  for (const a of ENGINE_ASSETS) {
+  for (const a of assets) {
     if (await cache.match(engineUrl(a))) {
       done += a.bytes;
       continue;
@@ -243,7 +292,12 @@ export async function downloadEngine(
   // denial is normal (engagement heuristic) and harmless.
   try { await navigator.storage.persist(); } catch {}
 
+  // A tier switch leaves the other ~25-68MB model in the bucket — evict it.
+  const other = MODEL_TIERS[tier === "full" ? "lite" : "full"];
+  await cache.delete(engineUrl({ file: `${other.id}@${other.version}/model.onnx`, url: "", bytes: other.bytes }));
+
   localStorage.setItem(LS_KEY, "1");
+  try { localStorage.setItem(LS_TIER, tier); } catch {}
 }
 
 /**
@@ -270,6 +324,7 @@ export async function wipeQuranTesterData(): Promise<void> {
 
 export async function uninstallEngine(): Promise<void> {
   localStorage.removeItem(LS_KEY);
+  localStorage.removeItem(LS_TIER);
   if (typeof caches === "undefined") return;
   // Mushaf pages/fonts share this bucket via write-through — nuking the
   // whole bucket is correct (they re-download lazily on next view).
@@ -279,6 +334,6 @@ export async function uninstallEngine(): Promise<void> {
   const still = await engineInstalled();
   if (still) {
     const cache = await caches.open(ENGINE_CACHE);
-    for (const a of ENGINE_ASSETS) await cache.delete(engineUrl(a));
+    for (const a of [...buildAssets("full"), ...buildAssets("lite")]) await cache.delete(engineUrl(a));
   }
 }

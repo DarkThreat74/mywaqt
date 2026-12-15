@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpen, BookOpenCheck, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, HardDriveDownload, Home, ListChecks, Loader2, Mic, MicOff, Pause, Play, Settings, Square, Trash2, User2, X } from "lucide-react";
-import { ENGINE_ASSETS, downloadEngine, engineInstalled, wipeQuranTesterData } from "./engine";
+import { ENGINE_ASSETS, TIER_INFO, downloadEngine, engineInstalled, installedTier, preferredTier, wipeQuranTesterData, type EngineTier } from "./engine";
 import { loadAyahPages, loadBasmalaFont, loadMutashabihat, loadPage, loadPageFont, loadSurahMeta, warmMushaf, type AyahPages, type MushafPage, type SurahMetaEntry } from "./mushaf";
 import { removeMistakeAt, saveMistake, syncMistakes, type Mistake } from "./mistakes";
 import {
@@ -233,6 +233,8 @@ export default function QuranTesterClient() {
   const [online, setOnline] = useState(true);
   const [dl, setDl] = useState<{ done: number; total: number } | null>(null);
   const [dlError, setDlError] = useState<string | null>(null);
+  const [dlTier, setDlTier] = useState<EngineTier>(() => preferredTier());
+  const [installedModel, setInstalledModel] = useState<EngineTier | null>(null);
   const [viewMode, setViewMode] = useState<"mushaf" | "listener">("mushaf");
   const [setupOpen, setSetupOpen] = useState(false);
 
@@ -501,6 +503,7 @@ export default function QuranTesterClient() {
     engineInstalled()
       .then((ok) => {
         setInstalled(ok);
+        if (ok) installedTier().then(setInstalledModel).catch(() => {});
         // Load the 68MB model during page idle — pressing record is then
         // near-instant instead of a multi-second warmup. Also keep the
         // background mushaf warm flowing (resumable watermark) so every
@@ -959,10 +962,12 @@ export default function QuranTesterClient() {
 
   async function install() {
     setDlError(null);
-    setDl({ done: 0, total: ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) });
+    const tierBytes = TIER_INFO[dlTier].mb * 1e6;
+    setDl({ done: 0, total: tierBytes });
     try {
-      await downloadEngine((done, total) => setDl({ done, total }));
+      await downloadEngine((done, total) => setDl({ done, total }), dlTier);
       setInstalled(true);
+      setInstalledModel(dlTier);
       setSetupOpen(false);
       warmQt();
       warmMushaf();
@@ -979,6 +984,7 @@ export default function QuranTesterClient() {
       await wipeQuranTesterData(); // engine bucket + mushaf + fonts + QT idb/localStorage
       const gone = !(await engineInstalled());
       setInstalled(!gone);
+      if (gone) setInstalledModel(null);
       if (!gone) setMicError("Engine could not be fully removed — clear site data in browser settings.");
     } catch {
       setMicError("Remove failed — clear site data in browser settings.");
@@ -2056,7 +2062,7 @@ export default function QuranTesterClient() {
                 Recitation engine not downloaded
               </span>
               <span className="block text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
-                Tap to set up — ~{Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB, once, fully offline after.
+                Tap to set up — Lite ~{TIER_INFO.lite.mb}MB or Full ~{TIER_INFO.full.mb}MB, once, fully offline after.
               </span>
             </span>
           </button>
@@ -2502,9 +2508,36 @@ export default function QuranTesterClient() {
               Download the recitation engine
             </p>
             <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
-              ~{Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB, downloaded once. Your voice is processed entirely on this
+              Downloaded once. Your voice is processed entirely on this
               device — audio never leaves your phone, works fully offline.
             </p>
+            {dl ? null : (
+              <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Engine size">
+                {(Object.keys(TIER_INFO) as EngineTier[]).map((t) => {
+                  const info = TIER_INFO[t];
+                  const on = dlTier === t;
+                  return (
+                    <button
+                      key={t}
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setDlTier(t)}
+                      className="rounded-2xl border px-3 py-2.5 text-left transition-colors"
+                      style={{
+                        borderColor: on ? "var(--color-accent)" : "var(--color-paper-3)",
+                        borderWidth: on ? 2 : 1,
+                        backgroundColor: on ? "color-mix(in oklab, var(--color-accent) 7%, var(--color-paper))" : "var(--color-paper)",
+                      }}
+                    >
+                      <span className="block text-sm font-bold" style={{ color: "var(--color-ink)" }}>
+                        {info.label} <span className="font-semibold tabular-nums" style={{ color: "var(--color-ink-muted)" }}>~{info.mb}MB</span>
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-snug" style={{ color: "var(--color-ink-muted)" }}>{info.blurb}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {dl ? (
               <div className="mt-5">
                 <div className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }}>
@@ -2523,7 +2556,7 @@ export default function QuranTesterClient() {
                 className="mt-5 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-opacity [@media(hover:hover)]:hover:opacity-80"
                 style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
               >
-                <Download className="h-4 w-4" /> Download engine
+                <Download className="h-4 w-4" /> Download {TIER_INFO[dlTier].label} · ~{TIER_INFO[dlTier].mb}MB
               </button>
             )}
             {dlError && (
@@ -2733,7 +2766,7 @@ export default function QuranTesterClient() {
                 <div className="flex items-center gap-2">
                   <HardDriveDownload className="h-4 w-4 shrink-0" style={{ color: "var(--color-ink-muted)" }} />
                   <p className="flex-1 text-xs font-semibold" style={{ color: "var(--color-ink)" }}>
-                    Recitation engine · {Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB
+                    Recitation engine · {installedModel ? `${TIER_INFO[installedModel].label} · ~${TIER_INFO[installedModel].mb}MB` : `~${Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB`}
                   </p>
                   <button
                     onClick={() => {

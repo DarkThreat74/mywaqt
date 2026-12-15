@@ -506,7 +506,7 @@ async function loadRefIndex(): Promise<ReferenceIndex | null> {
   return null;
 }
 
-async function init(sampleRate: number) {
+async function init(sampleRate: number, tier?: string) {
   // Re-init must still adopt the live AudioContext's rate — a warm ctx at
   // 48k followed by a recite ctx at 44.1k would otherwise resample wrong.
   sourceRate = sampleRate;
@@ -531,7 +531,9 @@ async function init(sampleRate: number) {
       self.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined"
         ? Math.min(4, navigator.hardwareConcurrency || 4)
         : 1,
-    tier: "auto",
+    // The page tells us which model the user actually installed — "auto"
+    // would request the wrong tier's file on a deliberately-chosen install.
+    tier: tier === "full" || tier === "lite" ? tier : "auto",
     // Keeps session.evidence() — the phoneme stream + multi-head posteriors
     // the stop-dump and deep-grade measurements read.
     recordEvidence: true,
@@ -639,7 +641,7 @@ self.onmessage = (e: MessageEvent) => {
               capacity: m.ringCapacity,
             }
           : null;
-        await init(m.sampleRate);
+        await init(m.sampleRate, m.tier as string | undefined);
       } else if (m.type === "audio") {
         // Capture the rate at enqueue — the engine's sourceRate can change
         // on re-init while old chunks still wait.

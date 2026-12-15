@@ -5,7 +5,7 @@ import { isNativeApp } from "@/lib/native-bridge";
 
 // Must match CACHE_VERSION in public/sw.js — a mismatch makes the client
 // unregister the worker and reload forever.
-const EXPECTED_SW_VERSION = "waqt-v141";
+const EXPECTED_SW_VERSION = "waqt-v142";
 
 /**
  * Registers the service worker and handles:

@@ -5,7 +5,7 @@
  * state and flashes on suspects wherever you are in the app.
  */
 
-import { engineAsset } from "./engine";
+import { engineAsset, chosenTier } from "./engine";
 
 export type QtListen = "idle" | "warming" | "listening" | "paused";
 
@@ -95,7 +95,7 @@ function recycleWorker(reason: "stall" | "post-session") {
     warmQt(); // pre-load the replacement during idle
   } else {
     const nw = ensureWorker();
-    nw?.postMessage({ type: "init", sampleRate: workerRate || 16000 });
+    nw?.postMessage({ type: "init", sampleRate: workerRate || 16000, tier: chosenTier() });
     // A fresh worker boots with takeId=0 — without this its events carry the
     // wrong epoch and the page drops every one of them: recycled = deaf.
     nw?.postMessage({ type: "reset", take: takeId });
@@ -345,7 +345,7 @@ export function warmQt() {
         if (!worker) return;
         const ctx = new AudioContext();
         workerRate = ctx.sampleRate;
-        worker.postMessage({ type: "init", sampleRate: ctx.sampleRate });
+        worker.postMessage({ type: "init", sampleRate: ctx.sampleRate, tier: chosenTier() });
         void ctx.close();
         // Warm has no watchdog elsewhere — a worker that loads but never
         // posts ready (empty/poisoned bundle) would sit as a ghost forever.
@@ -555,7 +555,7 @@ async function rescueWorker(): Promise<boolean> {
     worker = spawnWorker(URL.createObjectURL(blob));
     // The dead worker may have taken an init with it — replay so a mid-warm
     // startQt isn't stuck waiting on a ready that never arrives.
-    if (workerRate) worker.postMessage({ type: "init", sampleRate: workerRate });
+    if (workerRate) worker.postMessage({ type: "init", sampleRate: workerRate, tier: chosenTier() });
     worker.postMessage({ type: "reset", take: takeId });
     return true;
   } catch {
@@ -753,6 +753,7 @@ export async function startQt(): Promise<void> {
   worker?.postMessage({
     type: "init",
     sampleRate: ctx.sampleRate,
+    tier: chosenTier(),
     audioRing: audioRing?.sab ?? null,
     ringCapacity: audioRing?.capacity ?? 0,
   });
