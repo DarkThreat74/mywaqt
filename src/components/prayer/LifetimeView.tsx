@@ -40,7 +40,8 @@ function cellColor(cell: { state: CellState; intensity?: number; pct?: number | 
     case "neutral":
       return "color-mix(in srgb, var(--color-paper-3) 70%, var(--color-paper))";
     case "filled":
-      return "color-mix(in srgb, var(--color-success) 45%, var(--color-paper))";
+      // Made-up qada is prayed too — same green as a full tracked day.
+      return "var(--color-success)";
     case "owed": {
       const a = 30 + Math.round((cell.intensity ?? 0) * 60);
       return `color-mix(in srgb, var(--color-error) ${a}%, var(--color-paper))`;
@@ -131,7 +132,8 @@ export default function LifetimeView({ analytics, onSetupQadaa, onBalighDone }: 
   const denom = Math.max(1, totals.totalPrayed + totals.madeUp + totals.owedRemaining);
   const segs = [
     { label: "prayed", value: totals.totalPrayed, color: "var(--color-success)" },
-    { label: "made up", value: totals.madeUp, color: "color-mix(in srgb, var(--color-success) 55%, var(--color-paper-2))" },
+    // Once it's made up it's prayed — same green, no second-class shade.
+    { label: "made up", value: totals.madeUp, color: "var(--color-success)" },
     { label: "still owed", value: totals.owedRemaining, color: "var(--color-warmth)" },
   ];
   const segSum = segs.reduce((s, x) => s + Math.min(x.value, denom), 0);

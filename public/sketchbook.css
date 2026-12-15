@@ -719,27 +719,8 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] main :is(div, sect
   border-radius: var(--wa) !important;
 }
 
-/* The prototype keeps the small moon doodle in the app chrome. */
-html[data-skin="sketchbook"] [data-app-root] header.app-chrome > div:last-child::before,
-html[data-skin="sketchbook"] [data-app-root] aside.app-chrome > div:first-child::after {
-  content: "";
-  display: inline-block;
-  width: 22px;
-  height: 22px;
-  margin-right: 6px;
-  vertical-align: middle;
-  background: url("/assets/sketchbook/doodles/moon.svg") center/contain no-repeat;
-}
-
-html[data-skin="sketchbook"] [data-app-root] aside.app-chrome > div:first-child::after {
-  margin-right: 0;
-  margin-left: auto;
-}
-
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] header.app-chrome > div:last-child::before,
-html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] aside.app-chrome > div:first-child::after {
-  filter: url(#roughS);
-}
+/* The chrome sky glyph is the live <LiveSkyGlyph> component now — it tracks
+   the real sun arc, so the static moon doodle was removed. */
 
 /* Inputs, table-like rows, and list separators get the wavy rule rather than
    hairline rectangles. */

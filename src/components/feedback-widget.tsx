@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { usePathname, useSearchParams } from "next/navigation";
 import { MessageSquarePlus, X, Send, Check } from "lucide-react";
 
@@ -127,11 +126,14 @@ export default function FeedbackWidget() {
         </div>
       </button>
 
-      {/* Panel — portaled to body so the bell dropdown's transform can't
-          trap this fixed element inside itself */}
-      {open && createPortal(
+      {/* Panel — expands inline inside the bell dropdown, below the trigger
+          row. It used to be a fixed portal anchored under the top bar, which
+          dropped it straight onto the live notification toasts. In flow it
+          can never overlap anything — and the dropdown's backdrop-blur can
+          no longer trap it. */}
+      {open && (
         <div
-          className="feedback-panel fixed z-[95] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border p-4 shadow-2xl"
+          className="feedback-panel border-t p-4"
           style={{
             borderColor: "var(--color-paper-3)",
             backgroundColor: "var(--color-paper)",
@@ -206,19 +208,11 @@ export default function FeedbackWidget() {
               )}
             </>
           )}
-        </div>,
-        document.body,
+        </div>
       )}
 
       <style>{`
         @keyframes feedback-pop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
-        /* Mobile: drops from under the top bar, centered via auto margins
-           (a translateX would fight the pop animation's transform) */
-        .feedback-panel{left:0;right:0;margin-inline:auto;top:calc(env(safe-area-inset-top) + 3.5rem);max-height:calc(100dvh - 120px);overflow-y:auto}
-        /* Desktop: bell sits in the bottom-left rail — open just above it */
-        @media(min-width:1024px){
-          .feedback-panel{left:16px;transform:none;top:auto;bottom:calc(4.5rem + env(safe-area-inset-bottom))}
-        }
       `}</style>
     </>
   );

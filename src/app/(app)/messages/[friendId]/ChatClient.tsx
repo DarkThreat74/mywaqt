@@ -43,6 +43,11 @@ export default function ChatClient({ friendId }: { friendId: string }) {
   // A sealed card opening: the paper-motion envelope plays first, then the
   // card appears. Held separately so the overlay can show either stage.
   const [envelopeStage, setEnvelopeStage] = useState<Msg | null>(null);
+  // Sealed ids stick until the reader taps — markRead() stamps readAt
+  // server-side on load, so the next poll would otherwise unseal every
+  // card without the envelope ever playing.
+  const sealedRef = useRef<Set<string>>(new Set());
+  const [sealedIds, setSealedIds] = useState<ReadonlySet<string>>(new Set());
 
   // After the envelope finishes its open animation the card takes over.
   useEffect(() => {
@@ -134,6 +139,14 @@ export default function ChatClient({ friendId }: { friendId: string }) {
         const merged = [...byId.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
         return [...merged.filter((m) => !m.optimistic), ...pending];
       });
+      let sealChanged = false;
+      for (const m of data.messages) {
+        if (m.senderId === friendId && !m.readAt && !sealedRef.current.has(m.id)) {
+          sealedRef.current.add(m.id);
+          sealChanged = true;
+        }
+      }
+      if (sealChanged) setSealedIds(new Set(sealedRef.current));
       const newIncoming = data.messages.filter((m) => m.senderId === friendId).length;
       // Since-polls return only the delta — play on any new incoming row.
       if (lastIncoming.current >= 0 ? newIncoming > 0 : false) play("notification");
@@ -389,8 +402,13 @@ export default function ChatClient({ friendId }: { friendId: string }) {
               messages={messages}
               me={me}
               friendName={friend?.name ?? "them"}
+              sealedIds={sealedIds}
               onOpen={setOpenCard}
-              onUnseal={setEnvelopeStage}
+              onUnseal={(m) => {
+                sealedRef.current.delete(m.id);
+                setSealedIds(new Set(sealedRef.current));
+                setEnvelopeStage(m);
+              }}
               onReply={setReplyTo}
               onRetry={retry}
             />
@@ -591,10 +609,13 @@ export default function ChatClient({ friendId }: { friendId: string }) {
    remains the complete ledger. ── */
 const DESK_CAP = 30;
 
-function PostcardDesk({ messages, me, friendName, onOpen, onUnseal, onReply, onRetry }: {
+function PostcardDesk({ messages, me, friendName, sealedIds, onOpen, onUnseal, onReply, onRetry }: {
   messages: Msg[];
   me: string;
   friendName: string;
+  /** ids the parent saw arrive unread — they stay sealed until tapped,
+   *  even after the server stamps readAt. */
+  sealedIds: ReadonlySet<string>;
   onOpen: (m: Msg) => void;
   onUnseal: (m: Msg) => void;
   onReply: (m: Msg) => void;
@@ -609,7 +630,7 @@ function PostcardDesk({ messages, me, friendName, onOpen, onUnseal, onReply, onR
     <div className="space-y-4 pb-2">
       {shown.map((m, i) => {
         const own = m.optimistic || m.senderId === me;
-        const sealed = !own && !m.readAt && !m.deleted && !openedIds.has(m.id);
+        const sealed = !own && !m.deleted && sealedIds.has(m.id) && !openedIds.has(m.id);
         return (
           <div key={m.id}>
             {sealed ? (

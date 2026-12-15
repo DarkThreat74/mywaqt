@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Clock, Layers, Ruler, Smartphone } from "lucide-react";
-import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, setScrollCounterEnabled, isScrollPillEnabled, setScrollPillEnabled, getCountedApps, setCountedApps, requestShieldSync, type ScrollDayStats } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, setScrollCounterEnabled, isScrollPillEnabled, setScrollPillEnabled, getCountedApps, setCountedApps, requestShieldSync, getShieldStatus, openShieldSetting, type ScrollDayStats } from "@/lib/salah-shield-native";
 
 const APP_NAMES: Record<string, string> = {
   "com.instagram.android": "Instagram", "com.instagram.lite": "Instagram Lite",
@@ -56,6 +56,7 @@ type ServerDay = {
 export default function ScrollClient() {
   const [native, setNative] = useState<boolean | null>(null);
   const [usageAccess, setUsageAccess] = useState(false);
+  const [a11yOn, setA11yOn] = useState<boolean | null>(null);
   const [counterOn, setCounterOn] = useState(true);
   const [pillOn, setPillOn] = useState(true);
   const [showApps, setShowApps] = useState(false);
@@ -79,6 +80,8 @@ export default function ScrollClient() {
       if (!live) return;
       setNative(ok);
       if (!ok) return;
+      const st = await getShieldStatus();
+      if (live) setA11yOn(st?.accessibility ?? null);
       const s = await getScrollStats();
       if (!live || !s) return;
       setUsageAccess(Boolean(s.usageAccess));
@@ -222,6 +225,26 @@ export default function ScrollClient() {
           <p className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>How far your thumb travelled today</p>
         </div>
       </div>
+
+      {/* The meter itself is dead — the accessibility service is the thing
+          that watches foreground scrolls; without it nothing is ever
+          counted and the page reads "measuring…" forever. */}
+      {a11yOn === false && (
+        <div className="mt-3 rounded-2xl border p-3.5" style={{ borderColor: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 6%, var(--color-paper))" }}>
+          <p className="text-xs font-medium">The meter is off</p>
+          <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+            Waqt counts scrolls through its accessibility service — it&apos;s off, so nothing is being measured. Turn it on and feeds start counting within minutes.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button onClick={() => void openShieldSetting("accessibility")} className="rounded-lg px-3 py-1.5 text-[11px] font-semibold" style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>
+              Turn on the service
+            </button>
+            <button onClick={() => void openShieldSetting("restrictedAccess")} className="rounded-lg border px-3 py-1.5 text-[11px] font-semibold" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
+              Allow restricted settings
+            </button>
+          </div>
+        </div>
+      )}
 
       {!usageAccess && (
         <div className="mt-3 rounded-2xl border p-3.5" style={{ borderColor: "var(--color-accent)", backgroundColor: "color-mix(in oklab, var(--color-accent) 6%, var(--color-paper))" }}>

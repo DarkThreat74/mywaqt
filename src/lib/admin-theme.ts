@@ -47,7 +47,7 @@ export function applyAdminSkin(s: AdminSkin) {
     const l = document.createElement("link");
     l.id = "sketchbook-css";
     l.rel = "stylesheet";
-    l.href = "/sketchbook.css?v=143";
+    l.href = "/sketchbook.css?v=144";
     document.head.appendChild(l);
   }
 }

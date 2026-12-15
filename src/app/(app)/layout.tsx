@@ -38,6 +38,7 @@ import ShellMode from "@/components/shell-mode";
 import Deferred from "@/components/deferred";
 import SalahGuardSync from "@/components/salah-guard-sync";
 import SketchbookFx from "@/components/sketchbook-fx";
+import LiveSkyGlyph from "@/components/sky-glyph";
 
 // Force dynamic — prevents static prerender + CSP nonce conflicts
 export const dynamic = "force-dynamic";
@@ -192,6 +193,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             Waqt
           </Link>
           <OfflineDot />
+          <span className="ml-auto"><LiveSkyGlyph /></span>
         </div>
 
         <nav className="flex flex-1 flex-col gap-1 px-3" aria-label="Main">
@@ -222,6 +224,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <OfflineDot />
           </Link>
           <div className="sk-ib">
+            <LiveSkyGlyph />
             <NotificationBell feedbackEnabled={feedbackEnabled} />
             <ToolsMenu />
           </div>
@@ -243,6 +246,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <OfflineDot />
           </span>
           <div className="flex items-center gap-1">
+            <LiveSkyGlyph />
             <NotificationBell feedbackEnabled={feedbackEnabled} />
             <ToolsMenu />
           </div>

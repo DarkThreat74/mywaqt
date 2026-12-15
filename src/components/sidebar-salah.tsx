@@ -14,59 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Ban } from "lucide-react";
 import { activeMakruh, makruhWindows, type PrayerTimings } from "@/lib/prayer/checkin";
-
-/** Time-of-day glyph: a sun riding its arc between sunrise and maghrib —
- *  dawn low at the horizon, high at midday, sinking toward dusk; a crescent
- *  + star once the sun is down. Mirrors the actual sky, not a static moon. */
-function DayPhaseIcon({ times, now }: { times: Record<string, string> | null; now: number }) {
-  const toTs = (hhmm?: string) => {
-    if (!hhmm) return NaN;
-    const [h, m] = hhmm.split(":").map(Number);
-    const d = new Date(now);
-    d.setHours(h, m, 0, 0);
-    return d.getTime();
-  };
-  // Sunrise→maghrib is the sun's arc. Missing times → clock fallback
-  // (6:00–18:00).
-  const rise = toTs(times?.sunrise);
-  const set = toTs(times?.maghrib);
-  const dayStart = Number.isNaN(rise) ? toTs("06:00") : rise;
-  const dayEnd = Number.isNaN(set) ? toTs("18:00") : set;
-
-  const isDay = now >= dayStart && now < dayEnd;
-  if (!isDay) {
-    // Crescent + star — night.
-    return (
-      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-        <path d="M15.5 4a8 8 0 1 0 4.5 13.5A7 7 0 0 1 15.5 4z" />
-        <path d="M18 5.5l.55 1.45L20 7.5l-1.45.55L18 9.5l-.55-1.45L16 7.5l1.45-.55z" fill="currentColor" stroke="none" />
-      </svg>
-    );
-  }
-  // Sun position on a half-arc: 0 = rising at the horizon, 1 = setting.
-  const p = Math.min(1, Math.max(0, (now - dayStart) / (dayEnd - dayStart)));
-  const a = Math.PI * (1 - p);
-  const cx = 12 + 7.5 * Math.cos(a);
-  const cy = 17.5 - 7.5 * Math.sin(a);
-  const high = Math.sin(a); // 0 at horizon → 1 at zenith
-  return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      {/* horizon */}
-      <path d="M2 18h20" opacity="0.45" />
-      {/* faint full arc the sun travels */}
-      <path d="M4.5 18A7.5 7.5 0 0 1 19.5 18" opacity="0.25" strokeDasharray="1.6 2.4" />
-      {/* rays only appear as the sun climbs */}
-      {high > 0.55 && (
-        <>
-          <path d={`M${cx} ${cy - 6.2}v-2`} />
-          <path d={`M${cx - 5.2} ${cy - 3.4}l-1.5 -1.5`} />
-          <path d={`M${cx + 5.2} ${cy - 3.4}l1.5 -1.5`} />
-        </>
-      )}
-      <circle cx={cx} cy={cy} r="3.4" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
+import { DayPhaseIcon } from "@/components/sky-glyph";
 
 const LABEL: Record<string, string> = {
   fajr: "Fajr", dhuhr: "Zuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha",
