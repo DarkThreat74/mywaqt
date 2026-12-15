@@ -191,6 +191,16 @@ public class SalahShieldPlugin extends Plugin {
                 edit.putStringSet("blocked_apps", set);
             }
         } catch (Exception ignored) {}
+        // Counted-apps picker — same StringSet override the service uses
+        // for blocked_apps. Absent = built-in feed list.
+        try {
+            org.json.JSONArray counted = data.optJSONArray("countedApps");
+            if (counted != null) {
+                java.util.Set<String> set = new java.util.HashSet<>();
+                for (int i = 0; i < counted.length(); i++) set.add(counted.optString(i));
+                edit.putStringSet("counted_apps", set);
+            }
+        } catch (Exception ignored) {}
         if (data.has("scrollCounter")) {
             edit.putBoolean("scroll_counter", data.optBoolean("scrollCounter", true));
         }
@@ -255,7 +265,10 @@ public class SalahShieldPlugin extends Plugin {
     public void requestUsageAccess(PluginCall call) {
         Context ctx = getContext();
         try {
-            Intent i = new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            // package: URI lands on this app's row where the OEM honors it
+            // (MIUI, One UI); stock ignores it and shows the list.
+            Intent i = new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                    Uri.parse("package:" + ctx.getPackageName()))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             Activity act = getActivity();
             if (act != null) act.startActivity(i); else ctx.startActivity(i);

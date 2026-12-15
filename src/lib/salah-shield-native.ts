@@ -101,6 +101,7 @@ export async function syncShieldSchedule(payload: {
   blockedApps?: string[];
   scrollCounter?: boolean;
   scrollPill?: boolean;
+  countedApps?: string[];
   theme?: string;
 }): Promise<void> {
   const p = await getPlugin();
@@ -257,6 +258,24 @@ export function isScrollPillEnabled(): boolean {
 }
 export function setScrollPillEnabled(on: boolean): void {
   try { localStorage.setItem(SCROLL_PILL_KEY, on ? "1" : "0"); } catch { /* ignore */ }
+}
+
+// Counted apps — null = the built-in feed list. Mirrors the blocked-apps
+// override pattern; the service reads the synced StringSet.
+const COUNTED_APPS_KEY = "waqt:scroll-counted-apps";
+export function getCountedApps(): string[] | null {
+  try {
+    const raw = localStorage.getItem(COUNTED_APPS_KEY);
+    if (!raw) return null;
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((s) => typeof s === "string") : null;
+  } catch { return null; }
+}
+export function setCountedApps(pkgs: string[] | null): void {
+  try {
+    if (pkgs === null) localStorage.removeItem(COUNTED_APPS_KEY);
+    else localStorage.setItem(COUNTED_APPS_KEY, JSON.stringify(pkgs));
+  } catch { /* ignore */ }
 }
 
 /** Ask the guard-sync component to re-push prefs now (counter/pill toggles). */

@@ -193,6 +193,20 @@ public class ShieldAccessibilityService extends AccessibilityService {
         return prefs().getBoolean("scroll_counter", true);
     }
 
+    /** Which packages count — user-edited "counted_apps" set when synced,
+     *  else the built-in feed list. Mirrors isBlocked's override pattern. */
+    private boolean isCounted(String pkg) {
+        Set<String> custom = prefs().getStringSet("counted_apps", null);
+        if (custom != null && !custom.isEmpty()) return custom.contains(pkg);
+        return SCROLL_APPS.contains(pkg);
+    }
+    private static boolean isCounted(android.content.Context ctx, String pkg) {
+        Set<String> custom = ctx.getSharedPreferences(SalahShieldPlugin.PREFS, MODE_PRIVATE)
+                .getStringSet("counted_apps", null);
+        if (custom != null && !custom.isEmpty()) return custom.contains(pkg);
+        return SCROLL_APPS.contains(pkg);
+    }
+
     private static String todayKey() {
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
     }
@@ -492,7 +506,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
                     continue;
                 }
                 String pkg = e.getPackageName();
-                if (pkg == null || !SCROLL_APPS.contains(pkg)) continue;
+                if (pkg == null || !isCounted(ctx, pkg)) continue;
                 int act = active.containsKey(pkg) ? active.get(pkg) : 0;
                 if (type == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
                     // RESUMED — deprecated alias; same constant, fires per activity
@@ -673,8 +687,8 @@ public class ShieldAccessibilityService extends AccessibilityService {
                 saveToday(day);
             } catch (Exception ignored) {}
         }
-        fgPkg = SCROLL_APPS.contains(pkg) ? pkg : null;
-        fgSince = SCROLL_APPS.contains(pkg) ? now : 0;
+        fgPkg = isCounted(pkg) ? pkg : null;
+        fgSince = isCounted(pkg) ? now : 0;
         // Periodic flush so feed time lands even while the user watches one
         // long card without scrolling — and survives a service kill.
         handler.removeCallbacks(flushTick);
@@ -867,7 +881,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
         // Any window change can end the pill's context — leaving the app, or
         // entering a non-feed screen in the same app. Evaluate after a short
         // hysteresis so transient window events can't flicker it away.
-        if (!SCROLL_APPS.contains(pkg) || !inFeedContext() || !counterEnabled()) {
+        if (!isCounted(pkg) || !inFeedContext() || !counterEnabled()) {
             handler.removeCallbacks(evaluateHide);
             handler.postDelayed(evaluateHide, HIDE_HYSTERESIS_MS);
         }
@@ -928,14 +942,14 @@ public class ShieldAccessibilityService extends AccessibilityService {
                 tickCounter(pkg);
                 // Show as soon as a counted app is in front on a feed-ish
                 // screen — not only after the first scroll event.
-                if (counterEnabled() && SCROLL_APPS.contains(pkg) && inFeedContext()) {
+                if (counterEnabled() && isCounted(pkg) && inFeedContext()) {
                     try { showCounter(todayStats().optInt("total")); } catch (Exception ignored) {}
                     handler.removeCallbacks(evaluateHide);
                 }
             }
-        } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED && SCROLL_APPS.contains(pkg)) {
+        } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED && isCounted(pkg)) {
             countScroll(pkg, event);
-        } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED && SCROLL_APPS.contains(pkg)) {
+        } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED && isCounted(pkg)) {
             // Taps (like/save/sound) are input too — watching a reel without
             // swiping is still feed time. Content-change events are
             // deliberately excluded: players emit them constantly.
@@ -1037,24 +1051,32 @@ public class ShieldAccessibilityService extends AccessibilityService {
         overlayEndsAtMs = endsAtMs;
         String pretty = prayerName.substring(0, 1).toUpperCase(Locale.US) + prayerName.substring(1);
 
+        // Same synced skin the pill uses — a paper-sketchbook gate for the
+        // field-notebook theme, dark ink otherwise.
+        boolean sketch = "sketchbook".equals(prefs().getString("counter_skin", "classic"));
+        int bgCol = sketch ? Color.parseColor("#f1ebdd") : Color.parseColor("#1a1815");
+        int inkCol = sketch ? Color.parseColor("#1f1a14") : Color.parseColor("#efe8dd");
+        int mutCol = sketch ? Color.parseColor("#6b6252") : Color.parseColor("#a89d8f");
+        int accCol = sketch ? Color.parseColor("#8a4b2e") : Color.parseColor("#b9a88a");
+        int dimCol = sketch ? Color.parseColor("#9a9080") : Color.parseColor("#6f675e");
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setPadding(dp(32), dp(32), dp(32), dp(32));
-        // Waqt paper — dark warm ink, matches the app's night palette.
-        root.setBackgroundColor(Color.parseColor("#1a1815"));
+        root.setBackgroundColor(bgCol);
 
         TextView title = new TextView(this);
         title.setText(pretty + " is due");
-        title.setTextColor(Color.parseColor("#efe8dd"));
+        title.setTextColor(inkCol);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(sketch ? Typeface.SERIF : Typeface.DEFAULT_BOLD, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
         TextView sub = new TextView(this);
         sub.setText("Salah Shield is on. Mark it prayed in Waqt to continue.");
-        sub.setTextColor(Color.parseColor("#a89d8f"));
+        sub.setTextColor(mutCol);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         sub.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
@@ -1063,7 +1085,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
         root.addView(sub, sp);
 
         countdownView = new TextView(this);
-        countdownView.setTextColor(Color.parseColor("#b9a88a"));
+        countdownView.setTextColor(accCol);
         countdownView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         countdownView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
@@ -1075,10 +1097,10 @@ public class ShieldAccessibilityService extends AccessibilityService {
         btn.setText("Open Waqt — mark it prayed");
         btn.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#b9a88a"));
+        bg.setColor(accCol);
         bg.setCornerRadius(dp(14));
         btn.setBackground(bg);
-        btn.setTextColor(Color.parseColor("#1a1815"));
+        btn.setTextColor(bgCol);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         bp.setMargins(0, dp(32), 0, 0);
@@ -1097,7 +1119,7 @@ public class ShieldAccessibilityService extends AccessibilityService {
         // (name:endMs) so it can't silently unshield future prayers.
         TextView bypass = new TextView(this);
         bypass.setText("bypass");
-        bypass.setTextColor(Color.parseColor("#6f675e"));
+        bypass.setTextColor(dimCol);
         bypass.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         bypass.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams byp = new LinearLayout.LayoutParams(

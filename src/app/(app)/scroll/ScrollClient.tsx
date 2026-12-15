@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Clock, Layers, Ruler, Smartphone } from "lucide-react";
-import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, setScrollCounterEnabled, isScrollPillEnabled, setScrollPillEnabled, requestShieldSync, type ScrollDayStats } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, getScrollStats, pushScrollStats, requestUsageAccess, setScrollCounterEnabled, isScrollPillEnabled, setScrollPillEnabled, getCountedApps, setCountedApps, requestShieldSync, type ScrollDayStats } from "@/lib/salah-shield-native";
 
 const APP_NAMES: Record<string, string> = {
   "com.instagram.android": "Instagram", "com.instagram.lite": "Instagram Lite",
@@ -57,6 +57,8 @@ export default function ScrollClient() {
   const [usageAccess, setUsageAccess] = useState(false);
   const [counterOn, setCounterOn] = useState(true);
   const [pillOn, setPillOn] = useState(true);
+  const [showApps, setShowApps] = useState(false);
+  const [counted, setCounted] = useState<Set<string> | null>(null);
   const [today, setToday] = useState<ScrollDayStats | null>(null);
   const [localHist, setLocalHist] = useState<Record<string, ScrollDayStats>>({});
   const [serverDays, setServerDays] = useState<ServerDay[]>([]);
@@ -81,6 +83,8 @@ export default function ScrollClient() {
       setUsageAccess(Boolean(s.usageAccess));
       setCounterOn(s.enabled !== false);
       setPillOn(isScrollPillEnabled());
+      const ca = getCountedApps();
+      setCounted(ca === null ? null : new Set(ca));
       setToday(s.today);
       setLocalHist(s.history);
       setStamp(new Date());
@@ -159,6 +163,16 @@ export default function ScrollClient() {
   const paceM = todayM != null && todayM >= 5
     ? (todayM / Math.max(60, stamp ? stamp.getHours() * 60 + stamp.getMinutes() : new Date().getHours() * 60 + new Date().getMinutes())) * 1440
     : null;
+
+  const toggleCounted = (pkg: string) => {
+    // null → full default list minus the tapped app.
+    const next = new Set(counted ?? Object.keys(APP_NAMES));
+    if (next.has(pkg)) next.delete(pkg); else next.add(pkg);
+    const arr = [...next];
+    setCountedApps(arr);
+    setCounted(next);
+    requestShieldSync();
+  };
 
   const saveTarget = (v: number | null) => {
     setTargetM(v);
@@ -410,6 +424,34 @@ export default function ScrollClient() {
             >
               <span className="absolute top-0.5 h-5 w-5 rounded-full transition-[left]" style={{ backgroundColor: "var(--color-paper)", left: counterOn ? "22px" : "2px" }} />
             </button>
+          </div>
+
+          {/* Which apps count — unset = the full built-in feed list. */}
+          <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--color-paper-3)" }}>
+            <button onClick={() => setShowApps((v) => !v)} className="flex w-full items-center justify-between text-xs font-medium">
+              <span>Counted apps{counted ? ` · ${counted.size}` : " · all feeds"}</span>
+              <span style={{ color: "var(--color-ink-muted)" }}>{showApps ? "hide" : "choose"}</span>
+            </button>
+            {showApps && (
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
+                {Object.entries(APP_NAMES).map(([pkg, label]) => {
+                  const on = counted === null || counted.has(pkg);
+                  return (
+                    <button key={pkg} onClick={() => toggleCounted(pkg)} className="flex items-center gap-2 text-left text-[11px]" style={{ color: on ? "var(--color-ink)" : "var(--color-ink-muted)" }}>
+                      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border" style={{ borderColor: on ? "var(--color-accent)" : "var(--color-paper-3)", backgroundColor: on ? "var(--color-accent)" : "transparent" }} aria-hidden>
+                        {on && <span className="block h-1.5 w-1.5 rounded-[1px]" style={{ backgroundColor: "var(--color-paper)" }} />}
+                      </span>
+                      {label}
+                    </button>
+                  );
+                })}
+                {counted !== null && (
+                  <button onClick={() => { setCountedApps(null); setCounted(null); requestShieldSync(); }} className="col-span-2 mt-1 text-left text-[11px]" style={{ color: "var(--color-accent)" }}>
+                    Reset to all feeds
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </Section>
       )}

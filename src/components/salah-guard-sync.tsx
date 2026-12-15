@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import { getPrayerWindowStart, getPrayerWindowEnd, type PrayerKey, type PrayerTimings } from "@/lib/prayer/checkin";
-import { shieldNativeAvailable, syncShieldSchedule, consumeShieldPrayer, isShieldPausedToday, isScrollCounterEnabled, isScrollPillEnabled, SHIELD_LS_KEY } from "@/lib/salah-shield-native";
+import { shieldNativeAvailable, syncShieldSchedule, consumeShieldPrayer, isShieldPausedToday, isScrollCounterEnabled, isScrollPillEnabled, getCountedApps, SHIELD_LS_KEY } from "@/lib/salah-shield-native";
 
 function localDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -51,7 +51,9 @@ export default function SalahGuardSync() {
       // theme flows through so the floating counter is painted in the
       // active skin — the pill is drawn natively, not by the WebView.
       const skin = (() => { try { return localStorage.getItem("waqt:skin") === "sketchbook" ? "sketchbook" : "classic"; } catch { return "classic"; } })();
-      void syncShieldSchedule({ enabled, windows, scrollCounter: isScrollCounterEnabled(), scrollPill: isScrollPillEnabled(), theme: skin });
+      // Empty array clears a stale custom set — the service treats it as
+      // "use the built-in list", so resetting actually resets.
+      void syncShieldSchedule({ enabled, windows, scrollCounter: isScrollCounterEnabled(), scrollPill: isScrollPillEnabled(), countedApps: getCountedApps() ?? [], theme: skin });
 
       // The overlay's "Open Waqt" launches with shield_prayer — consume it
       // once and let check-in UIs preselect that prayer.
