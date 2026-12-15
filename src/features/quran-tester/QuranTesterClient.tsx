@@ -2746,7 +2746,7 @@ export default function QuranTesterClient() {
                 {storageInfo && (
                   <p className="mt-2 text-[11px] leading-snug" style={{ color: "var(--color-ink-muted)" }}>
                     Lives in this browser&apos;s site data — Cache Storage bucket
-                    <span className="font-mono"> quran-tester-engine-v1</span>
+                    <span className="font-mono"> quran-tester-engine-v2</span>
                     {storageBytes !== null && <> — this app is currently using ~{Math.round(storageBytes / 1e6)}MB of device storage</>}.
                     It&apos;s not a filesystem folder — mobile browsers isolate site
                     storage, which is also why your storage settings don&apos;t

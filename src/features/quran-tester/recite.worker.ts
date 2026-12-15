@@ -1,21 +1,74 @@
 /// <reference lib="webworker" />
 /**
- * Quran Tester inference worker.
+ * Quran Tester inference worker — tilawa 2.x.
  *
- * Loads the zipformer phoneme engine (tilawa) on onnxruntime-web WASM, all
- * assets served from the /qt/ engine cache (installed on demand). Receives
- * mic PCM at the AudioContext's native rate, resamples to 16 kHz mono, and
- * streams tilawa events (verse_match, word_progress, correction, …) back to
- * the page. Everything stays on-device.
+ * Loads the tilawa v3 multi-head zipformer (onnxruntime-web WASM) via
+ * createTilawa: model + ref-v3 reference download through our /qt-dl/ proxy,
+ * verified against the registry's sha256 and kept in the /qt/ engine cache.
+ * Receives mic PCM at the AudioContext's native rate, resamples to 16 kHz,
+ * and translates the 2.x position/checker event stream into the same page
+ * protocol the 0.4 worker emitted (word_progress, verse_match, correction,
+ * heard, …) so session.ts/QuranTesterClient need no protocol changes.
+ * Everything stays on-device.
  */
-import * as ort from "onnxruntime-web/wasm";
-import { createRecognitionSession, type RecognitionSession } from "@tilawa/core";
+import { createTilawa } from "@tilawa/core/web";
+import { loadReferenceIndex, MEMORIZATION_CLASSES } from "@tilawa/core";
+import type {
+  CheckerEvent,
+  EngineEvent,
+  MemorizationPassage,
+  PhonemeEvidence,
+  PositionEvent,
+  ReferenceIndex,
+  Tilawa,
+  TilawaSession,
+} from "@tilawa/core";
 import MUTA_INDEX from "./muta-index.json";
 
 declare const self: DedicatedWorkerGlobalScope;
 
-const ENGINE_CACHE = "quran-tester-engine-v1";
+const ENGINE_CACHE = "quran-tester-engine-v2";
 const OUT_RATE = 16000;
+
+// Model bytes are keyed by the SDK's own storage scheme and kept inside our
+// engine bucket so one cache covers the whole install (and one delete wipes it).
+function modelKeyUrl(key: string): string {
+  return `${self.location.origin}/qt/model/${encodeURIComponent(key)}`;
+}
+const modelStorage = {
+  async get(key: string): Promise<Uint8Array | null> {
+    try {
+      const hit = await (await caches.open(ENGINE_CACHE)).match(modelKeyUrl(key));
+      if (!hit) return null;
+      const buf = await hit.arrayBuffer();
+      return buf.byteLength ? new Uint8Array(buf) : null;
+    } catch {
+      return null;
+    }
+  },
+  async put(key: string, bytes: Uint8Array): Promise<void> {
+    try {
+      await (await caches.open(ENGINE_CACHE)).put(
+        modelKeyUrl(key),
+        new Response(bytes.slice().buffer, { headers: { "content-length": String(bytes.length) } }),
+      );
+    } catch { /* storage full/blocked — the next load just refetches */ }
+  },
+  async delete(key: string): Promise<void> {
+    try { await (await caches.open(ENGINE_CACHE)).delete(modelKeyUrl(key)); } catch {}
+  },
+  async keys(): Promise<string[]> {
+    try {
+      const reqs = await (await caches.open(ENGINE_CACHE)).keys();
+      return reqs
+        .map((r) => new URL(r.url).pathname)
+        .filter((p) => p.startsWith("/qt/model/"))
+        .map((p) => decodeURIComponent(p.slice("/qt/model/".length)));
+    } catch {
+      return [];
+    }
+  },
+};
 
 // The engine must boot with no service worker at all — Capacitor's WebView
 // has none, and a fresh offline start can precede SW control. Everything the
@@ -37,6 +90,7 @@ const OUT_RATE = 16000;
   };
   // Warmed at script eval — resolved long before ort spawns a pthread.
   qtBlob("/qt/ort-wasm-simd-threaded.mjs");
+  qtBlob("/qt/ort-wasm-simd-threaded.jsep.mjs");
 
   const shim = self as unknown as {
     fetch: typeof fetch;
@@ -63,7 +117,14 @@ const OUT_RATE = 16000;
   }) as unknown as typeof Worker;
 }
 
-let session: RecognitionSession | null = null;
+let tilawa: Tilawa | null = null;
+let session: TilawaSession | null = null;
+let refIndex: ReferenceIndex | null = null;
+/** s:a:w → global index into refIndex.words (deep-grade wordIndex space). */
+let wordGlobalIx: Map<string, number> | null = null;
+/** "s:a" → word count, for word_progress.total_words. */
+let ayahWordCount: Map<string, number> | null = null;
+let pendingExpect: MemorizationPassage | null = null;
 let sourceRate = 48000;
 let queue: Promise<void> = Promise.resolve();
 
@@ -94,45 +155,42 @@ let pendingCtl = 0;
 const MAX_BACKLOG_SEC = 1.0;
 let audioRing: { header: Int32Array; samples: Float32Array; capacity: number } | null = null;
 
+// ── Session bookkeeping for this take ─────────────────────────────────
+// Position events drive word_progress AND the per-word timing table the
+// stop-dump turns into WordSpans. Checker ids dedupe so a suspected→confirmed
+// escalation doesn't double-count an issue.
+const seenChecker = new Set<string>();
+const coveredWords = new Set<string>();          // "s:a:w" ever observed at top
+const wordTimes = new Map<string, { s: number; a: number; w: number; firstMs: number; lastMs: number }>();
+const confirmedMistakes = new Map<string, { s: number; a: number; w: number; kind: string }>();
+let lastState: string | null = null;
+let lastCandKey = "";
+
+function resetTakeBookkeeping() {
+  seenChecker.clear();
+  coveredWords.clear();
+  wordTimes.clear();
+  confirmedMistakes.clear();
+  lastState = null;
+  lastCandKey = "";
+}
+
 // ── Mutashabihat divergence watcher ─────────────────────────────────────
-// Filled at init from structuralRules.looks. `muta_approach` fires once per
-// differing region when the cursor steps INTO it; `muta_diverge` fires when
-// a wrong/unsure verdict lands inside one — the page dings immediately
-// instead of waiting for the pause-timed structural pass.
-let divLooks: Map<string, { m: [number, number]; regions: number[][] }[]> | null = null;
-let divCorpus: { wordSurah: Int32Array; wordAyah: Int32Array; wordInAyah: Int32Array } | null = null;
+// Our own pairwise index (scripts/build-muta-index.mjs): "s:a" → rows of
+// {m:[s,a], regions:[[tag,i1,i2,j1,j2]]} — 0-based in-ayah word bounds.
+// `muta_approach` fires once per differing region when the cursor steps INTO
+// it; `muta_diverge` fires when a checker flag lands inside one — the page
+// dings immediately instead of waiting for a pause-timed structural pass.
+type MutaRow = { m: [number, number]; regions: number[][]; conf?: number };
+let divLooks: Map<string, MutaRow[]> | null = null;
+let divBoth: Map<string, MutaRow[]> | null = null;
+let mutaIdent: Set<string> | null = null;
 const mutaSeen = new Set<string>();
 
-// Extended pairwise index — generated by scripts/build-muta-index.mjs into
-// the SAME schema the engine's structural-index.json uses
-// ({pairs: {"s:a": [[ms,ma, tag,i1,i2,j1,j2, ...]]}, ident}). Bundled into
-// the worker IIFE so it needs no fetch and works fully offline.
-type MutaRow = { m: [number, number]; regions: number[][]; conf?: number };
-type MutaMaps = {
-  looks?: Map<string, MutaRow[]>;
-  both?: Map<string, MutaRow[]>;
-  ident?: Set<string>;
-};
-
-function mergeMutaIndex(sm: MutaMaps | undefined) {
-  if (!sm) return;
-  const sig = (key: string, row: MutaRow) =>
-    `${key}>${row.m[0]}:${row.m[1]}|${row.regions.flat().join(",")}`;
-  const seenByKey = new Map<string, Set<string>>();
-  const addRow = (map: Map<string, MutaRow[]> | undefined, key: string, row: MutaRow) => {
-    if (!map) return;
-    const s = sig(key, row);
-    let seen = seenByKey.get(key);
-    if (!seen) {
-      seen = new Set((map.get(key) ?? []).map((r) => sig(key, r)));
-      seenByKey.set(key, seen);
-    }
-    if (seen.has(s)) return;
-    seen.add(s);
-    let arr = map.get(key);
-    if (!arr) map.set(key, (arr = []));
-    arr.push(row);
-  };
+function buildMutaIndex() {
+  const looks = new Map<string, MutaRow[]>();
+  const both = new Map<string, MutaRow[]>();
+  const ident = new Set<string>();
   const idx = MUTA_INDEX as { pairs: Record<string, number[][]>; ident?: string[] };
   for (const [key, rows] of Object.entries(idx.pairs ?? {})) {
     const [s, a] = key.split(":").map(Number);
@@ -145,8 +203,8 @@ function mergeMutaIndex(sm: MutaMaps | undefined) {
       // Supplemental/generated pairs are useful context but are not vetted
       // enough to justify a loud alert on their own.
       const fwd: MutaRow = { m, regions, conf: 0.8 };
-      addRow(sm.looks, key, fwd);
-      addRow(sm.both, key, fwd);
+      (looks.get(key) ?? looks.set(key, []).get(key)!).push(fwd);
+      (both.get(key) ?? both.set(key, []).get(key)!).push(fwd);
       // `both` is bidirectional — give the partner a reversed row (tags
       // 1↔2, i↔j) so landing ON the partner sees the divergence too.
       const rev: MutaRow = {
@@ -154,121 +212,20 @@ function mergeMutaIndex(sm: MutaMaps | undefined) {
         regions: regions.map(([t, i1, i2, j1, j2]) => [t === 1 ? 2 : t === 2 ? 1 : t, j1, j2, i1, i2]),
         conf: 0.8,
       };
-      addRow(sm.both, `${m[0]}:${m[1]}`, rev);
+      (both.get(`${m[0]}:${m[1]}`) ?? both.set(`${m[0]}:${m[1]}`, []).get(`${m[0]}:${m[1]}`)!).push(rev);
     }
   }
-  if (sm.ident) for (const k of idx.ident ?? []) sm.ident.add(k);
+  for (const k of idx.ident ?? []) ident.add(k);
+  divLooks = looks;
+  divBoth = both;
+  mutaIdent = ident;
 }
 
-// NOTE: `cursor` and `verdicts` engine events are SWALLOWED by
-// ZipformerSession.handle() — they're folded into `word_progress` before
-// onEvent ever sees them. The watcher therefore runs on the events that
-// actually arrive: `word_progress` (carries surah/ayah/word_index,
-// 0-based in-ayah — fires on both cursor moves and verdict batches),
-// `relocated`, and `verse_candidate` (the `located` translation). Verdict
-// detail is pulled via session.zipformer.verdicts() — a memoized live
-// array, cheap to re-scan each progress tick.
-type WordVerdict = {
-  state?: string;
-  wordIndex?: number;
-  lookalike?: { surah: number; ayah: number; conf?: number };
-};
-
-function pollVerdicts() {
-  const zp = session?.zipformer as unknown as { verdicts?: () => WordVerdict[] } | null;
-  const vs = zp?.verdicts?.();
-  if (!vs?.length || !divCorpus || !divLooks) return;
-  for (const v of vs) {
-    // An unsure decode is not evidence strong enough for a user-facing
-    // look-alike alert. The normal correction observer handles confirmed
-    // wrong words; this watcher only adds named-twin context to those.
-    if (v.state !== "wrong" || v.wordIndex == null) continue;
-    const look = v.lookalike;
-    const s = divCorpus.wordSurah[v.wordIndex];
-    const a = divCorpus.wordAyah[v.wordIndex];
-    const w = divCorpus.wordInAyah[v.wordIndex];
-    if (look) {
-      const key = `x:${s}:${a}:${w}:${look.surah}:${look.ayah}`;
-      if (!mutaSeen.has(key)) {
-        mutaSeen.add(key);
-        // Attach the divergent-region bounds for this twin (if we can
-        // find the row) so the page can underline the exact words.
-        let from: number | undefined, to: number | undefined;
-        for (const row of divLooks.get(`${s}:${a}`) ?? []) {
-          if (row.m[0] !== look.surah || row.m[1] !== look.ayah) continue;
-          const r = row.regions.find((x) => w >= x[1] && w < x[2]);
-          if (r) { from = r[1] + 1; to = r[2]; break; }
-        }
-        post({
-          type: "muta_diverge", surah: s, ayah: a, word: w + 1,
-          altSurah: look.surah, altAyah: look.ayah, certain: true,
-          conf: look.conf ?? 0, from, to,
-        });
-      }
-      continue; // don't double-ding via the position scan below
-    }
-    flagDiv(s, a, w, "diverge");
-  }
-}
-
-function hasConfirmedLookalike(wordIndex: number): boolean {
-  const zp = session?.zipformer as unknown as { verdicts?: () => WordVerdict[] } | null;
-  return zp?.verdicts?.().some((v) =>
-    v.state === "wrong" && v.wordIndex === wordIndex && !!v.lookalike,
-  ) ?? false;
-}
-
-function watchMuta(ev: { type?: string; surah?: number; ayah?: number; word_index?: number }) {
-  if (!divLooks || !divCorpus) return;
-  // A successful locate/relocate starts a new epoch — the same region
-  // legitimately re-flags if the reciter slips again on the re-read.
-  // `located` is swallowed by the session layer and surfaces as
-  // `verse_candidate`; `relocated` passes through unchanged.
-  if (ev.type === "relocated") {
-    mutaSeen.clear();
-    return;
-  }
-  if (ev.type === "word_progress" && ev.word_index != null && ev.surah != null && ev.ayah != null) {
-    flagDiv(ev.surah, ev.ayah, ev.word_index, "approach");
-    pollVerdicts();
-  }
-}
-
-// Heard chars belonging to one word — same trail/localWordOfPos mapping the
-// stop-dump uses, so "what you said" is the real aligned decode, not a guess.
-function heardForWord(wordIndex: number): string {
-  const z = session?.zipformer as unknown as {
-    engine?: {
-      tracker?: {
-        heard?: { ch: string }[];
-        trail?: number[];
-        localWordOfPos?: Int32Array;
-        firstWord?: number;
-      };
-    };
-  } | null;
-  const tr = z?.engine?.tracker;
-  if (!tr?.heard || !tr.trail || !tr.localWordOfPos || tr.trail.length !== tr.heard.length) return "";
-  const first = tr.firstWord ?? 0;
-  let out = "";
-  // Corrections are for the current word; scanning an entire take here made
-  // each later correction slower as the transcript grew.
-  const firstHeard = Math.max(0, tr.heard.length - 4096);
-  for (let i = firstHeard; i < tr.heard.length; i++) {
-    const c = tr.heard[i];
-    const cell = tr.trail![i];
-    if (cell <= 0) continue;
-    const w = tr.localWordOfPos![Math.min(cell, tr.localWordOfPos!.length) - 1];
-    if (first + w === wordIndex) out += c.ch;
-  }
-  return out;
-}
-
-function flagDiv(s: number, a: number, w: number, mode: "approach" | "diverge") {
-  const rows = divLooks!.get(`${s}:${a}`);
+function flagDiv(s: number, a: number, w: number, mode: "approach" | "diverge", certain = false) {
+  const rows = divBoth!.get(`${s}:${a}`) ?? divLooks!.get(`${s}:${a}`);
   if (!rows) return;
   for (const row of rows) {
-    const conf = (row as { conf?: number }).conf ?? 0;
+    const conf = row.conf ?? 0;
     for (const r of row.regions) {
       const i1 = r[1], i2 = r[2]; // [tag, i1, i2, j1, j2]
       // Approach fires a word EARLY — the heads-up has to land before the
@@ -282,15 +239,184 @@ function flagDiv(s: number, a: number, w: number, mode: "approach" | "diverge") 
         surah: s, ayah: a, word: w + 1, // 1-based in-ayah for the page
         altSurah: row.m[0], altAyah: row.m[1],
         conf,
+        certain,
         // Region bounds (1-based) — the page underlines exactly the words
         // where this ayah parts ways with the look-alike.
         from: i1 + 1, to: i2,
         // Hard families (near-identical diffs): an unsure verdict there is
         // indistinguishable from mushy audio — flag silently, never ding.
-        soft: mode === "diverge" && conf >= 0.7,
+        soft: mode === "diverge" && conf >= 0.7 && !certain,
       });
     }
   }
+}
+
+/** Look-alike enrichment for a flagged word inside a divergent region. */
+function mutaFor(s: number, a: number, w0: number) {
+  for (const row of divBoth?.get(`${s}:${a}`) ?? divLooks?.get(`${s}:${a}`) ?? []) {
+    const r = row.regions.find((x) => w0 >= x[1] && w0 < x[2]);
+    if (r) {
+      return {
+        altS: row.m[0], altA: row.m[1],
+        from: r[1] + 1, to: r[2], altFrom: r[3] + 1, altTo: r[4],
+        conf: row.conf ?? 0,
+      };
+    }
+  }
+  return undefined;
+}
+
+// ── 2.x event → page protocol translation ──────────────────────────────
+
+function onPosition(ev: PositionEvent) {
+  const top = ev.observed[0];
+  if (top) {
+    // ref-v3 WordRef.word is 1-BASED in-ayah — our whole page protocol is 0-based.
+    const { surah: s, ayah: a } = top.word;
+    const w0 = top.word.word - 1;
+    coveredWords.add(`${s}:${a}:${w0}`);
+    const key = `${s}:${a}:${w0}`;
+    const rec = wordTimes.get(key);
+    if (rec) rec.lastMs = ev.timeMs;
+    else wordTimes.set(key, { s, a, w: w0, firstMs: ev.timeMs, lastMs: ev.timeMs });
+    flagDiv(s, a, w0, "approach");
+    post({
+      type: "word_progress",
+      surah: s, ayah: a,
+      word_index: w0, // 0-based in-ayah — same space the client expects
+      total_words: ayahWordCount?.get(`${s}:${a}`) ?? 0,
+      words_heard: coveredWords.size,
+    });
+  }
+
+  // State transitions drive the locate/jump events the page classifies.
+  const st = ev.state;
+  if (ev.relocated) {
+    // Parallel-phrase resolution — the engine's mutashabih signal. The
+    // landing word is what the page needs; the Watcher treats this as a
+    // confirmed divergence.
+    mutaSeen.clear();
+    const to = top?.word;
+    if (to) {
+      post({
+        type: "relocated",
+        to: { surah: to.surah, ayah: to.ayah, word: to.word - 1 },
+      });
+      flagDiv(to.surah, to.ayah, to.word - 1, "diverge", true);
+    }
+  }
+  if (st === "locked") {
+    if (lastState !== "locked" && top) {
+      post({
+        type: "verse_match",
+        surah: top.word.surah, ayah: top.word.ayah,
+        candidates: ev.observed.map((o) => ({ surah: o.word.surah, ayah: o.word.ayah })),
+      });
+    }
+    lastCandKey = "";
+  } else if (st === "ambiguous") {
+    // Unstable discovery lock — the page dwells ~0.75s before following.
+    if (top) {
+      const ck = `${top.word.surah}:${top.word.ayah}`;
+      if (ck !== lastCandKey) {
+        lastCandKey = ck;
+        post({ type: "verse_candidate", surah: top.word.surah, ayah: top.word.ayah });
+      }
+    }
+  } else if (st === "lost") {
+    if (lastState !== "lost") post({ type: "lost" });
+    lastCandKey = "";
+  }
+  lastState = st;
+}
+
+// 0.4 correction kinds the client already renders — pronunciation classes go
+// out as tajweed_note instead (advisory, never a suspect banner).
+const KIND: Record<string, string> = {
+  wrong_word: "possible_substitution",
+  omitted_word: "possible_omission",
+  added_word: "possible_substitution",
+  skipped_passage: "possible_skipped_ayah",
+};
+
+function onChecker(ev: CheckerEvent) {
+  const { surah: s, ayah: a } = ev.location;
+  const w0 = ev.location.word - 1; // 1-based → 0-based
+  const mem = (MEMORIZATION_CLASSES as readonly string[]).includes(ev.errorClass);
+  const kind = KIND[ev.errorClass] ?? ev.errorClass;
+
+  if (!mem) {
+    // Pronunciation Mode note — advisory detail for the report, not a flag.
+    post({
+      type: "tajweed_note",
+      surah: s, ayah: a, word: w0 + 1,
+      kind: ev.errorClass, state: ev.state,
+      conf: ev.confidence,
+      expected: ev.expected, observed: ev.observed,
+    });
+    if (ev.state === "confirmed" && !seenChecker.has(`n:${ev.id}`)) {
+      seenChecker.add(`n:${ev.id}`);
+      post({
+        type: "correction_note",
+        issue: { surah: s, ayah: a, word: w0, wordIndex: wordGlobalIx?.get(`${s}:${a}:${w0 + 1}`) ?? 0, kind: ev.errorClass },
+      });
+    }
+    return;
+  }
+
+  if (ev.state === "resolved" || ev.state === "uncertain") {
+    confirmedMistakes.delete(`${s}:${a}:${w0}`);
+    // The engine re-judged the flag away — clear the yellow.
+    post({
+      type: "correction",
+      state: { outcome: "corrected", issue: { surah: s, ayah: a, word: w0, kind } },
+    });
+    return;
+  }
+
+  // `suspected` is the checker's working state — withdrawn as often as
+  // confirmed. It still feeds the look-alike watcher (early heads-up), but
+  // only `confirmed` and `due` (an omission still owed) raise the flag —
+  // upstream's display rule, and it halves the false-banner rate.
+  flagDiv(s, a, w0, "diverge");
+  if (ev.state === "suspected" && !ev.due) return;
+
+  const issue = { surah: s, ayah: a, word: w0, kind };
+  const out: Record<string, unknown> = {
+    type: "correction",
+    state: { phase: "open", outcome: null, issue },
+    issue,
+    heard: ev.observed ?? "",
+    expected: ev.expected,
+  };
+  const muta = mutaFor(s, a, w0);
+  if (muta) out.muta = muta;
+  post(out);
+
+  if (ev.state === "confirmed") {
+    confirmedMistakes.set(`${s}:${a}:${w0}`, { s, a, w: w0, kind });
+    if (!seenChecker.has(`n:${ev.id}`)) {
+      seenChecker.add(`n:${ev.id}`);
+      post({
+        type: "correction_note",
+        issue: { surah: s, ayah: a, word: w0, wordIndex: wordGlobalIx?.get(`${s}:${a}:${w0 + 1}`) ?? 0, kind },
+      });
+    }
+  }
+}
+
+function onEngineEvent(ev: EngineEvent) {
+  if (ev.type === "position") onPosition(ev);
+  else if (ev.type === "checker") onChecker(ev);
+}
+
+function newSession() {
+  session?.dispose();
+  const policy = { pronunciation: true };
+  session = pendingExpect
+    ? tilawa!.startMemorization(pendingExpect, policy)
+    : tilawa!.startFreeRecitation(policy);
+  session.subscribe(onEngineEvent);
 }
 
 async function pumpAudio() {
@@ -306,7 +432,7 @@ async function pumpAudio() {
       const merged = new Float32Array(outLen);
       let off = 0;
       for (const p of parts) { merged.set(p, off); off += p.length; }
-      await session.feed(merged);
+      await session.pushAudio(merged, OUT_RATE);
     }
   } catch (err) {
     void reportErr(err);
@@ -338,14 +464,14 @@ function drainAudioRing(): Float32Array | null {
  *  the take must be judged too, never silently dropped). */
 async function drainAudio() {
   const ringTail = drainAudioRing();
-  if (ringTail) await session?.feed(ringTail);
+  if (ringTail) await session?.pushAudio(ringTail, OUT_RATE);
   while (audioPending.length && session) {
     const chunks = audioPending.splice(0);
     const parts = chunks.map((c) => resample(c.samples, c.rate));
     const merged = new Float32Array(parts.reduce((s, p) => s + p.length, 0));
     let off = 0;
     for (const p of parts) { merged.set(p, off); off += p.length; }
-    await session.feed(merged);
+    await session.pushAudio(merged, OUT_RATE);
   }
 }
 
@@ -368,208 +494,81 @@ async function reportErr(err: unknown) {
   });
 }
 
-async function cached(url: string): Promise<Response> {
-  const cache = await caches.open(ENGINE_CACHE);
-  // Match by absolute URL — inside a blob: worker a bare "/qt/…" path would
-  // resolve against the blob base and never match the stored key.
-  const hit = await cache.match(new URL(url, self.location.origin));
-  if (!hit) throw new Error(`engine asset missing: ${url}`);
-  return hit;
+/** Read the reference asset createTilawa just verified + cached. */
+async function loadRefIndex(): Promise<ReferenceIndex | null> {
+  try {
+    const hit = await (await caches.open(ENGINE_CACHE)).match(modelKeyUrl("reference/ref-v3.json"));
+    if (hit) {
+      const asset = await hit.json();
+      return loadReferenceIndex(asset);
+    }
+  } catch {}
+  return null;
 }
 
 async function init(sampleRate: number) {
-  // Re-init would stack a second 66MB ONNX session on the first — the
-  // session persists across recitations; only reset() runs between takes.
-  if (session) {
-    // Re-init (e.g. after warmQt) must still adopt the live AudioContext's
-    // rate — a warm ctx at 48k followed by a recite ctx at 44.1k would
-    // otherwise resample wrong and silently wreck detection.
-    sourceRate = sampleRate;
+  // Re-init must still adopt the live AudioContext's rate — a warm ctx at
+  // 48k followed by a recite ctx at 44.1k would otherwise resample wrong.
+  sourceRate = sampleRate;
+  if (tilawa) {
     post({ type: "ready" });
     return;
   }
-  sourceRate = sampleRate;
   post({ type: "loading_status", message: "Warming up the engine…" });
 
-  const [modelRes, corpusRes] = await Promise.all([
-    cached("/qt/model.onnx"),
-    cached("/qt/corpus.json"),
-  ]);
+  buildMutaIndex();
 
-  // Threaded WASM needs cross-origin isolation. The page opts in via scoped
-  // COOP/COEP on /quran-tester — `crossOriginIsolated` is the canonical
-  // signal (SAB presence alone can lag the header check on some browsers);
-  // absent headers degrade silently to single-thread, never a hard failure.
-  ort.env.wasm.numThreads =
-    self.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined"
-      ? Math.min(4, navigator.hardwareConcurrency || 4)
-      : 1;
-  ort.env.wasm.wasmPaths = "/qt/";
-
-  const model = await modelRes.arrayBuffer();
-  const corpus = await corpusRes.json();
-
-  const sess = await createRecognitionSession({
-    ort,
-    model,
-    corpus,
-    // Deliver events via the callback — feed()'s return carries the same
-    // messages, but callback delivery can't be lost to a stalled promise.
-    onEvent: (m: unknown) => {
-      try { watchMuta(m as Parameters<typeof watchMuta>[0]); } catch {}
-      // Enrich correction events with the heard phonemes for the flagged
-      // word — the popup shows "you said X" alongside the expected word.
-      // If the flagged word sits inside a divergent region, also name the
-      // look-alike twin: the slip is probably the twin's wording, and the
-      // page can display "that's the wording of X:Y" in the same popup.
-      try {
-        const ev = m as {
-          type?: string;
-          state?: { issue?: { surah?: number; ayah?: number; word?: number; wordIndex?: number } };
-        };
-        const iss = ev.state?.issue;
-        if (ev.type === "correction" && iss && typeof iss.wordIndex === "number") {
-          (ev as Record<string, unknown>).heard = heardForWord(iss.wordIndex);
-          if (divLooks && typeof iss.surah === "number" && typeof iss.word === "number" &&
-              hasConfirmedLookalike(iss.wordIndex)) {
-            for (const row of divLooks.get(`${iss.surah}:${iss.ayah}`) ?? []) {
-              const r = row.regions.find((x) => iss.word! >= x[1] && iss.word! < x[2]);
-              if (r) {
-                (ev as Record<string, unknown>).muta = {
-                  altS: row.m[0], altA: row.m[1],
-                  from: r[1] + 1, to: r[2], altFrom: r[3] + 1, altTo: r[4],
-                  conf: (row as { conf?: number }).conf ?? 0,
-                };
-                break;
-              }
-            }
-          }
-        }
-      } catch {}
-      post(m as Record<string, unknown>);
+  tilawa = await createTilawa({
+    // Same-origin proxy → tilawa.dev/v3 (or our R2 mirror). The registry
+    // sha256 is verified by the SDK, so a truncated/mismatched CDN copy
+    // can never boot a poisoned model.
+    assetBase: "/qt-dl/",
+    storage: modelStorage,
+    wasmPaths: "/qt/",
+    // Threaded WASM needs cross-origin isolation; without COOP/COEP it
+    // degrades silently to single-thread, never a hard failure.
+    threads:
+      self.crossOriginIsolated === true && typeof SharedArrayBuffer !== "undefined"
+        ? Math.min(4, navigator.hardwareConcurrency || 4)
+        : 1,
+    tier: "auto",
+    // Keeps session.evidence() — the phoneme stream + multi-head posteriors
+    // the stop-dump and deep-grade measurements read.
+    recordEvidence: true,
+    telemetry: false,
+    onProgress: (p) => {
+      const pct = p.total ? Math.round((p.loaded / p.total) * 100) : 0;
+      post({
+        type: "loading_status",
+        message: p.stage === "model"
+          ? `Downloading the engine… ${pct}%`
+          : p.stage === "reference"
+            ? `Loading the Quran index… ${pct}%`
+            : "Warming up the engine…",
+      });
     },
-    // Slip head: a logistic probe over the model's encoder frames that
-    // The slip head adds a second encoder-frame classifier to every live
-    // segment. It is valuable for deep grading, but it starves the streaming
-    // tracker on phones; live mode relies on the correction engine instead.
-    slipHead: false,
-    // Full-Quran relocation is the expensive fallback. Running it too often
-    // starves single-threaded WASM decode and makes the cursor trail speech.
-    config: {
-      // 15 (0.6s) judged the cursor word mid-madd — a held vowel produces no
-      // new chars, so `settled` fired while still being pronounced and the
-      // stretched slice judged wrong. 20 still flags ~0.8s behind voice.
-      settleFrames: 14,
-      // Tail-dwell before a non-settled verdict commits: 6 heard chars let a
-      // single fluttered token paint `wrong` on correct words.
-      commitDwell: 7,
-      // A real mistake spikes alignment cost — if relocation triggers too
-      // eagerly, a wrong WORD reads as "you moved", the tracker abandons
-      // the passage on ~1 word of evidence, and the correction observer
-      // (gated off while struggling) never flags the slip. Rebalance:
-      // holdRate/lostRate raised so observation keeps running through a
-      // rough stretch, and the relocate search needs ~4 ayahs of unheard
-      // text (120 chars) — a one-word slip can no longer drag the tracker
-      // onto a look-alike ayah (the mutashabihat false-jump).
-      holdWindow: 22,
-      holdRate: 0.7,
-      lostRate: 0.55,
-      relocateEveryFrames: 45,
-      relocateQueryChars: 96,
-      // Drop to the free-search hard reset after 2 bad ticks instead of 3 —
-      // a wedged tracker recovers ~1.6s sooner and nothing else uses the
-      // struggles counter.
-      maxStruggles: 2,
-      // A wrong word must be decisively worse than staying: demand the remote
-      // hit beat local cost by 0.25 (was 0.12 — a moderate stumble could pass).
-      relocateRateMargin: 0.25,
-      // Silent-slide guard: DP restart edges used to reach ANY word in the
-      // surah for a flat 12 — a mispronounced word could teleport the cursor
-      // onto a mutashabih and the mistake scored "ok" against the wrong ayah.
-      // Restarts now pay 2/word of distance and cap at 10 words; farther moves
-      // must go through lost -> relocate (which emits an event the UI shows).
-      jumpPerWord: 2,
-      maxJumpWords: 10,
-    },
-    // Structural rules — the second detection layer. `stop`-timing only
-    // flags at end of audio; `pause` raises them live as segments close:
-    // skipped ayahs (ayahOrder, guarded mode) and look-alike-verse swaps
-    // (similarVerse — the mutashabihat case the word rules can't see).
-    structural: { ayahOrder: "guarded", similarVerse: true, timing: "pause" },
-    // Debug/raw-transcript events update the React status line continuously
-    // and compete with WASM decode. Keep them off in the live path.
-    debug: false,
-  } as Parameters<typeof createRecognitionSession>[0]);
-  // Correction mode: word-level suspects (omission / substitution / vowel /
-  // repetition / skipped ayah) stream out as `correction` events. The page
-  // turns them into yellow suspects; only user-confirmed mistakes persist.
-  sess.zipformer?.correction.setMode("correction");
-  // Mutashabihat watch — the engine already ships a per-word look-alike
-  // index (structural-index.json → structuralRules.looks: "s:a" → rows of
-  // {m:[s,a], regions:[[tag,i1,i2,j1,j2]]}, engine word space). The
-  // structural pass only flags at pauses; this watcher turns it live:
-  // entering a region that DIFFERS from a look-alike raises muta_approach,
-  // and a wrong/unsure verdict inside one raises muta_diverge instantly —
-  // the exact "wait for the word that differs, then ding" rule.
-  const zp = sess.zipformer as unknown as {
-    engine?: { corpus?: { wordSurah: Int32Array; wordAyah: Int32Array; wordInAyah: Int32Array } };
-    structuralRules?: { looks?: Map<string, { m: [number, number]; regions: number[][] }[]>; both?: Map<string, { m: [number, number]; regions: number[][] }[]>; ident?: Set<string> };
-  } | null;
-  // `both` is the bidirectional view — but ?? can't fall back on an EMPTY
-  // Map, so prefer whichever side actually has entries.
-  const sm = zp?.structuralRules;
-  // Merge the app's exhaustive pair index (scripts/build-muta-index.mjs:
-  // Waqar144 curated pairs + every shared 3-gram fragment + ending-variant
-  // tails like غفور رحيم/حليم) into the engine's curated structural index.
-  // engine.looks/idents share these Map/Set references, so divergentOk
-  // relocation vetoes and the verdicts dual-score see the union too.
-  mergeMutaIndex(sm);
-  divLooks = (sm?.both?.size ? sm.both : sm?.looks?.size ? sm.looks : null) ?? null;
-  divCorpus = zp?.engine?.corpus ?? null;
+  });
+
+  // Word counts + the global word index — loaded from the verified copy the
+  // SDK already cached (no second fetch).
+  refIndex = await loadRefIndex();
+  if (refIndex) {
+    wordGlobalIx = new Map();
+    ayahWordCount = new Map();
+    refIndex.words.forEach((w, i) => {
+      wordGlobalIx!.set(`${w.surah}:${w.ayah}:${w.word}`, i);
+      const k = `${w.surah}:${w.ayah}`;
+      ayahWordCount!.set(k, Math.max(ayahWordCount!.get(k) ?? 0, w.word));
+    });
+  }
+
+  newSession();
+
   // Identical-text ayahs (refrains like Ar-Rahman's) — relocations and
   // flags between them are undecidable, so the page suppresses the
   // similar_verse accusation on landings inside this set.
-  if (zp?.structuralRules?.ident?.size)
-    post({ type: "muta_ident", ayahs: [...zp.structuralRules.ident] });
-  // Tell the page the look-alike machinery is armed (and how much of the
-  // index is live) — a silent dead watcher used to look exactly like a
-  // working one from the page side.
-  post({ type: "muta_ready", pairs: divLooks?.size ?? 0 });
-  // Balanced flagging: omissions flag when under half the word was heard,
-  // substitutions need a clearly different word, vowel slips need a confident
-  // decoder read. Tighter than this (0.15/0.9) made real slips never surface.
-  if (sess.zipformer) Object.assign(sess.zipformer.correction.thresholds, {
-    // 0.5 meant a word heard half-way (only the onset clipped) could never flag
-    // as an omission — 0.75 restores partial-word omission detection.
-    omissionMaxHeard: 0.6,
-    // 0.45 flagged 1-2 phoneme noise on short words (ال، في، من — a single
-    // bad CTC token in a 3-4 phoneme word is distance ~0.5). 0.55 requires a
-    // clearly different word again.
-    substitutionDistance: 0.6,
-    // Neighbour anchors: 0.4 let mushy decodes qualify as "clear" anchors,
-    // which fires every gated rule around them. 0.5 is the middle ground.
-    clearMargin: 0.55,
-    // Decoder confidence the flagged word itself was heard clearly — 0.35
-    // passed on mush. 0.45 is near the default 0.5 but still reachable.
-    subMargin: 0.55,
-    // Vowel evidence must be stronger than a single harakat token flip —
-    // the decoder confidently rewrites internal harakat on normal audio.
-    vowelMargin: 0.12,
-    // 0.6 fired on mushy decodes; 0.75 approaches the default 0.8 while
-    // remaining reachable on real recitation.
-    vowelWordMargin: 0.75,
-    // GOP stays OFF. The engine's own tuning note: "on real clean takes it
-    // still raises false flags that the other rules do not" — enabling it at
-    // -5 was a primary false-positive source. The acoustic check remains in
-    // the word-level distance rules; deep-grade uses GOP offline instead.
-    gopFlag: -Infinity,
-    // One extra frame of jitter tolerance before a candidate's persistence
-    // clock resets — 4-frame persistence is short, so allow more misses.
-    persistGrace: 2,
-  });
-  // Only publish AFTER full setup — a throw above must not leave a half-
-  // configured session that early-returns `ready` on the next init.
-  session = sess;
+  if (mutaIdent?.size) post({ type: "muta_ident", ayahs: [...mutaIdent] });
+  post({ type: "muta_ready", pairs: (divBoth?.size ?? 0) + (divLooks?.size ?? 0) });
   post({ type: "ready" });
 }
 
@@ -585,6 +584,43 @@ function resample(input: Float32Array, from: number): Float32Array {
     out[i] = input[lo] + (input[hi] - input[lo]) * (src - lo);
   }
   return out;
+}
+
+/** Flatten every evidence chunk's phonemes into the heard stream. */
+function heardChars(evs: PhonemeEvidence[]) {
+  const chars: { ch: string; frame: number; margin: number }[] = [];
+  for (const ev of evs)
+    for (const p of ev.phonemes) chars.push({ ch: p.p, frame: p.start, margin: p.conf });
+  chars.sort((a, b) => a.frame - b.frame);
+  return chars;
+}
+
+/** Per-word spans + chars, reconstructed from position-event word timings
+ *  bucketed against the evidence phoneme frames. */
+function heardWords(evs: PhonemeEvidence[], frameMs: number) {
+  const recs = [...wordTimes.values()].sort((x, y) => x.firstMs - y.firstMs);
+  const words: {
+    surah: number; ayah: number; word: number; wordIndex: number;
+    chars: { ch: string; frame: number }[];
+  }[] = [];
+  for (let i = 0; i < recs.length; i++) {
+    const startMs = recs[i].firstMs;
+    const endMs = i + 1 < recs.length ? recs[i + 1].firstMs : recs[i].lastMs + 40;
+    const key = `${recs[i].s}:${recs[i].a}:${recs[i].w + 1}`; // ref key is 1-based
+    const chars: { ch: string; frame: number }[] = [];
+    for (const ev of evs) {
+      for (const p of ev.phonemes) {
+        const ms = p.start * frameMs;
+        if (ms >= startMs && ms < endMs) chars.push({ ch: p.p, frame: p.start });
+      }
+    }
+    words.push({
+      surah: recs[i].s, ayah: recs[i].a, word: recs[i].w + 1,
+      wordIndex: wordGlobalIx?.get(key) ?? i,
+      chars,
+    });
+  }
+  return words;
 }
 
 self.onmessage = (e: MessageEvent) => {
@@ -612,8 +648,6 @@ self.onmessage = (e: MessageEvent) => {
         // syllable than to trail the reciter by a growing delay. The drop is
         // surfaced (never silent): the heard stream has a hole and every
         // later word's timing shifts early by the dropped duration.
-        // Seconds per chunk, not samples vs current sourceRate — queued
-        // chunks keep their own rate tag after a mid-warm rate swap.
         let backlog = audioPending.reduce((s, c) => s + c.samples.length / c.rate, 0);
         let dropped = 0;
         while (backlog > MAX_BACKLOG_SEC && audioPending.length > 1) {
@@ -634,70 +668,64 @@ self.onmessage = (e: MessageEvent) => {
         // the realtime pump drops backlog, which corrupts the heard stream
         // and breaks frame→ms calibration. Serialized in the queue; slower
         // than realtime is fine, there is no live cursor to keep up with.
-        await session.feed(resample(m.samples, sourceRate));
-      } else if (m.type === "expect" && session) {
-        session.zipformer?.setExpected(m.passage ?? null);
+        await session.pushAudio(resample(m.samples, sourceRate), OUT_RATE);
+      } else if (m.type === "expect" && tilawa) {
+        // Two shapes arrive: {surah, fromAyah, toAyah} (memorization) and
+        // deepGrade's {surah, ayah, ayahEnd} — normalize both.
+        const raw = m.passage as
+          | { surah: number; fromAyah?: number; toAyah?: number; ayah?: number; ayahEnd?: number }
+          | null
+          | undefined;
+        const p: MemorizationPassage | null = raw && typeof raw.surah === "number"
+          ? {
+              surah: raw.surah,
+              fromAyah: raw.fromAyah ?? raw.ayah ?? 1,
+              toAyah: raw.toAyah ?? raw.ayahEnd ?? raw.fromAyah ?? raw.ayah ?? 1,
+            }
+          : null;
+        // A null window must NOT rebuild the session — the page posts it on
+        // every verse match (free-locate hint). Only a real passage swap
+        // re-creates the session.
+        const same = p && pendingExpect &&
+          p.surah === pendingExpect.surah && p.fromAyah === pendingExpect.fromAyah &&
+          p.toAyah === pendingExpect.toAyah;
+        const changed = !!p !== !!pendingExpect || (p && !same);
+        pendingExpect = p;
+        if (changed) newSession();
       } else if (m.type === "stop" && session) {
         await drainAudio(); // the tail of the take is judged too — never dropped
-        await session.stop(); // events flow through onEvent
-        // Deep-grade tap: dump the heard phoneme stream (chars + CTC frame
-        // index each) so callers can measure madd/ghunnah durations.
-        // `buffer` caps at 1000 chars — long takes lose the head. The
-        // tracker's `heard` is uncapped and aligned, so it carries the
-        // whole take; buffer is the fallback for never-locked sessions.
-        // framesDecoded lets callers convert frames→ms against the actual
-        // audio length.
-        const z = session.zipformer as unknown as {
-          engine?: {
-            buffer?: { ch: string; frame: number; margin: number }[];
-            tracker?: {
-              heard?: { ch: string; frame: number; margin: number }[];
-              trail?: number[];
-              localWordOfPos?: Int32Array;
-              firstWord?: number;
-            };
-            corpus?: {
-              wordSurah?: Int32Array;
-              wordAyah?: Int32Array;
-              wordInAyah?: Int32Array;
-            };
-          };
-          decoder?: { framesDecoded?: number };
-        } | null;
-        // Per-word spans via the tracker trail — heard char i maps to
-        // expected position trail[i], and localWordOfPos turns a position
-        // into a word inside the locked passage. This is what powers the
-        // report's word-by-word timing (pitch + madds land on real words).
-        const tr = z?.engine?.tracker;
-        const corpus = z?.engine?.corpus;
-        const words: {
-          surah: number; ayah: number; word: number; wordIndex: number;
-          chars: { ch: string; frame: number }[];
-        }[] = [];
-        if (tr?.heard && tr.trail && tr.localWordOfPos && corpus?.wordSurah && tr.trail.length === tr.heard.length) {
-          const byWord = new Map<number, { ch: string; frame: number }[]>();
-          tr.heard.forEach((c, i) => {
-            const cell = tr.trail![i];
-            if (cell <= 0) return;
-            const w = tr.localWordOfPos![Math.min(cell, tr.localWordOfPos!.length) - 1];
-            const arr = byWord.get(w) ?? [];
-            arr.push({ ch: c.ch, frame: c.frame });
-            byWord.set(w, arr);
-          });
-          const first = tr.firstWord ?? 0;
-          for (const [local, chars] of [...byWord.entries()].sort((a, b) => a[0] - b[0])) {
-            const gi = first + local;
-            words.push({
-              surah: corpus.wordSurah[gi], ayah: corpus.wordAyah![gi], word: corpus.wordInAyah![gi] + 1,
-              wordIndex: gi, chars,
+        await session.end(); // drains the listener — tail evidence lands here
+        const evsAll = session.evidence();
+        const frameMs = evsAll[0]?.frameMs ?? 40;
+        const chars = heardChars(evsAll);
+        const lastFrame = Math.max(
+          evsAll.reduce((mx, ev) => Math.max(mx, ev.decodedTo ?? 0), 0),
+          chars.length ? chars[chars.length - 1].frame + 1 : 0,
+        );
+        // Synthesized per-word verdicts for the report: covered words heard,
+        // confirmed mistakes flagged. (2.x has no verdict array — words the
+        // checker never flagged ARE the ok words.)
+        const changes = [...wordTimes.values()].map((r) => ({
+          wordIndex: wordGlobalIx?.get(`${r.s}:${r.a}:${r.w + 1}`) ?? 0,
+          surah: r.s, ayah: r.a, word: r.w, // 0-based — deepGrade adds 1
+          state: confirmedMistakes.has(`${r.s}:${r.a}:${r.w}`) ? "wrong" : "heard",
+          gop: 0,
+        }));
+        for (const [, mk] of confirmedMistakes) {
+          if (!wordTimes.has(`${mk.s}:${mk.a}:${mk.w}`))
+            changes.push({
+              wordIndex: wordGlobalIx?.get(`${mk.s}:${mk.a}:${mk.w + 1}`) ?? 0,
+              surah: mk.s, ayah: mk.a, word: mk.w,
+              state: mk.kind === "possible_omission" || mk.kind === "possible_skipped_ayah" ? "skipped" : "wrong",
+              gop: 0,
             });
-          }
         }
+        if (changes.length) post({ type: "verdicts", changes });
         post({
           type: "heard",
-          chars: (tr?.heard?.length ? tr.heard : z?.engine?.buffer) ?? [],
-          words,
-          framesDecoded: z?.decoder?.framesDecoded ?? 0,
+          chars,
+          words: heardWords(evsAll, frameMs),
+          framesDecoded: lastFrame,
         });
         post({ type: "stopped" });
       } else if (m.type === "reset") {
@@ -707,17 +735,21 @@ self.onmessage = (e: MessageEvent) => {
         audioPending = [];
         if (typeof m.take === "number") takeId = m.take;
         mutaSeen.clear(); // fresh take — divergent regions may ding again
-        session?.reset();
-      } else if (m.type === "correction-act" && session) {
-        session.zipformer?.correction.act(m.action);
-      } else if (m.type === "reanchor" && session) {
-        // Hold mode: a rejected relocation snaps the tracker back to the
-        // pinned ayah — the move is flagged, the cursor stays put. It's a
-        // new epoch for the watcher too: a slip on the re-read must ding.
+        pendingExpect = null;
+        resetTakeBookkeeping();
+        if (tilawa) newSession();
+      } else if (m.type === "correction-act") {
+        // 2.x has no correction controller — the checker decides and ends
+        // issues itself. Acts are accepted (the page still sends them) and
+        // intentionally do nothing.
+      } else if (m.type === "reanchor") {
+        // No public reanchor in 2.x — the tracker's own recovery is good
+        // enough that snapping the cursor back is no longer needed. The
+        // client's pin UI is unaffected.
         mutaSeen.clear();
-        session.zipformer?.track(m.s as number, m.a as number, (m.w as number) ?? 0);
-      } else if (m.type === "mode" && session) {
-        session.zipformer?.correction.setMode(m.mode);
+      } else if (m.type === "mode") {
+        // Correction mode no longer exists — memorization + pronunciation
+        // checking are always on via the session policy.
       }
     } catch (err) {
       void reportErr(err);

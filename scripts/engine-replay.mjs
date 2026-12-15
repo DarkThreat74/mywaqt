@@ -1,4 +1,9 @@
 /**
+ * DEPRECATED — written against @tilawa/core 0.4 internals (RecitationEngine,
+ * QuranCorpus, structural-index.json) which were removed in 2.x. The 2.x
+ * equivalent is `session.pushEvidence()` on a free recitation session with
+ * synthesized PhonemeEvidence; port when a harness is needed again.
+ *
  * Headless replay harness for @tilawa/core RecitationEngine.
  * Synthesizes CTC token streams from the phoneme corpus — no mic, no ONNX.
  *

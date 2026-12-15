@@ -4,11 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-patchedDependencies:
-  '@tilawa/core@0.4.0':
-    hash: zwshotmpzrjx4hfhayimrpynra
-    path: patches/@tilawa__core@0.4.0.patch
-
 importers:
 
   .:
@@ -65,8 +60,8 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       '@tilawa/core':
-        specifier: ^0.4.0
-        version: 0.4.0(patch_hash=zwshotmpzrjx4hfhayimrpynra)
+        specifier: ^2.4.0
+        version: 2.4.0(onnxruntime-node@1.30.0)(onnxruntime-web@1.30.0)
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
@@ -1397,8 +1392,20 @@ packages:
   '@tailwindcss/postcss@4.3.3':
     resolution: {integrity: sha512-JTSZZGQi1AyKirbLN3azmjVzef92tcX7h+iSqPdaeStyFpGpDlKvvpxeOE8njhbUanbRwr3z8DyzhICWnMtQeg==}
 
-  '@tilawa/core@0.4.0':
-    resolution: {integrity: sha512-X+00o4KHYcln9MmBYbzuCZAKAb8hGeIMCR0PIA5exQ6UkpQPyQxWEdDEFYSvOX33KkUQmGf60pJ64aqTcMDWBQ==}
+  '@tilawa/core@2.4.0':
+    resolution: {integrity: sha512-ECtf7e/qpFLUZ41/s3Y4LelecrBEVj/3o0VbH8CmhRJaomGeOxCaglqK4k5NFsQZfkV6RmX8G5CeqTWkkg3N1w==}
+    engines: {node: '>=20.12'}
+    peerDependencies:
+      onnxruntime-node: '>=1.20.0'
+      onnxruntime-react-native: '>=1.20.0'
+      onnxruntime-web: '>=1.19.0'
+    peerDependenciesMeta:
+      onnxruntime-node:
+        optional: true
+      onnxruntime-react-native:
+        optional: true
+      onnxruntime-web:
+        optional: true
 
   '@tweenjs/tween.js@23.1.3':
     resolution: {integrity: sha512-vJmvvwFxYuGnF2axRtPYocag6Clbb5YS7kLL+SO/TeVFzHqDIWrNKYtcsPMibjDx9O+bu+psAy9NKfWklassUA==}
@@ -4743,7 +4750,10 @@ snapshots:
       postcss: 8.5.26
       tailwindcss: 4.3.3
 
-  '@tilawa/core@0.4.0(patch_hash=zwshotmpzrjx4hfhayimrpynra)': {}
+  '@tilawa/core@2.4.0(onnxruntime-node@1.30.0)(onnxruntime-web@1.30.0)':
+    optionalDependencies:
+      onnxruntime-node: 1.30.0
+      onnxruntime-web: 1.30.0
 
   '@tweenjs/tween.js@23.1.3': {}
 

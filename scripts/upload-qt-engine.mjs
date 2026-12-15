@@ -1,6 +1,12 @@
 // One-shot: vendor the Quran Tester engine into our own R2 bucket.
 // Reads creds from .env, downloads each asset once, uploads to
 // quran-tester/<name>. Run: node scripts/upload-qt-engine.mjs
+//
+// NOTE: since @tilawa/core 2.x the /qt-dl route proxies models/* and
+// reference/* straight from https://tilawa.dev/v3/ — R2 hosting is optional.
+// To mirror v3 into R2 anyway, add keys like
+//   quran-tester/models/tilawa-v3-full-c16-l256-int8/1/model.onnx
+// and extend the route's R2_ENGINE set with the full path.
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { readFileSync } from "fs";
 import { createWriteStream } from "fs";

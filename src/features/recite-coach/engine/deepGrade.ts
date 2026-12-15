@@ -72,10 +72,10 @@ export interface DeepGrade {
   msPerFrame: number;
 }
 
-// Elongation tokens: ۥ/ۦ/۾ elongation marks, tatweel ـ, repeated ا/و/ي carriers.
-export const ELONG = /^[اـۥۦ۾]+$/;
-// Nasal tokens: ڇ ghunnah marker, or geminate ن/م repeats (shaddah nasals).
-export const NASAL = /ڇ|نن|مم|ں/;
+// Madd tokens (tilawa-atomic-v3): aa/ii/uu long-vowel tokens.
+export const ELONG = /^(aa|ii|uu)$/;
+// Nasal tokens: ں ghunnah marker; geminate ن/م covers shaddah nasals.
+export const NASAL = /ں|نن|مم/;
 
 export function measureRuns(chars: { ch: string; frame: number; margin: number }[], msPerFrame: number) {
   const madds: SpanMeasure[] = [];
@@ -86,26 +86,20 @@ export function measureRuns(chars: { ch: string; frame: number; margin: number }
   const close = (endFrame: number) => {
     if (runFrame >= 0 && runKind) {
       const ms = Math.max(0, (endFrame - runFrame) * msPerFrame);
-      const cls = runKind === "madd"
-        ? runTok.includes("ۦ") ? "lazim" as const : runTok.includes("ۥ") ? "jaiz" as const : "qasr" as const
-        : undefined;
-      (runKind === "madd" ? madds : ghunnahs).push({ ms, at: runAt, cls });
+      // v3 has no lazim/jaiz glyphs — the ḥaraka measure classifies after.
+      (runKind === "madd" ? madds : ghunnahs).push({ ms, at: runAt });
     }
     runFrame = -1;
     runKind = null;
-    runTok = "";
   };
-  let runTok = "";
   chars.forEach((c, i) => {
-    // bare alef is a letter, not a stretch — only multi-alef tokens count
-    const kind = (ELONG.test(c.ch) && c.ch !== "ا") ? "madd" as const
+    const kind = ELONG.test(c.ch) ? "madd" as const
       : NASAL.test(c.ch) ? "ghunna" as const : null;
-    if (kind === runKind) { if (kind) runTok += c.ch; return; }
+    if (kind === runKind) return;
     close(c.frame);
     runKind = kind;
     runFrame = kind ? c.frame : -1;
     runAt = kind ? i : -1;
-    runTok = kind ? c.ch : "";
   });
   if (chars.length) close(chars[chars.length - 1].frame + 1);
   return { madds, ghunnahs };
@@ -138,8 +132,13 @@ export async function gradeAudio(
     issue?: { surah: number; ayah: number; wordIndex?: number; word?: number; kind: string };
     surah?: number;
     ayah?: number;
+    word?: number;
+    kind?: string;
+    state?: string;
+    conf?: number;
     changes?: { wordIndex?: number; surah: number; ayah: number; word: number; state: string; gop: number; vowelErrors?: string[]; slip?: boolean }[];
     matched_indices?: number[];
+    words_heard?: number;
     chars?: { ch: string; frame: number; margin: number }[];
     words?: RawWord[];
     framesDecoded?: number;
@@ -216,8 +215,16 @@ export async function gradeAudio(
               vowelErrors: c.vowelErrors, slip: c.slip,
             });
           }
+        } else if (m.type === "tajweed_note" && m.state === "confirmed") {
+          // Pronunciation Mode verdict (madd/ghunna/qalqalah/makhraj/shadda…)
+          // — recorded as an issue alongside memorization mistakes.
+          if (typeof m.surah === "number" && typeof m.ayah === "number") {
+            issues.push({
+              surah: m.surah, ayah: m.ayah, word: m.word ?? 0, kind: m.kind ?? "tajweed",
+            });
+          }
         } else if (m.type === "word_progress") {
-          wordsHeard = Math.max(wordsHeard, (m.matched_indices?.length ?? 0));
+          wordsHeard = Math.max(wordsHeard, (m.matched_indices?.length ?? m.words_heard ?? 0));
         } else if (m.type === "heard") {
           heard = m.chars ?? [];
           rawWords = m.words ?? [];
@@ -275,8 +282,9 @@ export async function gradeAudio(
     if (harakaMs > 0) m.haraka = m.ms / harakaMs;
   }
 
-  // ۜ = saktah (breathless pause). Each token instance marks where the model
-  // heard one — the report matches long pauses to these positions.
+  // ۜ = saktah (breathless pause). Not in the v3 inventory — the report's
+  // pause detection now relies on the acoustic pauses instead. Kept so a
+  // future inventory that exposes it lights up automatically.
   const saktahs = heard.filter((c) => c.ch.includes("ۜ")).map((c) => c.frame * msPerFrame);
 
   // Per-word spans: same tracker-trail segmentation the clip-analyze script

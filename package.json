@@ -40,7 +40,7 @@
     "@fingerprintjs/fingerprintjs": "^5.2.0",
     "@mediapipe/tasks-vision": "^1.2.3",
     "@neondatabase/serverless": "^1.1.0",
-    "@tilawa/core": "^0.4.0",
+    "@tilawa/core": "^2.4.0",
     "bcryptjs": "^3.0.3",
     "dexie": "^4.4.5",
     "drizzle-orm": "^0.45.2",
@@ -89,10 +89,5 @@
     "defaults and fully supports es6-module",
     "last 2 versions",
     "not dead"
-  ],
-  "pnpm": {
-    "patchedDependencies": {
-      "@tilawa/core@0.4.0": "patches/@tilawa__core@0.4.0.patch"
-    }
-  }
+  ]
 }

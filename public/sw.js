@@ -21,7 +21,7 @@
  * - Fallback: replay on 'online' event from client
  */
 
-const CACHE_VERSION = "waqt-v139";
+const CACHE_VERSION = "waqt-v140";
 
 // Instant cached-page hits younger than this still paint immediately with a
 // background revalidate (the SWR path). Older hits fall into network-first —
@@ -565,9 +565,9 @@ self.addEventListener("install", (event) => {
 
 // ─── Activate: clear old caches, claim clients ───
 self.addEventListener("activate", (event) => {
-  // quran-tester-engine-v1: on-demand model/mushaf assets, owned by the
+  // quran-tester-engine-v2: on-demand model/mushaf assets, owned by the
   // feature — versioned independently, never wiped on SW updates.
-  const validCaches = [STATIC_CACHE, RUNTIME_CACHE, CHUNK_CACHE, API_CACHE, PAGE_CACHE, RSC_CACHE, AUDIO_CACHE, "quran-tester-engine-v1", "waqt-pose-assets-v1"];
+  const validCaches = [STATIC_CACHE, RUNTIME_CACHE, CHUNK_CACHE, API_CACHE, PAGE_CACHE, RSC_CACHE, AUDIO_CACHE, "quran-tester-engine-v2", "waqt-pose-assets-v1"];
 
   event.waitUntil(
     caches
@@ -939,7 +939,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       (async () => {
         try {
-          const cache = await soft(cacheFor("quran-tester-engine-v1"), 1200, null);
+          const cache = await soft(cacheFor("quran-tester-engine-v2"), 1200, null);
           const hit = cache
             ? await soft(cache.match(url.pathname), 1200, null)
               ?? await soft(cache.match(url.href), 1200, null)
@@ -979,7 +979,7 @@ self.addEventListener("fetch", (event) => {
                 // GET with a real body only — caching a HEAD/bodyless 200
                 // writes a zero-byte poison entry into the engine bucket.
                 if (request.method === "GET" && stamped.body) {
-                  const cache = await soft(cacheFor("quran-tester-engine-v1"), 1500, null);
+                  const cache = await soft(cacheFor("quran-tester-engine-v2"), 1500, null);
                   if (cache) await cache.put(url.pathname, stamped.clone());
                 }
               } catch { /* put failure shouldn't fail the fetch */ }
@@ -1877,7 +1877,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/data/mushaf/") || url.pathname.startsWith("/fonts/qpc2/")) return;
 
   // ── Pose-guide + exercise-art assets: dedicated content-stable bucket.
-  // Version-independent like quran-tester-engine-v1 — survives SW version
+  // Version-independent like quran-tester-engine-v2 — survives SW version
   // bumps and CLEAR_USER_CACHE (shared assets, not user data). ~60MB total,
   // so it gets the long fetch budget + one retry like the /qt/ engine.
   if (

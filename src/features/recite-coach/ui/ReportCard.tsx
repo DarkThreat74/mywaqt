@@ -24,7 +24,22 @@ const KIND_LABEL: Record<string, string> = {
   possible_repetition: "repetition",
   possible_skipped_ayah: "skipped āyah",
   unclear_ayah: "unclear āyah",
+  // tilawa 2.x checker classes
+  wrong_word: "wrong word",
+  omitted_word: "missed word",
+  added_word: "added word",
+  skipped_passage: "skipped passage",
+  // Pronunciation Mode classes
+  madd_natural: "short madd",
+  ghunna: "ghunnah",
+  qalqalah: "qalqalah",
+  tafkheem: "tafkhīm",
+  missing_shadda: "missing shaddah",
+  short_vowel: "vowel slip",
 };
+
+const kindLabel = (kind: string) =>
+  KIND_LABEL[kind] ?? (kind.startsWith("consonant_") ? "letter mix-up" : kind);
 
 const STAGE_TICKS = [160, 320, 480, 640, 800];
 
@@ -351,7 +366,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                       {gIssues.map((it, i) => (
                         <li key={i} className="flex items-center gap-2 text-[11px]" style={{ color: "var(--color-error)" }}>
                           <span aria-hidden>⚑</span>
-                          word {it.word} — {KIND_LABEL[it.kind] ?? it.kind}
+                          word {it.word} — {kindLabel(it.kind)}
                         </li>
                       ))}
                     </ul>
@@ -422,7 +437,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                   )}
                   {issues.map((it, i) => (
                     <span key={i} className="rounded px-1.5 py-0.5 text-[10px]" style={{ backgroundColor: "color-mix(in oklab, var(--color-error) 13%, transparent)", color: "var(--color-error)" }}>
-                      {KIND_LABEL[it.kind] ?? it.kind}
+                      {kindLabel(it.kind)}
                     </span>
                   ))}
                 </div>

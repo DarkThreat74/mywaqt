@@ -3,42 +3,68 @@
  *
  * Everything this feature needs lives under src/features/quran-tester/ so the
  * whole feature can be lifted into a standalone app later. The recognition
- * model (~66MB) and phoneme corpus (~5MB) are NOT bundled — they download on
- * demand when the user taps "Install engine" and live in a dedicated
- * CacheStorage bucket + IndexedDB flag, so uninstalling frees the space.
+ * model (~68MB full / ~25MB lite) and the ref-v3 Quran index (~8.5MB) are NOT
+ * bundled — they download on demand when the user taps "Install engine" and
+ * live in a dedicated CacheStorage bucket + localStorage flag, under the same
+ * keys @tilawa/core's own ModelStorage uses, so uninstalling frees the space.
  *
- * Model: Quran-Lab zipformer_p-arabic (INT8 ONNX, streaming phoneme CTC).
- * License: NPL-1.2 — free to use/redistribute, never charge for features it
- * powers, and the app must state that automatic tajweed feedback can be wrong
- * and is not a substitute for a qualified teacher.
+ * Model: tilawa-v3 (zipformer2-streaming-v2-multihead, INT8 ONNX) — streaming
+ * phoneme CTC + articulatory heads (ghunna/tafkheem/qalqalah/shadda/madd).
+ * License: CC BY 4.0. Automatic tajweed feedback can be wrong and is not a
+ * substitute for a qualified teacher.
  */
 
 export interface EngineAsset {
-  /** Cache key under /qt/ — also the URL the worker fetches at runtime */
+  /** SDK storage key — cached under /qt/model/<key>, also the worker's lookup */
   file: string;
   url: string;
   bytes: number; // expected size, for progress + integrity sanity
 }
 
-// Assets come through our own /qt-dl/ proxy — the upstream hosts (GitHub
-// release assets) send no CORS headers, so direct browser fetch fails.
-// Swap upstream to our own CDN (R2) inside the proxy route when volume grows.
-export const ENGINE_ASSETS: EngineAsset[] = [
-  {
-    file: "model.onnx",
-    url: "/qt-dl/model.onnx",
-    bytes: 66_000_000,
-  },
-  {
-    file: "corpus.json",
-    url: "/qt-dl/corpus.json",
-    bytes: 5_500_000,
-  },
-  // The ort WASM runtimes are vendored static files at /qt/ (public/qt/) —
-  // bundled with the app, not part of the download.
-];
+// Mirrors @tilawa/core's web autoTier: lite on phones/tablets/low-memory.
+export function preferredTier(): "full" | "lite" {
+  const nav = typeof navigator !== "undefined" ? navigator : undefined;
+  if (!nav) return "full";
+  const dm = (nav as { deviceMemory?: number }).deviceMemory;
+  if (typeof dm === "number" && dm < 4) return "lite";
+  const ua = nav.userAgent ?? "";
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1))
+    return "lite";
+  const uaData = (nav as { userAgentData?: { mobile?: boolean } }).userAgentData;
+  return uaData?.mobile ?? /Android|Mobile/i.test(ua) ? "lite" : "full";
+}
 
-export const ENGINE_CACHE = "quran-tester-engine-v1";
+const MODEL_TIERS = {
+  full: { id: "tilawa-v3-full-c16-l256-int8", version: "1", bytes: 68_114_094 },
+  lite: { id: "tilawa-v3-lite-c16-l256-int8", version: "1", bytes: 24_869_045 },
+} as const;
+const REF_BYTES = 8_517_268;
+
+// Assets come through our own /qt-dl/ proxy (tilawa.dev upstream — or our R2
+// mirror when volume grows). `file` is the SDK storage key so prefetch and
+// the worker's ModelStorage hit the same cache entry — and the SDK still
+// sha256-verifies whatever the proxy returned before booting.
+function buildAssets(): EngineAsset[] {
+  const t = MODEL_TIERS[preferredTier()];
+  return [
+    {
+      file: `${t.id}@${t.version}/model.onnx`,
+      url: `/qt-dl/models/${t.id}/${t.version}/model.onnx`,
+      bytes: t.bytes,
+    },
+    {
+      file: "reference/ref-v3.json",
+      url: "/qt-dl/reference/ref-v3.json",
+      bytes: REF_BYTES,
+    },
+    // The ort WASM runtimes are vendored static files at /qt/ (public/qt/) —
+    // bundled with the app, not part of the download.
+  ];
+}
+
+export const ENGINE_ASSETS: EngineAsset[] = buildAssets();
+
+export const ENGINE_CACHE = "quran-tester-engine-v2";
 const LS_KEY = "qt:engine-installed";
 
 // ort WASM runtime + capture worklet + basmala font — vendored statics,
@@ -122,7 +148,8 @@ export async function engineInstalled(): Promise<boolean> {
 }
 
 export function engineUrl(a: EngineAsset) {
-  return `${self.location.origin}/qt/${a.file}`;
+  // Same key URL the worker's ModelStorage adapter stores under.
+  return `${self.location.origin}/qt/model/${encodeURIComponent(a.file)}`;
 }
 
 /** Fetch a cached asset body. Returns null when not installed. */
