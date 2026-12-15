@@ -1105,6 +1105,16 @@ html[data-skin="classic"] .qt-app .qt-listener {
     0 10px 26px color-mix(in oklab, var(--color-ink) 10%, transparent) !important;
   border-radius: 14px !important;
 }
+/* The face itself: classic keeps it smooth and lit — a soft accent halo
+   and a gentle top-light gradient instead of a flat paper disc. */
+html[data-skin="classic"] .qt-app .qt-face {
+  border-color: color-mix(in oklab, var(--color-accent) 45%, transparent) !important;
+  border-width: 1.5px !important;
+  background-image: radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--color-accent) 10%, var(--color-paper)) 0%, var(--color-paper) 62%);
+  box-shadow:
+    0 0 0 5px color-mix(in oklab, var(--color-accent) 8%, transparent),
+    0 6px 18px color-mix(in oklab, var(--color-ink) 12%, transparent) !important;
+}
 html[data-skin="classic"] .qt-app .qt-pill {
   box-shadow: 0 1px 3px color-mix(in oklab, var(--color-ink) 8%, transparent);
 }

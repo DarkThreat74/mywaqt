@@ -3234,7 +3234,7 @@ function ListenerView({
           }}
         />
         <span
-          className="relative flex h-[72px] w-[72px] items-center justify-center rounded-full border"
+          className="qt-face relative flex h-[72px] w-[72px] items-center justify-center rounded-full border"
           style={{
             borderColor: `color-mix(in oklab, ${aura} 45%, transparent)`,
             backgroundColor: "var(--color-paper)",

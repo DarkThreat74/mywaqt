@@ -3592,6 +3592,23 @@ html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-listener {
     inset 0 0 0 7px transparent,
     inset 0 0 0 8px color-mix(in srgb, var(--color-ink) 18%, transparent) !important;
 }
+/* The face is hand-drawn here — a pencil-sketched head: squashed outline,
+   highlighter wash, offset ink shadow. Nothing like the smooth orb. */
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-face {
+  border: 1.8px solid var(--color-ink) !important;
+  border-radius: 48% 52% 55% 45% / 52% 48% 55% 45% !important;
+  background-color: color-mix(in srgb, var(--color-highlight) 22%, var(--color-paper)) !important;
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--color-ink) 30%, transparent) !important;
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .qt-app .qt-face {
+  filter: url(#roughS);
+}
+/* Pencil features: sketch strokes get slightly uneven — darker, squarer
+   brows and eyes still read as the same face at a glance. */
+html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-face > span:first-child span {
+  height: 3px !important;
+  border-radius: 1px !important;
+}
 html[data-skin="sketchbook"] [data-app-root] .qt-app .qt-pill {
   border-style: dashed !important;
   border-width: 1.3px !important;
