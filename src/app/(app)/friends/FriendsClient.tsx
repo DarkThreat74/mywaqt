@@ -824,7 +824,7 @@ export default function FriendsClient() {
     const res = await fetch("/api/prayer-friends", { cache: "no-store" }).catch(() => null);
     const data = res?.ok ? await res.json().catch(() => []) : [];
     const friends = Array.isArray(data)
-      ? data.filter((f) => typeof f?.friendId === "string").map((f) => ({ friendId: f.friendId as string, shownName: String(f.shownName ?? f.firstName ?? f.displayName ?? "Friend") }))
+      ? data.filter((f) => typeof f?.id === "string").map((f) => ({ friendId: f.id as string, shownName: String(f.shownName ?? f.firstName ?? f.displayName ?? "Friend") }))
       : [];
     setShareSend({ loading: false, friends });
   }

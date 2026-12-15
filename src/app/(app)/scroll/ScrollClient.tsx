@@ -44,8 +44,9 @@ function comparison(m: number): string | null {
 }
 
 type ServerDay = {
-  date: string; total: number;
+  date: string; total: number; hi?: number;
   apps: Record<string, number> | null; sec: Record<string, number> | null;
+  deviceName?: string | null;
   hours: Record<string, number> | null;
   sessions: { p: string; t: number; c: number; d: number; u?: number }[] | null;
   px: Record<string, number> | null; pxTotal: number | null; dpi: number | null;
@@ -105,14 +106,29 @@ export default function ScrollClient() {
   }, []);
 
   // Local device data wins for today/recent; server fills older history.
+  // Server rows are per-device — a date can have several; merge them into
+  // one day, summing the counters and collecting device names.
   const days = useMemo(() => {
     const map: Record<string, ScrollDayStats> = {};
-    for (const d of serverDays) map[d.date] = {
-      date: d.date, total: d.total, apps: d.apps ?? {}, sec: d.sec ?? {},
-      hours: d.hours ?? undefined, sessions: d.sessions ?? undefined,
-      px: d.px ?? undefined, pxTotal: d.pxTotal ?? undefined, dpi: d.dpi ?? undefined,
-      appSec: d.appSec ?? undefined, appSecTotal: d.appSecTotal ?? undefined,
+    const addNums = (a: Record<string, number>, b?: Record<string, number>) => {
+      for (const [k, v] of Object.entries(b ?? {})) a[k] = (a[k] ?? 0) + v;
     };
+    for (const d of serverDays) {
+      const e = map[d.date] ??= {
+        date: d.date, total: 0, apps: {}, sec: {}, deviceNames: [],
+      };
+      e.total += d.total;
+      if (d.hi != null) e.hi = (e.hi ?? 0) + d.hi;
+      addNums(e.apps, d.apps ?? undefined); addNums(e.sec, d.sec ?? undefined);
+      if (d.hours) addNums(e.hours ??= {}, d.hours);
+      if (d.px) addNums(e.px ??= {}, d.px);
+      if (d.appSec) addNums(e.appSec ??= {}, d.appSec);
+      e.pxTotal = (e.pxTotal ?? 0) + (d.pxTotal ?? 0) || e.pxTotal;
+      e.appSecTotal = (e.appSecTotal ?? 0) + (d.appSecTotal ?? 0) || e.appSecTotal;
+      e.dpi = e.dpi ?? d.dpi ?? undefined;
+      if (d.sessions) e.sessions = [...(e.sessions ?? []), ...d.sessions];
+      if (d.deviceName && !e.deviceNames!.includes(d.deviceName)) e.deviceNames!.push(d.deviceName);
+    }
     Object.assign(map, localHist);
     if (today) map[today.date] = today;
     return Object.values(map).sort((a, b) => b.date.localeCompare(a.date));
@@ -379,7 +395,7 @@ export default function ScrollClient() {
               return (
                 <div key={d.date} className="flex items-center justify-between text-[11px]">
                   <span style={{ color: "var(--color-ink-muted)" }}>{d.date}</span>
-                  <span className="tabular-nums">{m != null ? fmtM(m) : `${d.total} swipes`}{top ? ` · ${name(top[0])}` : ""}{open > 0 ? ` · ${fmtSec(open)} open` : ""}</span>
+                  <span className="tabular-nums">{m != null ? fmtM(m) : `${d.total} swipes`}{top ? ` · ${name(top[0])}` : ""}{open > 0 ? ` · ${fmtSec(open)} open` : ""}{d.deviceNames?.length ? ` · ${d.deviceNames.join(", ")}` : ""}</span>
                 </div>
               );
             })}

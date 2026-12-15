@@ -36,7 +36,7 @@ interface SalahShieldPluginHandle {
   syncSchedule(data: Record<string, unknown>): Promise<void>;
   markPrayed(opts: { prayer: string }): Promise<void>;
   consumeLaunchPrayer(): Promise<{ prayer: string | null }>;
-  getScrollStats(): Promise<{ today: string | null; history: string; enabled: boolean; usageAccess?: boolean }>;
+  getScrollStats(): Promise<{ today: string | null; history: string; enabled: boolean; usageAccess?: boolean; deviceName?: string }>;
   hasUsageAccess(): Promise<{ granted: boolean }>;
   requestUsageAccess(): Promise<void>;
   pickContacts(opts: { multiple: boolean }): Promise<{ contacts: NativeContact[] }>;
@@ -238,6 +238,8 @@ export interface ScrollDayStats {
   pxTotal?: number;
   /** Device density (dpi) — convert px → metres: px / (dpi * 39.3701). */
   dpi?: number;
+  /** Devices that contributed synced rows to this day (server-side only). */
+  deviceNames?: string[];
   /** Whole-app foreground seconds per package (UsageStats replay — includes
    *  non-feed surfaces). Only present when Usage access is granted. */
   appSec?: Record<string, number>;
@@ -284,7 +286,7 @@ export function requestShieldSync(): void {
 }
 
 /** Today's count + 14-day history from the native service. Null on web. */
-export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; history: Record<string, ScrollDayStats>; enabled: boolean; usageAccess?: boolean } | null> {
+export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; history: Record<string, ScrollDayStats>; enabled: boolean; usageAccess?: boolean; deviceName?: string } | null> {
   const p = await getPlugin();
   if (!p) return null;
   try {
@@ -324,7 +326,7 @@ export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; 
         };
       }
     } catch { /* empty */ }
-    return { today: parse(r.today), history, enabled: r.enabled, usageAccess: Boolean(r.usageAccess) };
+    return { today: parse(r.today), history, enabled: r.enabled, usageAccess: Boolean(r.usageAccess), deviceName: r.deviceName };
   } catch {
     return null;
   }
@@ -339,11 +341,17 @@ export async function pushScrollStats(): Promise<void> {
   const days = [...Object.values(s.history), ...(s.today ? [s.today] : [])]
     .filter((d) => d.date && d.total > 0);
   if (days.length === 0) return;
+  let device: { id: string; name: string | null } | undefined;
+  try {
+    const { getHashedFingerprint } = await import("@/lib/auth/fingerprint");
+    const id = await getHashedFingerprint();
+    if (id) device = { id, name: s.deviceName ?? null };
+  } catch { /* fingerprint unavailable — deviceId stays "" */ }
   try {
     await fetch("/api/scroll/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ days }),
+      body: JSON.stringify({ days, device }),
     });
   } catch { /* offline — next poll retries */ }
 }

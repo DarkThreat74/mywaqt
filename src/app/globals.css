@@ -275,8 +275,10 @@ textarea {
   --player-bar-h: 64px;
 }
 main#main-content {
-  /* Mobile: nav (4rem) + safe-area + player bar (64px when active) */
-  padding-bottom: calc(4rem + env(safe-area-inset-bottom) + var(--player-active, 0) * var(--player-bar-h, 0px));
+  /* Mobile: nav (4rem) + floating dock lane (~5rem) + safe-area + player
+     bar — the dock floats above the nav on every page, so content padding
+     must clear its top edge or short pages get overlapped. */
+  padding-bottom: calc(9rem + env(safe-area-inset-bottom) + var(--player-active, 0) * var(--player-bar-h, 0px));
 }
 @media (min-width: 1024px) {
   :root {

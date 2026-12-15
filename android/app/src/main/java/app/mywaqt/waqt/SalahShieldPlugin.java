@@ -122,7 +122,15 @@ public class SalahShieldPlugin extends Plugin {
                         Uri.parse("package:" + ctx.getPackageName()));
                 break;
             case "usageAccess":
-                i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                        Uri.parse("package:" + ctx.getPackageName()));
+                if (ctx.getPackageManager().resolveActivity(i, 0) == null) {
+                    i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                    if (ctx.getPackageManager().resolveActivity(i, 0) == null) {
+                        i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + ctx.getPackageName()));
+                    }
+                }
                 break;
             case "overlay":
                 i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -249,6 +257,7 @@ public class SalahShieldPlugin extends Plugin {
         out.put("history", p.getString("scroll_history", "{}"));
         out.put("enabled", p.getBoolean("scroll_counter", true));
         out.put("usageAccess", usageGranted);
+        out.put("deviceName", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
         call.resolve(out);
     }
 
@@ -264,22 +273,29 @@ public class SalahShieldPlugin extends Plugin {
     @PluginMethod
     public void requestUsageAccess(PluginCall call) {
         Context ctx = getContext();
-        try {
-            // package: URI lands on this app's row where the OEM honors it
-            // (MIUI, One UI); stock ignores it and shows the list.
-            Intent i = new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS,
-                    Uri.parse("package:" + ctx.getPackageName()))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            Activity act = getActivity();
-            if (act != null) act.startActivity(i); else ctx.startActivity(i);
-        } catch (Exception e) {
+        // OEM-graded fallback chain. The package: URI lands on this app's row
+        // where honored (MIUI, One UI); some builds (nubia RedMagic) expose no
+        // usage-access screen at all — the app-info page is the next closest
+        // surface, then root Settings. resolveActivity() gates each hop so a
+        // missing activity can't throw or silently no-op.
+        Intent[] chain = {
+            new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + ctx.getPackageName())),
+            new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS),
+            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName())),
+            new Intent(Settings.ACTION_SETTINGS),
+        };
+        String[] names = { "usage-access", "usage-access-list", "app-info", "settings" };
+        Activity act = getActivity();
+        for (int k = 0; k < chain.length; k++) {
+            Intent i = chain[k].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (ctx.getPackageManager().resolveActivity(i, 0) == null) continue;
             try {
-                Intent fb = new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                Activity act = getActivity();
-                if (act != null) act.startActivity(fb); else ctx.startActivity(fb);
-            } catch (Exception ignored) {}
+                if (act != null) act.startActivity(i); else ctx.startActivity(i);
+                call.resolve(new JSObject().put("opened", names[k]));
+                return;
+            } catch (Exception ignored) { /* try the next hop */ }
         }
-        call.resolve();
+        call.reject("No settings screen available on this device");
     }
 
     /** The overlay's "Open Waqt" button launches the app with a

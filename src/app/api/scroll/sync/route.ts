@@ -39,10 +39,13 @@ export async function POST(request: NextRequest) {
     }
     const session = await getSessionFromRequest(request);
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const body = await request.json().catch(() => null) as { days?: DayPayload[] } | null;
+    const body = await request.json().catch(() => null) as
+      { days?: DayPayload[]; device?: { id?: unknown; name?: unknown } } | null;
     if (!body || !Array.isArray(body.days) || body.days.length === 0 || body.days.length > 40) {
       return NextResponse.json({ error: "days[] required (1-40)" }, { status: 400 });
     }
+    const deviceId = typeof body.device?.id === "string" ? body.device.id.slice(0, 80) : "";
+    const deviceName = typeof body.device?.name === "string" ? body.device.name.slice(0, 80) : null;
     for (const d of body.days) {
       if (!d || !DATE_RE.test(d.date ?? "")) continue;
       const sessions = Array.isArray(d.sessions)
@@ -65,16 +68,19 @@ export async function POST(request: NextRequest) {
         dpi: typeof d.dpi === "number" && d.dpi > 0 && d.dpi < 2000 ? Math.floor(d.dpi) : null,
         appSec: appSecMap ?? null,
         appSecTotal: appSecMap ? Object.values(appSecMap).reduce((s, v) => s + v, 0) : null,
+        deviceId,
+        deviceName,
         updatedAt: new Date(),
       };
       await db.insert(schema.scrollDays).values(values)
         .onConflictDoUpdate({
-          target: [schema.scrollDays.userId, schema.scrollDays.date],
+          target: [schema.scrollDays.userId, schema.scrollDays.date, schema.scrollDays.deviceId],
           set: {
             total: values.total, apps: values.apps, sec: values.sec,
             hours: values.hours, sessions: values.sessions,
             px: values.px, pxTotal: values.pxTotal, dpi: values.dpi,
             appSec: values.appSec, appSecTotal: values.appSecTotal,
+            deviceName: values.deviceName,
             updatedAt: values.updatedAt,
           },
         });

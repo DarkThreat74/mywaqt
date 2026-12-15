@@ -1661,7 +1661,11 @@ export const scrollDays = pgTable('scroll_days', {
   dpi: integer('dpi'),
   appSec: jsonb('app_sec').$type<Record<string, number>>(),
   appSecTotal: integer('app_sec_total'),
+  // Which device produced these numbers — a second phone syncs alongside,
+  // not over, the first. '' for rows written before device tagging.
+  deviceId: text('device_id').notNull().default(''),
+  deviceName: text('device_name'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => ({
-  userDate: uniqueIndex('scroll_days_user_date_idx').on(table.userId, table.date),
+  userDate: uniqueIndex('scroll_days_user_date_device_idx').on(table.userId, table.date, table.deviceId),
 }));
