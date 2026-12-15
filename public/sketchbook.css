@@ -240,12 +240,38 @@ html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid .border-t {
   border-color: var(--color-paper-3) !important;
 }
 
+/* Salah pills read as hand-annotated tags on the planner — a highlighter
+   wash, wobbly ink outline and a whisper of rotation, not rounded pills. */
 html[data-skin="sketchbook"] [data-app-root] .sk-prayer-pill {
   border: 1.4px solid var(--color-ink) !important;
+  border-radius: var(--pa) !important;
   color: var(--color-ink) !important;
-  background-color: var(--color-paper) !important;
+  background-color: color-mix(in oklab, var(--color-highlight) 20%, var(--color-paper)) !important;
   backdrop-filter: none !important;
+  box-shadow: 1px 1.5px 0 var(--color-ink) !important;
+  transform: rotate(-0.6deg);
+  font-family: var(--font-sketch);
+}
+html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-prayer-pill {
+  filter: url(#roughS);
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-pill[data-pstate="confirmed"] {
+  border-color: color-mix(in oklab, var(--color-success) 72%, var(--color-ink)) !important;
+  background-color: color-mix(in oklab, var(--color-success) 18%, var(--color-paper)) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-pill[data-pstate="assumed"] {
+  border-style: dashed !important;
+  border-color: var(--color-ink-muted) !important;
+  background-color: var(--color-paper) !important;
   box-shadow: none !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-pill[data-pstate="excused"] {
+  border-color: var(--color-accent) !important;
+  background-color: color-mix(in oklab, var(--color-accent) 14%, var(--color-paper)) !important;
+}
+html[data-skin="sketchbook"] [data-app-root] .sk-prayer-pill[data-pstate="unmarked"] {
+  border-style: dotted !important;
+  border-color: var(--color-ink-muted) !important;
 }
 
 html[data-skin="sketchbook"] [data-app-root] .sk-reminder-pill {
@@ -569,10 +595,6 @@ html[data-skin="sketchbook"][data-drawn="on"] [data-app-root] .sk-cal-grid {
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent;
-}
-html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid .sk-prayer-pill {
-  border: 1.3px solid var(--color-ink) !important;
-  background-color: var(--color-paper) !important;
 }
 html[data-skin="sketchbook"] [data-app-root] .sk-cal-grid .sk-reminder-pill {
   border-width: 1.3px !important;

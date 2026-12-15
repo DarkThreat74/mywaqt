@@ -2440,6 +2440,7 @@ export default function DayViewClient({ date }: { date: string }) {
                       if (isClickable) setCheckinPopup({ prayer: prayer.key as PrayerKey, label: prayerLabel(prayer.key, prayer.label) });
                     }}
                     className="sk-prayer-pill relative shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium backdrop-blur-[2px] transition-transform sm:px-2 sm:text-[10px] pointer-events-auto before:absolute before:-inset-x-2 before:-inset-y-3 before:content-['']"
+                    data-pstate={pvis}
                     style={{
                       backgroundColor: isPrayed ? "color-mix(in oklab, var(--color-success) 12%, transparent)" : isExcused ? "color-mix(in oklab, var(--color-accent) 12%, transparent)" : "color-mix(in oklab, var(--color-paper) 65%, transparent)",
                       color: prayer.color,
