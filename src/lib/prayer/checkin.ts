@@ -475,18 +475,24 @@ export function calculateStreak(
     const prayedCount = logs.filter(
       (l) => l.status === "prayed" || l.status === "excused",
     ).length;
+    // An explicit 'missed' is a mark, not an unmark — benefit of the doubt
+    // covers UNMARKED prayers only. A day with a real miss can never be
+    // "all 5 prayed", so 1 prayed + 4 missed must not count as complete.
+    const hasMissed = logs.some((l) => l.status === "missed");
 
-    if (prayedCount === 5) {
+    if (prayedCount === 5 || (prayedCount > 0 && !hasMissed)) {
+      // Complete day, or partial day with no explicit misses — benefit of
+      // the doubt: unmarked/pending prayers are assumed prayed.
       streak++;
-    } else if (prayedCount > 0) {
-      // Partial day — benefit of the doubt: assume the rest were prayed.
-      // Count it as a complete day for streak purposes.
-      streak++;
-    } else if (i > 0) {
-      // No logs for a past day — user was completely inactive, streak breaks
+    } else if (i === 0) {
+      // Today is still forming — a miss today can't yet end a run that
+      // is counted back from yesterday.
+      continue;
+    } else {
+      // Past day either has an explicit miss or no logs at all — the
+      // consecutive run of complete days is over.
       break;
     }
-    // If i === 0 and no logs, skip today (streak can still continue from yesterday)
   }
 
   return streak;
@@ -516,14 +522,17 @@ export function calculateBestStreak(
     const prayedCount = logs.filter(
       (l) => l.status === "prayed" || l.status === "excused",
     ).length;
+    const hasMissed = logs.some((l) => l.status === "missed");
 
-    if (prayedCount >= 1) {
-      // Any activity (even partial) counts as a complete day (benefit of the doubt)
+    if (prayedCount >= 1 && !hasMissed) {
+      // Activity with no explicit miss counts as a complete day —
+      // unmarked prayers assumed prayed (benefit of the doubt).
       current++;
       if (current > best) best = current;
+    } else if (i === 0) {
+      // Today is still forming — skip, don't break the historical run.
+      continue;
     } else {
-      // Skip today if no logs yet (don't break the streak)
-      if (i === 0 && prayedCount === 0) continue;
       current = 0;
     }
   }

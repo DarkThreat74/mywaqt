@@ -44,6 +44,7 @@ export function useMatchState<T extends { v?: string }>(matchId: string) {
       // screen over a live match.
       if (!res.ok) {
         if (res.status === 404 || res.status === 403 || res.status === 410) setErr("Match unavailable.");
+        else if (res.status === 401) setErr("Your session expired — sign in again.");
         return false;
       }
       const s: T = await res.json();

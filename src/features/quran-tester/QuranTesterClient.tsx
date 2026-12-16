@@ -88,7 +88,16 @@ async function syncBookmarks(): Promise<PageBookmark[]> {
     const byId = new Map(local.map((b) => [b.id, b]));
     for (const r of remote) {
       if (tombs.has(r.clientId)) continue;
-      byId.set(r.clientId, { id: r.clientId, page: r.page, label: r.label, t: Date.parse(r.updatedAt) || nowMs() });
+      const localBm = byId.get(r.clientId);
+      const remoteT = Date.parse(r.updatedAt) || 0;
+      // Last-writer-wins on matching ids: an offline re-point (page moved
+      // while the POST was queued/failed) is NEWER than the server copy —
+      // keep it and push it up, or the offline update is silently lost.
+      if (localBm && localBm.t > remoteT) {
+        if (localBm.page !== r.page || localBm.label !== r.label) pushBookmark(localBm);
+        continue;
+      }
+      byId.set(r.clientId, { id: r.clientId, page: r.page, label: r.label, t: remoteT || nowMs() });
     }
     const merged = [...byId.values()].sort((a, b) => b.t - a.t);
     saveBookmarks(merged);

@@ -169,21 +169,30 @@ export default function GoalsTab({
       const b = sortedGoals[swapIdx];
       const aSort = a.sortOrder ?? 0;
       const bSort = b.sortOrder ?? 0;
-      const newASort = aSort === bSort ? bSort + dir : bSort;
-      const newBSort = aSort === bSort ? aSort : aSort;
+      // Tied orders make a pairwise swap ambiguous — bumping A past B by ±1
+      // would jump it past *every* tied row, not just B. Renumber the visible
+      // list by position once; the ties get repaired permanently.
+      const updates = aSort === bSort
+        ? sortedGoals
+            .map((g, i) => ({ g: i === idx ? b : i === swapIdx ? a : g, i }))
+            .filter(({ g, i }) => (g.sortOrder ?? 0) !== i)
+            .map(({ g, i }) => ({ id: g.id, sortOrder: i }))
+        : [
+            { id: a.id, sortOrder: bSort },
+            { id: b.id, sortOrder: aSort },
+          ];
       setGoals((prev) => {
-        const updated = prev.map((g) =>
-          g.id === a.id ? { ...g, sortOrder: newASort } : g.id === b.id ? { ...g, sortOrder: newBSort } : g,
-        );
+        const byId = new Map(updates.map((u) => [u.id, u.sortOrder]));
+        const updated = prev.map((g) => (byId.has(g.id) ? { ...g, sortOrder: byId.get(g.id)! } : g));
         syncGoalsToCache(updated);
         return updated;
       });
-      for (const [gid, s] of [[a.id, newASort], [b.id, newBSort]] as const) {
+      for (const u of updates) {
         fetch("/api/goals", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ id: gid, sortOrder: s }),
+          body: JSON.stringify({ id: u.id, sortOrder: u.sortOrder }),
         }).catch(() => {});
       }
     },
