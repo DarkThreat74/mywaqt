@@ -26,6 +26,7 @@ export function useMatchState<T extends { v?: string }>(matchId: string) {
   const [err, setErr] = useState<string | null>(null);
   const [stalled, setStalled] = useState(false);
   const vRef = useRef<string | null>(null);
+  const stRef = useRef<T | null>(null);
   const inFlight = useRef(false);
   const generation = useRef(0);
 
@@ -38,10 +39,17 @@ export function useMatchState<T extends { v?: string }>(matchId: string) {
         ? `?wait=${WAIT_S}&since=${encodeURIComponent(vRef.current)}`
         : "?wait=0";
       const res = await fetch(`/api/quran/match/${matchId}/state${q}`, { cache: "no-store" });
-      if (!res.ok) { setErr("Match unavailable."); return false; }
+      // Only a hard 4xx is terminal — a 429/503 (rate limit, old SW severing
+      // a held poll mid-deploy, dead link) must retry, not paint the error
+      // screen over a live match.
+      if (!res.ok) {
+        if (res.status === 404 || res.status === 403 || res.status === 410) setErr("Match unavailable.");
+        return false;
+      }
       const s: T = await res.json();
       if (generation.current !== gen) return true; // matchId changed mid-flight
       vRef.current = s.v ?? null;
+      stRef.current = s;
       setErr(null); // a transient error must not stick past recovery
       setSt(s);
       return true;
@@ -66,11 +74,19 @@ export function useMatchState<T extends { v?: string }>(matchId: string) {
   // your screen is off is already applied when you wake it.
   useEffect(() => {
     generation.current += 1;
+    // New match — a stale fingerprint sent as `since` would shortcut the
+    // first fetch, and a stale terminal status would kill the loop dead.
+    vRef.current = null;
+    stRef.current = null;
     let live = true;
     (async () => {
       while (live) {
         const ok = await poll();
         if (!live) break;
+        // Terminal states end the channel — a done/expired match has no more
+        // transitions, so don't hold requests open for the life of the screen.
+        const s = stRef.current as { status?: string } | null;
+        if (s?.status === "done" || s?.status === "declined" || s?.status === "expired") break;
         if (!ok) await sleep(RETRY_MS); // healthy waits loop straight back in
       }
     })();

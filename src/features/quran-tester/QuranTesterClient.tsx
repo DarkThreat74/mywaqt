@@ -638,7 +638,7 @@ export default function QuranTesterClient() {
     });
     // Connectivity — everything here is offline-first, but queued mistake
     // syncs and the mushaf background warm resume the moment we're back.
-    const onUp = () => { setOnline(true); warmMushaf(); void syncMistakes().then((ms) => setConfirmed(new Map(ms.map((m) => [`${m.surah}:${m.ayah}:${m.word}`, m])))).catch(() => {}); };
+    const onUp = () => { setOnline(true); warmMushaf(); void syncMistakes().then((ms) => setConfirmed(new Map(ms.map((m) => [`${m.surah}:${m.ayah}:${m.word}`, m])))).catch(() => {}); void syncBookmarks().then(setBookmarks).catch(() => {}); };
     const onDown = () => setOnline(false);
     window.addEventListener("online", onUp);
     window.addEventListener("offline", onDown);
