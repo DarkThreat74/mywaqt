@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BookOpen, BookOpenCheck, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, HardDriveDownload, Home, ListChecks, Loader2, Mic, MicOff, Pause, Play, Settings, Square, Trash2, User2, X } from "lucide-react";
+import { BookOpen, BookOpenCheck, Bookmark, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, HardDriveDownload, Home, ListChecks, Loader2, Mic, MicOff, Pause, Play, RefreshCw, Settings, Square, Trash2, User2, X } from "lucide-react";
 import { ENGINE_ASSETS, TIER_INFO, downloadEngine, engineInstalled, installedTier, preferredTier, wipeQuranTesterData, type EngineTier } from "./engine";
 import { loadAyahPages, loadBasmalaFont, loadMutashabihat, loadPage, loadPageFont, loadSurahMeta, warmMushaf, type AyahPages, type MushafPage, type SurahMetaEntry } from "./mushaf";
 import { removeMistakeAt, saveMistake, syncMistakes, type Mistake } from "./mistakes";
@@ -28,6 +28,23 @@ const PAGE_COUNT = 604;
 // Timestamps live at module scope so render-tree purity checks stay happy —
 // event handlers call this, not Date.now() inline.
 function nowMs() { return Date.now(); }
+
+/* ── Page bookmarks — "I left off here for class" markers. LocalStorage is
+   enough: a bookmark is a page number + a label, and the update button
+   re-points it at whatever page you're on. ── */
+interface PageBookmark { id: string; page: number; label: string; t: number }
+const BM_KEY = "qt:bookmarks";
+function loadBookmarks(): PageBookmark[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BM_KEY) ?? "[]");
+    return Array.isArray(raw)
+      ? raw.filter((b): b is PageBookmark => typeof b?.page === "number" && typeof b?.id === "string")
+      : [];
+  } catch { return []; }
+}
+function saveBookmarks(list: PageBookmark[]) {
+  try { localStorage.setItem(BM_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+}
 /** Smooth scrolling respects the user's reduced-motion setting. */
 function prefersReducedMotion() {
   return typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -307,6 +324,9 @@ export default function QuranTesterClient() {
   const [memorize, setMemorize] = useState(false);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [bookmarksOpen, setBookmarksOpen] = useState(false);
+  const [bookmarks, setBookmarks] = useState<{ id: string; page: number; label: string; t: number }[]>([]);
+  const [bmLabel, setBmLabel] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"surah" | "juz">("surah");
   const [surahMeta, setSurahMeta] = useState<SurahMeta[] | null>(null);
@@ -399,13 +419,37 @@ export default function QuranTesterClient() {
       else if (pickerOpen) setPickerOpen(false);
       else if (verifyOpen) setVerifyOpen(false);
       else if (reviewOpen) setReviewOpen(false);
+      else if (bookmarksOpen) setBookmarksOpen(false);
       else if (statsSheet) setStatsSheet(null);
       else if (planOpen) setPlanOpen(false);
       else if (setupOpen && !dl) setSetupOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, statsSheet, planOpen, setupOpen, dl]);
+  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
+
+  function addBookmark() {
+    const label = bmLabel.trim();
+    if (!label) return;
+    const next = [{ id: crypto.randomUUID(), page, label, t: nowMs() }, ...bookmarks];
+    saveBookmarks(next);
+    setBookmarks(next);
+    setBmLabel("");
+  }
+
+  /** Re-point a bookmark at the page currently on screen — the
+   *  "this is where I left off now" update the button exists for. */
+  function updateBookmark(id: string) {
+    const next = bookmarks.map((b) => (b.id === id ? { ...b, page, t: nowMs() } : b));
+    saveBookmarks(next);
+    setBookmarks(next);
+  }
+
+  function deleteBookmark(id: string) {
+    const next = bookmarks.filter((b) => b.id !== id);
+    saveBookmarks(next);
+    setBookmarks(next);
+  }
 
   /** Expected = the surah the engine actually locked onto. setExpected
    *  constrains searches to its passage, so it must NEVER be sent before
@@ -525,6 +569,7 @@ export default function QuranTesterClient() {
         setPlan(loadPlan());
         if (localStorage.getItem("qt:view-mode") === "listener") setViewMode("listener");
         if (localStorage.getItem("qt:anchor-mode") === "follow") setAnchorMode("follow");
+        setBookmarks(loadBookmarks());
       } catch { /* storage unavailable */ }
       prefsHydrated.current = true;
     });
@@ -1943,6 +1988,22 @@ export default function QuranTesterClient() {
             </span>
           )}
         </button>
+        <button
+          onClick={() => setBookmarksOpen(true)}
+          className="relative flex items-center justify-center rounded-full transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+          style={{ color: "var(--color-ink-muted)", minHeight: 34, minWidth: 34 }}
+          aria-label="My bookmarks"
+        >
+          <Bookmark className="h-4.5 w-4.5" />
+          {bookmarks.length > 0 && (
+            <span
+              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold"
+              style={{ backgroundColor: "var(--color-accent)", color: "var(--color-paper)" }}
+            >
+              {bookmarks.length}
+            </span>
+          )}
+        </button>
         {!online && (
           <span
             className="flex items-center gap-1.5 px-1 text-[9px] font-semibold"
@@ -2801,6 +2862,96 @@ export default function QuranTesterClient() {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Bookmarks sheet — labeled "I left off here" markers. Tap a row to
+          jump to it; the refresh button re-points it at the open page. */}
+      {bookmarksOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)" }}
+          onClick={() => setBookmarksOpen(false)}
+        >
+          <div
+            role="dialog" aria-modal="true" aria-label="My bookmarks"
+            className="qt-sheet max-h-[70dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5"
+            style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }} />
+            <h2 className="text-base font-bold" style={{ color: "var(--color-ink)" }}>Bookmarks</h2>
+            <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+              Labeled spots in the mushaf — &ldquo;where I left off in class&rdquo; and the like.
+            </p>
+            {bookmarks.length === 0 ? (
+              <p className="mt-6 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>
+                Nothing marked yet. Turn to a page, name it below, and it stays here.
+              </p>
+            ) : (
+              <div className="mt-3">
+                {bookmarks.map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex items-center gap-2 border-b py-2.5 last:border-b-0"
+                    style={{ borderColor: "var(--color-paper-3)" }}
+                  >
+                    <button
+                      onClick={() => { setPage(b.page); setBookmarksOpen(false); }}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{b.label}</p>
+                      <p className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>Page {b.page}</p>
+                    </button>
+                    <button
+                      onClick={() => updateBookmark(b.id)}
+                      disabled={b.page === page}
+                      title="Move this bookmark to the open page"
+                      className="flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold transition-colors disabled:opacity-40 [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+                      style={{ borderColor: "var(--color-paper-3)", color: b.page === page ? "var(--color-ink-muted)" : "var(--color-accent)" }}
+                      aria-label={`Update ${b.label} to page ${page}`}
+                    >
+                      <RefreshCw className="h-3 w-3" /> Update
+                    </button>
+                    <button
+                      onClick={() => deleteBookmark(b.id)}
+                      className="rounded-full p-2 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+                      style={{ color: "var(--color-ink-muted)" }}
+                      aria-label={`Delete ${b.label}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {/* Bookmark this page — label it what it marks, not just where */}
+            <div className="mt-4 border-t pt-4" style={{ borderColor: "var(--color-paper-3)" }}>
+              <label htmlFor="bm-label" className="block text-xs font-medium" style={{ color: "var(--color-ink-muted)" }}>
+                Bookmark this page <span className="tabular-nums">(p. {page})</span> as…
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="bm-label"
+                  value={bmLabel}
+                  onChange={(e) => setBmLabel(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") addBookmark(); }}
+                  placeholder="e.g. left off in class"
+                  maxLength={60}
+                  className="min-w-0 flex-1 rounded-xl border px-3 py-2.5 text-sm outline-none"
+                  style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}
+                />
+                <button
+                  onClick={addBookmark}
+                  disabled={!bmLabel.trim()}
+                  className="shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition-opacity enabled:hover:opacity-90 disabled:opacity-50"
+                  style={{ backgroundColor: "var(--color-accent)" }}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
