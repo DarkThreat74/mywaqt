@@ -143,10 +143,19 @@ export default function GoalsTab({
     return { total: completable.length, done: completable.filter((g) => g.status === "done").length };
   }, [filteredGoals]);
 
-  // Sort goals by sortOrder for display
+  // Sort: active goals in sortOrder, done goals sink to the bottom — a
+  // realized dream leaves the list and settles under it.
+  const completableTab = COMPLETABLE.has(goalType);
   const sortedGoals = useMemo(
-    () => [...filteredGoals].sort(compareGoals),
-    [filteredGoals],
+    () => [...filteredGoals].sort((a, b) => {
+      if (completableTab) {
+        const da = a.status === "done" ? 1 : 0;
+        const db = b.status === "done" ? 1 : 0;
+        if (da !== db) return da - db;
+      }
+      return compareGoals(a, b);
+    }),
+    [filteredGoals, completableTab],
   );
 
   // Reorder via up/down arrows — swap sortOrder with the visible neighbor.
@@ -330,34 +339,78 @@ export default function GoalsTab({
         borderColor: "color-mix(in oklab, var(--color-accent) 25%, var(--color-paper-3))",
       } : undefined}
     >
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="sk-title text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
-            {horizon.title}
-          </h1>
-          <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
-            {horizon.sub}
-            {COMPLETABLE.has(goalType) && total > 0 && ` · ${done}/${total} done`}
-          </p>
-        </div>
-        <button
-          onClick={() => { setEditMode((m) => !m); setEditingId(null); }}
-          className="self-start flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors sm:self-auto"
-          style={
-            editMode
-              ? { backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }
-              : { backgroundColor: "var(--color-paper-2)", color: "var(--color-ink)" }
-          }
-        >
-          <Pencil className="h-3.5 w-3.5" />
-          {editMode ? "Done" : "Edit"}
-        </button>
+      {/* Header — title + count only; actions live at the bottom */}
+      <div className="min-w-0">
+        <h1 className="sk-title text-xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+          {horizon.title}
+        </h1>
+        <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
+          {horizon.sub}
+          {COMPLETABLE.has(goalType) && total > 0 && ` · ${done}/${total} done`}
+        </p>
       </div>
 
       {error && <p className="text-sm" style={{ color: "var(--color-error)" }}>{error}</p>}
 
-      {/* Add root goal */}
+      {/* Goal list */}
+      {filteredGoals.length === 0 && !addingRoot ? (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          {isBucket ? (
+            <p className="mb-3 text-3xl" style={{ color: "var(--color-warmth)" }}>☾</p>
+          ) : (
+            <Target className="h-8 w-8 mb-3" style={{ color: "var(--color-ink-muted)", opacity: 0.4 }} />
+          )}
+          <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
+            {isBucket ? "The sky's the limit — name your first dream." : `No ${horizon.singular}s yet.`}
+          </p>
+        </div>
+      ) : (
+        <div className={`flex flex-col ${isBucket ? "gap-2" : "gap-1"}`}>
+          {sortedGoals.map((goal, i) => (
+            <GoalRow
+              key={goal.id}
+              goal={goal}
+              horizon={goalType}
+              editMode={editMode}
+              isFirst={i === 0}
+              isLast={i === sortedGoals.length - 1}
+              onMove={moveGoal}
+              editingId={editingId}
+              setEditingId={setEditingId}
+              editTitle={editTitle}
+              setEditTitle={setEditTitle}
+              editDescription={editDescription}
+              setEditDescription={setEditDescription}
+              editTargetDate={editTargetDate}
+              setEditTargetDate={setEditTargetDate}
+              editTags={editTags}
+              setEditTags={setEditTags}
+              editSessionsTarget={editSessionsTarget}
+              setEditSessionsTarget={setEditSessionsTarget}
+              editProgressTarget={editProgressTarget}
+              setEditProgressTarget={setEditProgressTarget}
+              sessionsDone={
+                goal.homeworkId
+                  ? (sessionsByHw.get(goal.homeworkId) ?? 0) +
+                    // Sessions recorded before hw-tagging reached their subjects
+                    // still carry the shadow homework's title in the label.
+                    history.filter((e) =>
+                      e.finished &&
+                      !e.subjects?.some((s) => s.hw) &&
+                      e.subjects?.some((s) => s.label.startsWith(`Study for: ${goal.title}`) || s.label === `Review Study for: ${goal.title}`)
+                    ).length
+                  : 0
+              }
+              onUpdate={updateGoal}
+              onDelete={deleteRequest}
+              calEventId={calMap.get(goal.id) ?? null}
+              onToggleCal={() => void toggleCal(goal)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Add a goal — the form replaces the button, both at the bottom */}
       {addingRoot ? (
         <div
           className={`sk-card flex flex-col gap-3 rounded-xl border p-3 sm:p-4 ${isBucket ? "gap-2.5" : ""}`}
@@ -432,71 +485,29 @@ export default function GoalsTab({
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setAddingRoot(true)}
-          className="flex items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)]"
-          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
-        >
-          <Plus className="h-4 w-4" />
-          {isBucket ? "✦ Add a dream" : `Add ${horizon.singular}`}
-        </button>
-      )}
-
-      {/* Goal list */}
-      {filteredGoals.length === 0 && !addingRoot ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          {isBucket ? (
-            <p className="mb-3 text-3xl" style={{ color: "var(--color-warmth)" }}>☾</p>
-          ) : (
-            <Target className="h-8 w-8 mb-3" style={{ color: "var(--color-ink-muted)", opacity: 0.4 }} />
-          )}
-          <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>
-            {isBucket ? "The sky's the limit — name your first dream." : `No ${horizon.singular}s yet.`}
-          </p>
-        </div>
-      ) : (
-        <div className={`flex flex-col ${isBucket ? "gap-2" : "gap-1"}`}>
-          {sortedGoals.map((goal, i) => (
-            <GoalRow
-              key={goal.id}
-              goal={goal}
-              horizon={goalType}
-              editMode={editMode}
-              isFirst={i === 0}
-              isLast={i === sortedGoals.length - 1}
-              onMove={moveGoal}
-              editingId={editingId}
-              setEditingId={setEditingId}
-              editTitle={editTitle}
-              setEditTitle={setEditTitle}
-              editDescription={editDescription}
-              setEditDescription={setEditDescription}
-              editTargetDate={editTargetDate}
-              setEditTargetDate={setEditTargetDate}
-              editTags={editTags}
-              setEditTags={setEditTags}
-              editSessionsTarget={editSessionsTarget}
-              setEditSessionsTarget={setEditSessionsTarget}
-              editProgressTarget={editProgressTarget}
-              setEditProgressTarget={setEditProgressTarget}
-              sessionsDone={
-                goal.homeworkId
-                  ? (sessionsByHw.get(goal.homeworkId) ?? 0) +
-                    // Sessions recorded before hw-tagging reached their subjects
-                    // still carry the shadow homework's title in the label.
-                    history.filter((e) =>
-                      e.finished &&
-                      !e.subjects?.some((s) => s.hw) &&
-                      e.subjects?.some((s) => s.label.startsWith(`Study for: ${goal.title}`) || s.label === `Review Study for: ${goal.title}`)
-                    ).length
-                  : 0
-              }
-              onUpdate={updateGoal}
-              onDelete={deleteRequest}
-              calEventId={calMap.get(goal.id) ?? null}
-              onToggleCal={() => void toggleCal(goal)}
-            />
-          ))}
+        /* Bottom row — add on the left, edit on the right. Edit reveals
+           reorder/hide/pencil per row; add opens the form above. */
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setAddingRoot(true)}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-sm font-medium transition-colors hover:bg-[var(--color-paper-2)]"
+            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
+          >
+            <Plus className="h-4 w-4" />
+            {isBucket ? "✦ Add a dream" : `Add ${horizon.singular}`}
+          </button>
+          <button
+            onClick={() => { setEditMode((m) => !m); setEditingId(null); }}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors"
+            style={
+              editMode
+                ? { backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }
+                : { backgroundColor: "var(--color-paper-2)", color: "var(--color-ink)" }
+            }
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            {editMode ? "Done" : "Edit"}
+          </button>
         </div>
       )}
 
