@@ -1554,6 +1554,22 @@ export const quranTesterMistakes = pgTable('quran_tester_mistakes', {
 
 export type QuranTesterMistake = typeof quranTesterMistakes.$inferSelect;
 
+// ─── Quran Tester — labeled page bookmarks ("left off in class"), synced ───
+// clientId is the client-generated uuid — the stable key across local and
+// server copies, so update/delete address it instead of a server id.
+export const quranTesterBookmarks = pgTable('quran_tester_bookmarks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  clientId: text('client_id').notNull(),
+  page: integer('page').notNull(),
+  label: text('label').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  uniq: uniqueIndex('quran_tester_bookmarks_user_client_idx').on(table.userId, table.clientId),
+}));
+
+export type QuranTesterBookmark = typeof quranTesterBookmarks.$inferSelect;
+
 // ── Workout planner ──
 export const workoutDays = pgTable('workout_days', {
   id: uuid('id').primaryKey().defaultRandom(),

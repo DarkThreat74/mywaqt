@@ -29,11 +29,13 @@ const PAGE_COUNT = 604;
 // event handlers call this, not Date.now() inline.
 function nowMs() { return Date.now(); }
 
-/* ── Page bookmarks — "I left off here for class" markers. LocalStorage is
-   enough: a bookmark is a page number + a label, and the update button
-   re-points it at whatever page you're on. ── */
+/* ── Page bookmarks — "I left off here" markers. LocalStorage is the
+   offline cache; every write ALSO goes to /api/quran-tester/bookmarks so
+   the list follows the account across devices. Logged-out calls 401 and
+   the local copy just stands. ── */
 interface PageBookmark { id: string; page: number; label: string; t: number }
 const BM_KEY = "qt:bookmarks";
+const BM_TOMB_KEY = "qt:bookmark-tombs";
 function loadBookmarks(): PageBookmark[] {
   try {
     const raw = JSON.parse(localStorage.getItem(BM_KEY) ?? "[]");
@@ -44,6 +46,56 @@ function loadBookmarks(): PageBookmark[] {
 }
 function saveBookmarks(list: PageBookmark[]) {
   try { localStorage.setItem(BM_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+}
+function bmTombs(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(BM_TOMB_KEY) ?? "[]")); }
+  catch { return new Set(); }
+}
+function saveBmTombs(s: Set<string>) {
+  try { localStorage.setItem(BM_TOMB_KEY, JSON.stringify([...s])); } catch { /* ignore */ }
+}
+function pushBookmark(b: PageBookmark) {
+  void fetch("/api/quran-tester/bookmarks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientId: b.id, page: b.page, label: b.label }),
+  }).catch(() => {});
+}
+function deleteRemoteBookmark(id: string) {
+  void fetch("/api/quran-tester/bookmarks", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientId: id }),
+  }).catch(() => {});
+}
+/** Server-authoritative merge: remote wins on matching ids, local-only
+ *  rows push up, tombstoned ids can't resurrect. */
+async function syncBookmarks(): Promise<PageBookmark[]> {
+  const local = loadBookmarks();
+  if (typeof navigator !== "undefined" && !navigator.onLine) return local;
+  try {
+    const res = await fetch("/api/quran-tester/bookmarks", { cache: "no-store" });
+    if (!res.ok) return local;
+    const remote = (await res.json()).bookmarks as { clientId: string; page: number; label: string; updatedAt: string }[];
+    const remoteIds = new Set(remote.map((r) => r.clientId));
+    const tombs = bmTombs();
+    for (const t of [...tombs]) {
+      if (!remoteIds.has(t)) tombs.delete(t); // delete landed — prune
+      else deleteRemoteBookmark(t);
+    }
+    saveBmTombs(tombs);
+    for (const b of local) if (!remoteIds.has(b.id)) pushBookmark(b);
+    const byId = new Map(local.map((b) => [b.id, b]));
+    for (const r of remote) {
+      if (tombs.has(r.clientId)) continue;
+      byId.set(r.clientId, { id: r.clientId, page: r.page, label: r.label, t: Date.parse(r.updatedAt) || nowMs() });
+    }
+    const merged = [...byId.values()].sort((a, b) => b.t - a.t);
+    saveBookmarks(merged);
+    return merged;
+  } catch {
+    return local;
+  }
 }
 /** Smooth scrolling respects the user's reduced-motion setting. */
 function prefersReducedMotion() {
@@ -431,9 +483,13 @@ export default function QuranTesterClient() {
   function addBookmark() {
     const label = bmLabel.trim();
     if (!label) return;
-    const next = [{ id: crypto.randomUUID(), page, label, t: nowMs() }, ...bookmarks];
+    const bm = { id: crypto.randomUUID(), page, label, t: nowMs() };
+    const tombs = bmTombs();
+    if (tombs.delete(bm.id)) saveBmTombs(tombs);
+    const next = [bm, ...bookmarks];
     saveBookmarks(next);
     setBookmarks(next);
+    pushBookmark(bm);
     setBmLabel("");
   }
 
@@ -443,12 +499,18 @@ export default function QuranTesterClient() {
     const next = bookmarks.map((b) => (b.id === id ? { ...b, page, t: nowMs() } : b));
     saveBookmarks(next);
     setBookmarks(next);
+    const bm = next.find((b) => b.id === id);
+    if (bm) pushBookmark(bm); // upsert — same clientId, new page
   }
 
   function deleteBookmark(id: string) {
     const next = bookmarks.filter((b) => b.id !== id);
     saveBookmarks(next);
     setBookmarks(next);
+    const tombs = bmTombs();
+    tombs.add(id);
+    saveBmTombs(tombs); // keeps a stale-device sync from resurrecting it
+    deleteRemoteBookmark(id);
   }
 
   /** Expected = the surah the engine actually locked onto. setExpected
@@ -570,6 +632,7 @@ export default function QuranTesterClient() {
         if (localStorage.getItem("qt:view-mode") === "listener") setViewMode("listener");
         if (localStorage.getItem("qt:anchor-mode") === "follow") setAnchorMode("follow");
         setBookmarks(loadBookmarks());
+        syncBookmarks().then(setBookmarks).catch(() => {});
       } catch { /* storage unavailable */ }
       prefsHydrated.current = true;
     });
