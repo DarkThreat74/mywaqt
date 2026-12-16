@@ -84,6 +84,10 @@ export function refreshInbox() {
   void fetchInbox();
 }
 
+function onSwMessage(e: MessageEvent) {
+  if ((e.data as { type?: string } | null)?.type === "waqt:push-received") void fetchInbox();
+}
+
 function subscribe(fn: () => void) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -113,6 +117,9 @@ export function useInbox(): Inbox {
       window.addEventListener("focus", fetchInbox);
       window.addEventListener("pageshow", fetchInbox);
       document.addEventListener("visibilitychange", tick);
+      // A push landing wakes the SW, which nudges open windows — refresh
+      // immediately instead of waiting out the 60s poll.
+      navigator.serviceWorker?.addEventListener("message", onSwMessage);
     }
     return () => {
       pollers -= 1;
@@ -123,6 +130,7 @@ export function useInbox(): Inbox {
         window.removeEventListener("focus", fetchInbox);
         window.removeEventListener("pageshow", fetchInbox);
         document.removeEventListener("visibilitychange", tick);
+        navigator.serviceWorker?.removeEventListener("message", onSwMessage);
       }
     };
   }, []);

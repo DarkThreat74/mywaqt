@@ -2377,16 +2377,26 @@ self.addEventListener("push", (event) => {
   // an Unsubscribe action. Guarantee a branded notification twice: retry with
   // a minimal payload if the full options object throws.
   const title = typeof data.title === "string" && data.title.trim() ? data.title : "Waqt";
+  // Wake open windows — the OS notification may be suppressed (focus mode,
+  // already-in-app) and the inbox polls every 60s. A nudge lets the bell,
+  // toasts and invite cards refresh the instant the push lands.
+  const wakeClients = self.clients
+    .matchAll({ type: "window" })
+    .then((ws) => ws.forEach((w) => w.postMessage({ type: "waqt:push-received" })))
+    .catch(() => {});
   event.waitUntil(
-    self.registration.showNotification(title, options).catch(() =>
-      self.registration.showNotification("Waqt", {
-        body: options.body,
-        icon: "/icon-192.png",
-        badge: "/icon-badge.png",
-        data: { url: "/" },
-        tag,
-      }).catch(() => {})
-    )
+    Promise.all([
+      wakeClients,
+      self.registration.showNotification(title, options).catch(() =>
+        self.registration.showNotification("Waqt", {
+          body: options.body,
+          icon: "/icon-192.png",
+          badge: "/icon-badge.png",
+          data: { url: "/" },
+          tag,
+        }).catch(() => {})
+      ),
+    ])
   );
 });
 
