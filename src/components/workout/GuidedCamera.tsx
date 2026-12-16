@@ -299,19 +299,34 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             if (alignedRef.current) { setAligned(false); alignedRef.current = false; }
           }
           if (k) {
-            // 3D world-landmark scoring when the target has one — joint angles
-            // in real meters are view-invariant. Falls back to 2D image angles.
+            // Person-present gate: a pose "detected" on furniture/shadows has
+            // low core visibility — score only real bodies, never ghost poses.
+            const coreVis = k.vis
+              ? ((k.vis.shL ?? 1) + (k.vis.shR ?? 1) + (k.vis.hipL ?? 1) + (k.vis.hipR ?? 1)) / 4
+              : 1;
+            const midHipF: Pt = [(k.hipL[0] + k.hipR[0]) / 2, (k.hipL[1] + k.hipR[1]) / 2];
+            const midShF: Pt = [(k.shL[0] + k.shR[0]) / 2, (k.shL[1] + k.shR[1]) / 2];
+            const torsoF = Math.hypot(midShF[0] - midHipF[0], midShF[1] - midHipF[1]) || 1e-4;
+            // Framing hints — the pose can match while the shot is unusable.
+            const noseY = k.nose[1];
+            const frameHint =
+              coreVis < 0.45 ? "step into the frame"
+              : torsoF < 0.16 ? "step closer to the camera"
+              : torsoF > 0.62 ? "step back — fit your whole body"
+              : noseY < 0.03 ? "tilt the phone up — head is cut off"
+              : null;
             const tp = targetRef.current;
             const tp3 = targetWorldRef.current;
             const use3D = !!(tp3 && kw);
             const scoreTarget: AnyPose = use3D ? tp3! : tp;
             const scoreCurrent: AnyPose = use3D ? kw! : k;
-            const s = scorePose(scoreTarget, scoreCurrent);
+            const s = coreVis < 0.45 ? 0 : scorePose(scoreTarget, scoreCurrent);
             setScore((prev) => (Math.abs(prev - s) > 4 ? s : prev));
             const thr = personalRef.current ? 68 : 58;
             const w = s < thr ? worstJoint(scoreTarget, scoreCurrent) : null;
-            setWorstHint((prev) => (prev === (w?.name ?? null) ? prev : w?.name ?? null));
-            if (s >= thr) {
+            const hint = frameHint ?? (w ? `check your ${w.name}` : null);
+            setWorstHint((prev) => (prev === hint ? prev : hint));
+            if (s >= thr && !frameHint) {
               if (!alignSince.current) alignSince.current = performance.now();
               if (performance.now() - alignSince.current > 450) { setAligned(true); alignedRef.current = true; }
             } else {
@@ -320,9 +335,6 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             }
             // Both poses are torso-normalized around mid-hip, so the target
             // overlays the user by re-projecting through THEIR detected frame.
-            const midHipF: Pt = [(k.hipL[0] + k.hipR[0]) / 2, (k.hipL[1] + k.hipR[1]) / 2];
-            const midShF: Pt = [(k.shL[0] + k.shR[0]) / 2, (k.shL[1] + k.shR[1]) / 2];
-            const torsoF = Math.hypot(midShF[0] - midHipF[0], midShF[1] - midHipF[1]) || 1e-4;
             const targetFrame = {} as KeyPose;
             for (const key of JOINT_KEYS) {
               const p = tp[key] as Pt;
@@ -561,7 +573,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
                 <div className="h-full rounded-full transition-[width]" style={{ width: `${score}%`, backgroundColor: score >= (personalTarget ? 68 : 58) ? "#8fce6e" : "#e8a04c" }} />
               </div>
               <p className="mt-1 text-center text-[10px] tabular-nums" style={{ color: "#e8ddc8" }}>
-                {aligned ? "Hold still — capturing…" : worstHint ? `check your ${worstHint}` : `${score}% match`}
+                {aligned ? "Hold still — capturing…" : worstHint ? worstHint : `${score}% match`}
               </p>
               {shirtOn === true && angle !== "front" && (
                 <p className="mt-0.5 text-center text-[9px]" style={{ color: "#e8a04c" }}>

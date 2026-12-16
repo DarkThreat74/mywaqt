@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LocalProgressPhoto } from "@/lib/offline/db";
-import { alignRect, exposureFilter, faceAnchor, loadImage, luminanceStats, type FaceAnchor } from "@/lib/workout/photoAlign";
+import { bodyAnchors, drawAligned, loadImage, rgbGain, subjectStats, type AnchorSet } from "@/lib/workout/photoAlign";
 
 type Angle = "front" | "side" | "back";
 const ANGLE_ORDER: Angle[] = ["front", "side", "back"];
@@ -69,13 +69,13 @@ export default function PhotoPresent({ photos, onClose, onView }: {
   const cur = slides[idx] ?? null;
 
   // Per-angle anchors: the first photo of each angle with landmarks is the
-  // reference — later photos scale so face size matches and translate so
-  // the faces coincide, then get exposure-matched to it.
+  // reference — later photos get a similarity transform (scale + roll +
+  // position) so bodies coincide, plus per-channel gain toward its tone.
   const anchors = useMemo(() => {
-    const m = new Map<string, { a: FaceAnchor; src: string }>();
+    const m = new Map<string, { a: AnchorSet; src: string }>();
     for (const p of slides) {
       if (m.has(p.angle)) continue;
-      const a = faceAnchor(p.pose);
+      const a = bodyAnchors(p.pose);
       if (a) m.set(p.angle, { a, src: p.photoData });
     }
     return m;
@@ -95,19 +95,18 @@ export default function PhotoPresent({ photos, onClose, onView }: {
       cv.width = Math.max(1, Math.round(r.width * dpr));
       cv.height = Math.max(1, Math.round(r.height * dpr));
       const ctx = cv.getContext("2d")!;
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, cv.width, cv.height);
       const ref = anchors.get(cur.angle);
-      const rect = alignRect(img.width, img.height, faceAnchor(cur.pose), ref?.a ?? null, cv.width, cv.height);
-      let filter = "none";
-      if (ref) {
-        const [cs, rs] = await Promise.all([luminanceStats(cur.photoData), luminanceStats(ref.src)]);
-        if (cs && rs) filter = exposureFilter(cs, rs);
+      const curA = bodyAnchors(cur.pose);
+      let gains: [number, number, number] | null = null;
+      if (ref && curA) {
+        const [cs, rs] = await Promise.all([
+          subjectStats(cur.photoData, curA.box),
+          subjectStats(ref.src, ref.a.box),
+        ]);
+        if (cs && rs) gains = rgbGain(cs, rs);
       }
       if (dead) return;
-      ctx.filter = filter;
-      ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h);
-      ctx.filter = "none";
+      drawAligned(ctx, img, curA, ref?.a ?? null, gains, cv.width, cv.height);
     };
     void draw();
     const ro = new ResizeObserver(() => void draw());
@@ -155,17 +154,18 @@ export default function PhotoPresent({ photos, onClose, onView }: {
       rec.start(250);
       for (const p of slides) {
         const img = await load(p.photoData);
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 0, W, H);
-        // Same face-align + exposure-match as the on-screen show.
+        // Same align + tone-match as the on-screen show.
         const ref = anchors.get(p.angle);
-        const rect = alignRect(img.width, img.height, faceAnchor(p.pose), ref?.a ?? null, W, H);
-        if (ref) {
-          const [cs, rs] = await Promise.all([luminanceStats(p.photoData), luminanceStats(ref.src)]);
-          ctx.filter = cs && rs ? exposureFilter(cs, rs) : "none";
+        const curA = bodyAnchors(p.pose);
+        let gains: [number, number, number] | null = null;
+        if (ref && curA) {
+          const [cs, rs] = await Promise.all([
+            subjectStats(p.photoData, curA.box),
+            subjectStats(ref.src, ref.a.box),
+          ]);
+          if (cs && rs) gains = rgbGain(cs, rs);
         }
-        ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h);
-        ctx.filter = "none";
+        drawAligned(ctx, img, curA, ref?.a ?? null, gains, W, H);
         ctx.fillStyle = "rgba(0,0,0,0.55)";
         ctx.fillRect(14, 14, 150, 34);
         ctx.fillStyle = "#fff";

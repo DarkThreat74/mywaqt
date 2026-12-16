@@ -166,7 +166,15 @@ export default function PhotosPage() {
     };
     try {
       const db = getOfflineDB();
-      await db.progressPhotos.put(row);
+      // The local write is the one thing that must not fail silently — a
+      // photo lost to a quota error is unrecoverable; a failed upload retries.
+      try {
+        await db.progressPhotos.put(row);
+      } catch {
+        setSaving(false);
+        setLoadError("Couldn't save the photo on this device — storage may be full. Free some space and retake it.");
+        return;
+      }
       // Try immediate sync; sweeper retries if offline.
       const res = await fetch("/api/workout/photos", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -229,16 +237,30 @@ export default function PhotosPage() {
     } catch { /* restore failed — tombstone removed is still correct */ }
   };
 
-  const byDate = useMemo(() => {
-    const groups = new Map<string, LocalProgressPhoto[]>();
-    for (const p of photos) {
-      const d = new Date(p.takenAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-      (groups.get(d) ?? groups.set(d, []).get(d)!).push(p);
-    }
-    // Pair each session's angles — front, side, back side by side.
+  // Session clusters: photos taken within 45min of each other belong to one
+  // check-in (front→side→back is one continuous flow). Two check-ins on the
+  // same day stay separate clusters.
+  const bySession = useMemo(() => {
+    const GAP_MS = 45 * 60000;
     const order = (a: string) => { const i = (ANGLES as readonly string[]).indexOf(a); return i < 0 ? 99 : i; };
-    for (const [, items] of groups) items.sort((a, b) => order(a.angle) - order(b.angle) || a.takenAt.localeCompare(b.takenAt));
-    return [...groups.entries()];
+    const sorted = [...photos].sort((a, b) => b.takenAt.localeCompare(a.takenAt)); // newest first
+    const clusters: LocalProgressPhoto[][] = [];
+    for (const p of sorted) {
+      const last = clusters[clusters.length - 1];
+      const prev = last?.[last.length - 1];
+      if (last && prev && new Date(prev.takenAt).getTime() - new Date(p.takenAt).getTime() <= GAP_MS) {
+        last.push(p);
+      } else {
+        clusters.push([p]);
+      }
+    }
+    for (const c of clusters) c.sort((a, b) => order(a.angle) - order(b.angle) || a.takenAt.localeCompare(b.takenAt));
+    return clusters.map((items): [string, LocalProgressPhoto[]] => {
+      const d = new Date(items[0].takenAt);
+      const label = d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+      return [`${label} · ${time}`, items];
+    });
   }, [photos]);
 
   return (
@@ -255,8 +277,15 @@ export default function PhotosPage() {
       {angle !== null ? (
         <div className="mt-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-              {ANGLE_LABEL[angle]} <span className="text-[10px] font-normal" style={{ color: "var(--color-ink-muted)" }}>· {step! + 1} of {ANGLES.length}</span>
+            <p className="flex items-center gap-2 text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+              {ANGLE_LABEL[angle]}
+              <span className="flex gap-1">
+                {ANGLES.map((a, i) => (
+                  <span key={a} className="h-1.5 w-4 rounded-full"
+                    style={{ backgroundColor: i < step! ? "var(--color-accent)" : i === step ? "var(--color-ink)" : "var(--color-paper-3)" }} />
+                ))}
+              </span>
+              <span className="text-[10px] font-normal" style={{ color: "var(--color-ink-muted)" }}>{step! + 1} of {ANGLES.length}</span>
             </p>
             <div className="flex gap-1.5">
               <button type="button" onClick={() => setStep((s) => (s !== null && s < ANGLES.length - 1 ? s + 1 : null))} className="rounded-full border px-3 py-1 text-[10px]"
@@ -298,7 +327,7 @@ export default function PhotosPage() {
           </div>
           {photos.length > 0 && (
             <div className="mt-6 space-y-5">
-              {byDate.map(([date, items]) => (
+              {bySession.map(([date, items]) => (
                 <div key={date}>
                   <p className="text-[11px] font-medium" style={{ color: "var(--color-ink-muted)" }}>{date}</p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
