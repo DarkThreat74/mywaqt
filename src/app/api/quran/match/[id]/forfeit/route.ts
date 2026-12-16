@@ -5,7 +5,7 @@ import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
 import { isValidUUID } from "@/lib/validation";
 import { MATCH_WIN_PTS } from "@/lib/quran-rank";
-import { recordRatingEvent } from "@/lib/quran-match";
+import { recordRatingEvent, notifyUser } from "@/lib/quran-match";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +135,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       ? `${myName} left before round 2 finished — no rating change for you.`
       : `${myName} surrendered — you take the win${deltas.winner ? ` (+${deltas.winner} pts)` : ""}.`,
   });
+  // Push too — every other match event (accept/decline/cancel) reaches the
+  // OS tray; a forfeit with the app closed must not land silently.
+  const fbase = m.game === "mutashabih" ? "/mutashabihat" : "/quran";
+  await notifyUser(
+    otherId,
+    aborted ? "Match aborted" : "Match won by forfeit",
+    aborted ? `${myName} left early.` : `${myName} surrendered — you take the win.`,
+    `${fbase}?match=${id}`,
+  );
 
   return NextResponse.json({ ok: true, endReason, deltas, opponentName: otherName });
 }

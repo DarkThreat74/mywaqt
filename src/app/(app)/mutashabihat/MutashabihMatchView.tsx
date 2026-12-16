@@ -158,8 +158,13 @@ export default function MutashabihMatchView({
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accept }),
       });
-      if (res.ok) void poll();
-      else onExit();
+      if (res.ok) { void poll(); return; }
+      // 404/410: match is gone — leave. Anything else (409 "finish your
+      // current match first", 429) carries a real message — show it, don't
+      // silently eject the player.
+      const j = await res.json().catch(() => null) as { error?: string } | null;
+      if (res.status === 404 || res.status === 410) onExit();
+      else setErr(j?.error ?? "Couldn't send that — try again.");
     } catch { /* next poll refetches */ }
   }
 

@@ -1,4 +1,4 @@
-import { eq, and, or, sql } from "drizzle-orm";
+import { eq, and, or, sql, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { sendPrayerPush } from "@/lib/notifications/push";
 
@@ -85,8 +85,15 @@ export async function notifyUser(userId: string, title: string, body: string, ur
       .select()
       .from(schema.pushSubscriptions)
       .where(eq(schema.pushSubscriptions.userId, userId));
+    const expiredIds: string[] = [];
     for (const sub of subs) {
-      await sendPrayerPush(sub, JSON.stringify({ title, body, url }));
+      try {
+        const r = await sendPrayerPush(sub, JSON.stringify({ title, body, url }));
+        if (r.expired) expiredIds.push(sub.id);
+      } catch { /* one dead sub must not starve the rest */ }
+    }
+    if (expiredIds.length > 0) {
+      await db.delete(schema.pushSubscriptions).where(inArray(schema.pushSubscriptions.id, expiredIds));
     }
   } catch { /* push is best-effort */ }
 }

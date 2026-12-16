@@ -47,7 +47,7 @@ export default function MatchView({
   onExit: () => void;
 }) {
   const router = useRouter();
-  const { st, err, stalled, setStalled, poll } = useMatchState<MatchState>(matchId);
+  const { st, err, setErr, stalled, setStalled, poll } = useMatchState<MatchState>(matchId);
   const [picked, setPicked] = useState<number | null>(null);
   const [options, setOptions] = useState<Surah[]>([]);
   const [verse, setVerse] = useState<Verse | null>(null);
@@ -145,8 +145,13 @@ export default function MatchView({
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accept }),
       });
-      if (res.ok) void poll();
-      else onExit(); // match already gone — leave
+      if (res.ok) { void poll(); return; }
+      // 404/410: match is gone — leave. Anything else (409 "finish your
+      // current match first", 429) carries a real message — show it, don't
+      // silently eject the player.
+      const j = await res.json().catch(() => null) as { error?: string } | null;
+      if (res.status === 404 || res.status === 410) onExit();
+      else setErr(j?.error ?? "Couldn't send that — try again.");
     } catch { /* next poll refetches */ }
   }
 
