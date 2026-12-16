@@ -514,7 +514,13 @@ export default function PrayerDashboard({ initialTab = "overview" }: { initialTa
       if (document.hidden || !navigator.onLine) return;
       void refreshFriends();
     }, 60_000);
-    return () => clearInterval(t);
+    // A nudge/invite push nudges open windows — friends' dots refresh on
+    // it too, so a friend answering a poke shows up without the 60s wait.
+    const onSw = (e: MessageEvent) => {
+      if ((e.data as { type?: string } | null)?.type === "waqt:push-received") void refreshFriends();
+    };
+    navigator.serviceWorker?.addEventListener("message", onSw);
+    return () => { clearInterval(t); navigator.serviceWorker?.removeEventListener("message", onSw); };
   }, [activeTab, refreshFriends]);
 
   useEffect(() => {
