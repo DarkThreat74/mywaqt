@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { keyPose, keyPose3D, scorePose, worstJoint, type AnyPose, type KeyPose, type KeyPose3D, type Pt } from "@/lib/workout/poseGuide";
+import { keyPose, keyPose3D, scorePose, worstJoint, OneEuro, type AnyPose, type KeyPose, type KeyPose3D, type Pt } from "@/lib/workout/poseGuide";
 import { getPoseLandmarker } from "@/lib/workout/poseModel";
 import { detectShirtless } from "@/lib/workout/shirtDetect";
 
@@ -240,11 +240,12 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       ctx.restore();
     };
 
-    // EMA smoothing kills landmark jitter — without it the score flickers
-    // and can never settle at ~100%. ~11fps inference is plenty for a
-    // hold-still check; the canvas still redraws every RAF.
+    // One Euro filter (same trick MediaPipe uses internally) kills landmark
+    // jitter — without it the score flickers and can never settle. Unlike a
+    // fixed EMA it's speed-adaptive: dead smooth while holding still, near-
+    // zero lag while stepping into position. ~11fps inference is plenty for
+    // a hold-still check; the canvas still redraws every RAF.
     const DETECT_MS = 90;
-    const SMOOTH = 0.5; // weight of the newest frame
     let lastDetect = 0;
     let smooth: KeyPose | null = null;
     let smoothW: KeyPose3D | null = null;
@@ -257,11 +258,20 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
     let lastShirtCheck = 0;
     let shirtOnLocal: boolean | null = null;
     const JOINT_KEYS = ["nose","shL","shR","elL","elR","wrL","wrR","hipL","hipR","kneeL","kneeR","ankL","ankR"] as const;
-    const blend = <T extends KeyPose | KeyPose3D>(prev: T, next: T): T => {
-      const out = { ...next } as T;
-      for (const k of JOINT_KEYS) {
-        const a = prev[k] as number[], b = next[k] as number[];
-        ((out as unknown) as Record<string, number[]>)[k] = a.map((v, i) => v + ((b[i] ?? 0) - v) * SMOOTH);
+    // One filter per joint coordinate — 2D normalized coords and 3D meters
+    // share similar magnitudes (~0.5), so one parameter set serves both.
+    const euro = new Map<string, OneEuro>();
+    const filt = <T extends KeyPose | KeyPose3D>(p: T, dims: number, t: number): T => {
+      const out = { ...p } as T;
+      for (const j of JOINT_KEYS) {
+        const arr = p[j] as number[];
+        const sm = arr.map((v, i) => {
+          const key = `${j}${i === 2 ? "z" : i === 1 ? "y" : "x"}${dims}`;
+          let f = euro.get(key);
+          if (!f) { f = new OneEuro(); euro.set(key, f); }
+          return f.next(v, t);
+        });
+        ((out as unknown) as Record<string, number[]>)[j] = sm;
       }
       return out;
     };
@@ -294,8 +304,9 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
                 setShirtOn((prev) => (prev === shirtOnLocal ? prev : shirtOnLocal));
               }
             }
-            smooth = k ? (smooth ? blend(smooth, k) : k) : null;
-            smoothW = kw ? (smoothW ? blend(smoothW, kw) : kw) : null;
+            smooth = k ? filt(k, 2, now) : null;
+            smoothW = kw ? filt(kw, 3, now) : null;
+            if (!k) euro.forEach((f) => f.reset()); // stale filter state must not bleed into the next person/frame
             lastK = smooth; lastKw = smoothW;
           } catch { /* detection hiccup — keep last frame */ }
         }
@@ -360,7 +371,11 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             } else {
               alignSince.current = 0;
               setHoldPct((p) => (p !== 0 ? 0 : p));
-              if (alignedRef.current) { setAligned(false); alignedRef.current = false; }
+              // Hysteresis: "aligned" only drops 8 points below the entry
+              // threshold — at the boundary the score hovers and without a
+              // deadband the shutter would strobe locked/unlocked.
+              const dropped = s < thr - 8 || !!frameHint;
+              if (dropped && alignedRef.current) { setAligned(false); alignedRef.current = false; }
             }
             // Both poses are torso-normalized around mid-hip, so the target
             // overlays the user by re-projecting through THEIR detected frame.

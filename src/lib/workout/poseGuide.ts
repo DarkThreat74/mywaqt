@@ -36,6 +36,43 @@ export interface KeyPose3D {
 }
 export type AnyPose = KeyPose | KeyPose3D;
 
+/**
+ * One Euro filter (Casiez et al.) — the jitter killer MediaPipe itself uses
+ * internally. An EMA trades lag for smoothness at a fixed rate; the 1€
+ * filter makes the cutoff *speed-adaptive*: heavy smoothing when the limb
+ * is still, near-zero lag when it moves fast. Perfect for a hold-still
+ * pose matcher — dead-steady overlay while frozen, responsive while the
+ * user steps into position.
+ */
+export class OneEuro {
+  private xPrev: number | null = null;
+  private dxPrev = 0;
+  private tPrev = 0;
+  constructor(
+    private minCutoff = 1.0, // Hz — lower = smoother when still
+    private beta = 2.0,      // speed coefficient — higher = less lag when moving
+    private dCutoff = 1.0,   // derivative smoothing, Hz
+  ) {}
+  private alpha(cutoff: number, dt: number) {
+    return 1 / (1 + 1 / (2 * Math.PI * cutoff) / dt);
+  }
+  next(x: number, tMs: number): number {
+    const dt = this.tPrev ? Math.max(1e-3, (tMs - this.tPrev) / 1000) : 1 / 30;
+    this.tPrev = tMs;
+    if (this.xPrev === null) {
+      this.xPrev = x;
+      return x;
+    }
+    const dx = (x - this.xPrev) / dt;
+    const aD = this.alpha(this.dCutoff, dt);
+    this.dxPrev = aD * dx + (1 - aD) * this.dxPrev;
+    const a = this.alpha(this.minCutoff + this.beta * Math.abs(this.dxPrev), dt);
+    this.xPrev = a * x + (1 - a) * this.xPrev;
+    return this.xPrev;
+  }
+  reset() { this.xPrev = null; this.dxPrev = 0; this.tPrev = 0; }
+}
+
 interface LM { x: number; y: number; z?: number; visibility?: number }
 
 const visOf = (lm: LM[], i: number) => lm[i]?.visibility ?? 1;
@@ -82,7 +119,17 @@ export function keyPose3D(lm: LM[]): KeyPose3D | null {
 export function normalizePose(k: KeyPose): KeyPose {
   const midHip: Pt = [(k.hipL[0] + k.hipR[0]) / 2, (k.hipL[1] + k.hipR[1]) / 2];
   const midSh: Pt = [(k.shL[0] + k.shR[0]) / 2, (k.shL[1] + k.shR[1]) / 2];
-  const torso = Math.hypot(midSh[0] - midHip[0], midSh[1] - midHip[1]) || 1;
+  let torso = Math.hypot(midSh[0] - midHip[0], midSh[1] - midHip[1]);
+  // ML Kit pose-size rule: when the torso is degenerate (shoulders/hips
+  // occluded), scale by body extent instead so normalization doesn't blow up.
+  if (torso < 0.05) {
+    let ext = 0.001;
+    for (const p of Object.values(k)) {
+      if (!Array.isArray(p)) continue;
+      ext = Math.max(ext, Math.hypot(p[0] - midHip[0], p[1] - midHip[1]));
+    }
+    torso = ext / 2.5;
+  }
   const n = (p: Pt): Pt => [(p[0] - midHip[0]) / torso, (p[1] - midHip[1]) / torso];
   return {
     nose: n(k.nose), shL: n(k.shL), shR: n(k.shR), elL: n(k.elL), elR: n(k.elR),
@@ -96,7 +143,16 @@ export function normalizePose(k: KeyPose): KeyPose {
 export function normalizePose3D(k: KeyPose3D): KeyPose3D {
   const midHip: Pt3 = [(k.hipL[0] + k.hipR[0]) / 2, (k.hipL[1] + k.hipR[1]) / 2, (k.hipL[2] + k.hipR[2]) / 2];
   const midSh: Pt3 = [(k.shL[0] + k.shR[0]) / 2, (k.shL[1] + k.shR[1]) / 2, (k.shL[2] + k.shR[2]) / 2];
-  const torso = Math.hypot(midSh[0] - midHip[0], midSh[1] - midHip[1], midSh[2] - midHip[2]) || 1;
+  let torso = Math.hypot(midSh[0] - midHip[0], midSh[1] - midHip[1], midSh[2] - midHip[2]);
+  if (torso < 0.02) {
+    let ext = 0.001;
+    for (const [j, p] of Object.entries(k)) {
+      if (j === "vis") continue;
+      const pt = p as Pt3;
+      ext = Math.max(ext, Math.hypot(pt[0] - midHip[0], pt[1] - midHip[1], pt[2] - midHip[2]));
+    }
+    torso = ext / 2.5;
+  }
   const n = (p: Pt3): Pt3 => [(p[0] - midHip[0]) / torso, (p[1] - midHip[1]) / torso, (p[2] - midHip[2]) / torso];
   return {
     nose: n(k.nose), shL: n(k.shL), shR: n(k.shR), elL: n(k.elL), elR: n(k.elR),
@@ -217,6 +273,58 @@ function positionalScore(target: AnyPose, current: AnyPose): number {
   return wsum > 0 ? 100 * (sum / wsum) : 0;
 }
 
+// ── Bone-direction scoring (ML Kit pose-embedding approach) ─────────────
+//
+// Google's pose classifier embeds poses as *limb direction vectors*, not
+// positions — directions survive rotation of the whole body and camera
+// angle better than either channel above. Each bone gets a cosine-
+// similarity credit; the square sharpens it (45° off ≈ 25% credit).
+const BONES: [Joint, Joint, number][] = [
+  ["shL", "shR", 0.8], ["hipL", "hipR", 0.8],
+  ["shL", "hipL", 1.0], ["shR", "hipR", 1.0],
+  ["shL", "elL", 1.2], ["elL", "wrL", 1.4],
+  ["shR", "elR", 1.2], ["elR", "wrR", 1.4],
+  ["hipL", "kneeL", 1.2], ["kneeL", "ankL", 1.4],
+  ["hipR", "kneeR", 1.2], ["kneeR", "ankR", 1.4],
+];
+
+function boneScore(target: AnyPose, current: AnyPose): number {
+  const t = normOf(target), c = normOf(current);
+  let sum = 0, wsum = 0;
+  for (const [a, b, w] of BONES) {
+    const v = Math.min(
+      target.vis?.[a] ?? 1, target.vis?.[b] ?? 1,
+      current.vis?.[a] ?? 1, current.vis?.[b] ?? 1,
+    );
+    if (v < MIN_VIS) continue;
+    const tv = sub(t[b] as NPt, t[a] as NPt), cv = sub(c[b] as NPt, c[a] as NPt);
+    const cos = dot(tv, cv) / (mag(tv) * mag(cv) || 1e-9);
+    sum += w * v * Math.max(0, cos) ** 2;
+    wsum += w * v;
+  }
+  return wsum > 0 ? 100 * (sum / wsum) : 0;
+}
+
+/** Physical mirror: swap L/R joints and flip x. A left-facing side stance
+ *  should match a right-facing side target — silhouettes are symmetric. */
+function mirrorPose(k: AnyPose): AnyPose {
+  const flip = (p: NPt): NPt => p.map((v, i) => (i === 0 ? -v : v));
+  const m = {
+    nose: flip(k.nose as NPt), shL: flip(k.shR as NPt), shR: flip(k.shL as NPt),
+    elL: flip(k.elR as NPt), elR: flip(k.elL as NPt), wrL: flip(k.wrR as NPt), wrR: flip(k.wrL as NPt),
+    hipL: flip(k.hipR as NPt), hipR: flip(k.hipL as NPt),
+    kneeL: flip(k.kneeR as NPt), kneeR: flip(k.kneeL as NPt),
+    ankL: flip(k.ankR as NPt), ankR: flip(k.ankL as NPt),
+  };
+  if (!k.vis) return m as AnyPose;
+  const mv: Record<string, number> = {};
+  for (const [j, v] of Object.entries(k.vis)) {
+    const jm = j.endsWith("L") ? j.slice(0, -1) + "R" : j.endsWith("R") ? j.slice(0, -1) + "L" : j;
+    mv[jm] = v as number;
+  }
+  return { ...m, vis: mv } as AnyPose;
+}
+
 /** Worst misplaced joint by position — for hints when no angle is off. */
 function worstPlacedJoint(target: AnyPose, current: AnyPose): { name: string; diff: number } | null {
   const t = normOf(target), c = normOf(current);
@@ -252,13 +360,14 @@ export function worstJoint(target: AnyPose, current: AnyPose): { name: string; d
 }
 
 /**
- * 0–100 stance match. Blend of two channels:
- *   55% joint angles — catches bent-vs-straight, view-robust, body-proportion
- *       invariant (two different bodies can share a stance).
- *   45% OKS positions — catches placement errors angles can't see, and gives
- *       the score a smooth gradient instead of the angle ramp's flat spots.
- * Facing gate: opposite facings on a square-on target are capped — you can't
- * match a front pose while showing your back.
+ * 0–100 stance match. Three-channel blend:
+ *   40% joint angles — bent-vs-straight, proportion-invariant.
+ *   30% OKS positions — placement errors angles can't see; smooth gradient.
+ *   30% bone directions — the ML Kit embedding approach: limb axes as
+ *       vectors, robust to whole-body rotation and camera tilt.
+ * Side-ish targets also score against the mirrored pose — a left-facing
+ * side stance is a right-facing target flipped. Facing gate: opposite
+ * facings on a square-on target are capped.
  */
 export function scorePose(target: AnyPose, current: AnyPose): number {
   const ta = jointAngles(target), ca = jointAngles(current);
@@ -272,9 +381,16 @@ export function scorePose(target: AnyPose, current: AnyPose): number {
     wsum += a.w * v;
   }
   const angleScore = wsum > 0 ? sum / wsum : 0;
-  const posScore = positionalScore(target, current);
-  let score = wsum > 0 ? angleScore * 0.55 + posScore * 0.45 : posScore;
+  let posScore = positionalScore(target, current);
+  let dirScore = boneScore(target, current);
   const tf = facingness(target), cf = facingness(current);
+  if (Math.abs(tf) < 0.35) {
+    // Profile target: the mirrored stance is equally valid.
+    const mt = mirrorPose(target);
+    posScore = Math.max(posScore, positionalScore(mt, current));
+    dirScore = Math.max(dirScore, boneScore(mt, current));
+  }
+  let score = wsum > 0 ? angleScore * 0.4 + posScore * 0.3 + dirScore * 0.3 : (posScore + dirScore) / 2;
   // Both clearly square-on but opposite facings → wrong side of the body.
   if (Math.abs(tf) > 0.5 && Math.abs(cf) > 0.5 && Math.sign(tf) !== Math.sign(cf)) score *= 0.45;
   return Math.round(score);
