@@ -91,6 +91,21 @@ export function normalizePose(k: KeyPose): KeyPose {
   };
 }
 
+/** 3D variant of normalizePose — world landmarks are already meters, so
+ *  scaling by torso length makes them comparable across body sizes too. */
+export function normalizePose3D(k: KeyPose3D): KeyPose3D {
+  const midHip: Pt3 = [(k.hipL[0] + k.hipR[0]) / 2, (k.hipL[1] + k.hipR[1]) / 2, (k.hipL[2] + k.hipR[2]) / 2];
+  const midSh: Pt3 = [(k.shL[0] + k.shR[0]) / 2, (k.shL[1] + k.shR[1]) / 2, (k.shL[2] + k.shR[2]) / 2];
+  const torso = Math.hypot(midSh[0] - midHip[0], midSh[1] - midHip[1], midSh[2] - midHip[2]) || 1;
+  const n = (p: Pt3): Pt3 => [(p[0] - midHip[0]) / torso, (p[1] - midHip[1]) / torso, (p[2] - midHip[2]) / torso];
+  return {
+    nose: n(k.nose), shL: n(k.shL), shR: n(k.shR), elL: n(k.elL), elR: n(k.elR),
+    wrL: n(k.wrL), wrR: n(k.wrR), hipL: n(k.hipL), hipR: n(k.hipR),
+    kneeL: n(k.kneeL), kneeR: n(k.kneeR), ankL: n(k.ankL), ankR: n(k.ankR),
+    vis: k.vis,
+  };
+}
+
 // ── Joint-angle scoring ──────────────────────────────────────────────────
 
 type NPt = readonly number[];
@@ -158,6 +173,64 @@ function facingness(k: AnyPose): number {
   return dx / (Math.hypot(dx, dy, dz) || 1e-9);
 }
 
+// ── Positional scoring (OKS — COCO Object Keypoint Similarity) ──────────
+//
+// Angles alone are blind to *placement*: a wrist can sit a foot out of
+// position while the elbow angle reads identically. OKS scores per-keypoint
+// distance with a Gaussian falloff — k_i acts as the per-joint tolerance
+// (distal joints like wrists/ankles get looser k, mirroring COCO's sigmas).
+// Both poses are torso-normalized first, so distance is proportion, not
+// pixels — a taller user's "same stance" scores the same.
+const POS_K: Record<Joint, { k: number; w: number }> = {
+  nose: { k: 0.10, w: 0.8 },
+  shL: { k: 0.10, w: 1.0 }, shR: { k: 0.10, w: 1.0 },
+  elL: { k: 0.16, w: 1.0 }, elR: { k: 0.16, w: 1.0 },
+  wrL: { k: 0.22, w: 1.2 }, wrR: { k: 0.22, w: 1.2 },
+  hipL: { k: 0.10, w: 1.0 }, hipR: { k: 0.10, w: 1.0 },
+  kneeL: { k: 0.16, w: 1.0 }, kneeR: { k: 0.16, w: 1.0 },
+  ankL: { k: 0.22, w: 1.2 }, ankR: { k: 0.22, w: 1.2 },
+};
+const POS_JOINTS = Object.keys(POS_K) as Joint[];
+// Human-readable names for position-based hints (ANGLE names are angle-centric).
+const JOINT_WORD: Record<Joint, string> = {
+  nose: "head position", shL: "left shoulder", shR: "right shoulder",
+  elL: "left elbow", elR: "right elbow", wrL: "left wrist", wrR: "right wrist",
+  hipL: "left hip", hipR: "right hip", kneeL: "left knee", kneeR: "right knee",
+  ankL: "left ankle", ankR: "right ankle",
+};
+
+const is3D = (k: AnyPose): k is KeyPose3D => (k.nose as number[]).length === 3;
+const normOf = (k: AnyPose): AnyPose => (is3D(k) ? normalizePose3D(k) : normalizePose(k));
+
+/** 0–100 positional match (normalized Gaussian kernel, visibility-weighted). */
+function positionalScore(target: AnyPose, current: AnyPose): number {
+  const t = normOf(target), c = normOf(current);
+  let sum = 0, wsum = 0;
+  for (const j of POS_JOINTS) {
+    const v = Math.min(target.vis?.[j] ?? 1, current.vis?.[j] ?? 1);
+    if (v < MIN_VIS) continue;
+    const d = Math.hypot(...sub(t[j] as NPt, c[j] as NPt));
+    const { k, w } = POS_K[j];
+    sum += w * v * Math.exp(-(d * d) / (2 * k * k));
+    wsum += w * v;
+  }
+  return wsum > 0 ? 100 * (sum / wsum) : 0;
+}
+
+/** Worst misplaced joint by position — for hints when no angle is off. */
+function worstPlacedJoint(target: AnyPose, current: AnyPose): { name: string; diff: number } | null {
+  const t = normOf(target), c = normOf(current);
+  let worst: { name: string; diff: number } | null = null;
+  for (const j of POS_JOINTS) {
+    const v = Math.min(target.vis?.[j] ?? 1, current.vis?.[j] ?? 1);
+    if (v < MIN_VIS) continue;
+    const d = Math.hypot(...sub(t[j] as NPt, c[j] as NPt));
+    const tol = POS_K[j].k * 1.5; // ~65% credit boundary
+    if (d > tol && (!worst || d / tol > worst.diff)) worst = { name: `${JOINT_WORD[j]} placement`, diff: d / tol };
+  }
+  return worst;
+}
+
 /** Per-joint breakdown for UI hints — null when everything is within tolerance. */
 export function worstJoint(target: AnyPose, current: AnyPose): { name: string; diff: number } | null {
   const ta = jointAngles(target), ca = jointAngles(current);
@@ -168,16 +241,24 @@ export function worstJoint(target: AnyPose, current: AnyPose): { name: string; d
     const v = Math.min(angleVis(current, a.joints), angleVis(target, a.joints));
     if (v < MIN_VIS) continue;
     const d = Math.abs(ta[a.name] - ca[a.name]);
-    if (d > ANGLE_TOLERANCE && (!worst || d > worst.diff)) worst = { name: a.name, diff: d };
+    if (d > ANGLE_TOLERANCE && (!worst || d / ANGLE_TOLERANCE > worst.diff)) {
+      worst = { name: a.name, diff: d / ANGLE_TOLERANCE };
+    }
   }
+  // Position errors with fine angles (limb misplaced without changing bend).
+  const placed = worstPlacedJoint(target, current);
+  if (placed && (!worst || placed.diff > worst.diff)) return placed;
   return worst;
 }
 
 /**
- * 0–100 stance match. 100 = identical joint angles. Facing gate: if the
- * target is front/back and the user is clearly the opposite (or side-on
- * where the target is square), the score is capped — you can't match a
- * front pose while showing your back.
+ * 0–100 stance match. Blend of two channels:
+ *   55% joint angles — catches bent-vs-straight, view-robust, body-proportion
+ *       invariant (two different bodies can share a stance).
+ *   45% OKS positions — catches placement errors angles can't see, and gives
+ *       the score a smooth gradient instead of the angle ramp's flat spots.
+ * Facing gate: opposite facings on a square-on target are capped — you can't
+ * match a front pose while showing your back.
  */
 export function scorePose(target: AnyPose, current: AnyPose): number {
   const ta = jointAngles(target), ca = jointAngles(current);
@@ -190,7 +271,9 @@ export function scorePose(target: AnyPose, current: AnyPose): number {
     sum += a.w * v * Math.max(0, 100 * (1 - d / ANGLE_TOLERANCE));
     wsum += a.w * v;
   }
-  let score = wsum > 0 ? sum / wsum : 0;
+  const angleScore = wsum > 0 ? sum / wsum : 0;
+  const posScore = positionalScore(target, current);
+  let score = wsum > 0 ? angleScore * 0.55 + posScore * 0.45 : posScore;
   const tf = facingness(target), cf = facingness(current);
   // Both clearly square-on but opposite facings → wrong side of the body.
   if (Math.abs(tf) > 0.5 && Math.abs(cf) > 0.5 && Math.sign(tf) !== Math.sign(cf)) score *= 0.45;

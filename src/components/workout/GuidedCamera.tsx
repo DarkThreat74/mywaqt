@@ -340,7 +340,9 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             const scoreCurrent: AnyPose = use3D ? kw! : k;
             const s = coreVis < 0.45 ? 0 : scorePose(scoreTarget, scoreCurrent);
             setScore((prev) => (Math.abs(prev - s) > 4 ? s : prev));
-            const thr = personalRef.current ? 68 : 58;
+            // Blended angle+OKS score — a correct stance lands ~85-95 under
+            // jitter; thresholds tuned to the blend, not the old angle-only scale.
+            const thr = personalRef.current ? 66 : 56;
             const w = s < thr ? worstJoint(scoreTarget, scoreCurrent) : null;
             const hint = frameHint ?? (w ? `check your ${w.name}` : null);
             setWorstHint((prev) => (prev === hint ? prev : hint));
