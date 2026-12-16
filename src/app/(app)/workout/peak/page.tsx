@@ -8,6 +8,7 @@ import {
   remainingLeanGainKg, simulateMonths, targetFraction,
   EXPERIENCE_LEVELS, FOCUS_PARTS, VOLUME_LANDMARKS,
   simulateTrajectory, NUTRITION_PHASES, PROTEIN_LEVELS, caseyButtCeilingKg,
+  berkhanCeilingKg, ffmiCeilingKg,
   type NutritionPhaseKey, type ProteinKey,
   type MuscleProjection, type StandardLift, type ExperienceKey,
 } from "@/lib/workout/projection";
@@ -61,6 +62,7 @@ export default function PeakPage() {
   const [projections, setProjections] = useState<MuscleProjection[] | null>(null);
   const [leanGain, setLeanGain] = useState<number | null>(null);
   const [trainingMonths, setTrainingMonths] = useState(0);
+  const [evidenceMo, setEvidenceMo] = useState(0);
   const [liftE1, setLiftE1] = useState<Partial<Record<StandardLift, number>>>({});
   const [skillPos, setSkillPos] = useState<Record<string, { stepIndex: number; totalSteps: number; verdict: string; reason: string }>>({});
   const [bw, setBw] = useState(0);
@@ -176,8 +178,10 @@ export default function PeakPage() {
       // the first session in this app, which is most users.
       const ageMonths = statedMonths ?? inferredMonths;
       setTrainingMonths(ageMonths);
+      setEvidenceMo(inferredMonths);
 
       const liftFrac: Partial<Record<StandardLift, number>> = {};
+      const liftLastAt: Partial<Record<StandardLift, number>> = {};
       const e1s: Partial<Record<StandardLift, number>> = {};
       if (bwKg > 0 && rows.length) {
         for (const lift of ["bench", "squat", "deadlift", "ohp", "row"] as StandardLift[]) {
@@ -186,10 +190,18 @@ export default function PeakPage() {
             liftFrac[lift] = fractionOfAdvanced(lift, res.e1, bwKg, sexKey);
             e1s[lift] = res.e1;
             if (res.monthlyGrowth != null) liftGrowth[lift] = res.monthlyGrowth;
+            // Staleness only for direct matches — ratio estimates already
+            // decay internally inside estimateStandardE1.
+            if (res.kind === "real" && res.lastAt) liftLastAt[lift] = res.lastAt;
           }
         }
       }
       setLiftE1(e1s);
+      // Measured adherence — real sessions/week replaces the population guess.
+      const sess = (d?.totalSessions ?? 0) as number;
+      const spwMeasured = inferredMonths >= 1 && sess > 0
+        ? Math.min(7, sess / Math.max(4.33, inferredMonths * 4.33))
+        : undefined;
       // Skill-tree positions — milestone checkoffs read the highest step the
       // user has logged per tree (absent tree = not started = not done).
       const pos: Record<string, { stepIndex: number; totalSteps: number; verdict: string; reason: string }> = {};
@@ -225,7 +237,7 @@ export default function PeakPage() {
       setHeightCm(typeof prefs?.heightCm === "number" ? prefs.heightCm : null);
       setProjections(projectPhysique({
         liftFrac, liftGrowth, trainingMonths: ageMonths, evidenceMonths: inferredMonths,
-        emphasis: {}, muscles, volume: vol,
+        emphasis: {}, muscles, volume: vol, liftLastAt, sessionsPerWeek: spwMeasured,
         nutrition: typeof pt0.nutrition === "string" ? pt0.nutrition : undefined,
         protein: typeof pt0.protein === "string" ? pt0.protein : undefined,
         birthYear: typeof prefs?.birthYear === "number" ? prefs.birthYear : undefined,
@@ -568,6 +580,21 @@ export default function PeakPage() {
             <Link href="/workout/profile" className="underline">Set your body details</Link> for personal numbers.
           </p>
         )}
+        {(() => {
+          // Confidence is a data-quality statement, not false precision —
+          // Symmetric Strength's own honesty rule: a missing lift is no
+          // evidence, not a zero. Show what the number is built on.
+          const coverage = Object.keys(liftE1).length;
+          const conf = coverage >= 4 && evidenceMo >= 4 ? "high"
+            : coverage >= 2 || evidenceMo >= 2 ? "moderate" : "low";
+          return (
+            <p className="mt-3 text-[10px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
+              projection confidence: <b style={{ color: "var(--color-ink)" }}>{conf}</b>
+              {" — "}{coverage}/5 key lifts measured{evidenceMo > 0 ? `, ${evidenceMo} mo of logs` : ""}
+              {conf !== "high" && ". Log more lifts and weeks to sharpen the range."}
+            </p>
+          );
+        })()}
       </div>
 
       {/* Trajectory — the shape of the next two years, not just the endpoint */}
@@ -620,15 +647,25 @@ export default function PeakPage() {
         <div className="sk-card mt-4 rounded-xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
           <button type="button" onClick={() => setFrameOpen((v) => !v)}
             className="flex w-full items-center justify-between text-left">
-            <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Your frame&apos;s natural ceiling</h2>
-            <span className="text-xs" style={{ color: "var(--color-ink-muted)" }}>{frameOpen ? "−" : "+"}</span>
+            <div>
+              <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Your frame&apos;s natural ceiling</h2>
+              {!frameOpen && (
+                <p className="mt-0.5 text-[11px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+                  ~{berkhanCeilingKg(heightCm)}–{ffmiCeilingKg(heightCm)} kg lean mass (height-only estimate)
+                </p>
+              )}
+            </div>
+            <span className="shrink-0 text-xs" style={{ color: "var(--color-ink-muted)" }}>{frameOpen ? "−" : "+"}</span>
           </button>
           {frameOpen && (
             <div className="mt-2">
               <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
-                Casey Butt&apos;s formula, derived from ~300 drug-free champions: skeleton size
-                bounds how much muscle you can ever carry. Measure wrist below the bony lump,
-                ankle at its smallest point.
+                Three independent estimates of maximum lean mass — their spread is
+                the honest answer. Berkhan (height alone): <b style={{ color: "var(--color-ink)" }}>~{berkhanCeilingKg(heightCm)} kg</b> ·
+                FFMI-25, the observed drug-free ceiling (Kouri 1995): <b style={{ color: "var(--color-ink)" }}>~{ffmiCeilingKg(heightCm)} kg</b>.
+                Casey Butt&apos;s formula sharpens it with your frame — derived from ~300 drug-free
+                champions: skeleton size bounds how much muscle you can ever carry. Measure wrist
+                below the bony lump, ankle at its smallest point.
               </p>
               <div className="mt-2.5 flex gap-2">
                 <label className="flex-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
@@ -663,9 +700,9 @@ export default function PeakPage() {
                 return (
                   <div className="mt-3 border-t pt-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
                     <p className="text-xs leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
-                      Maximum lean mass your frame can carry naturally:{" "}
+                      Casey Butt (frame-adjusted):{" "}
                       <b style={{ color: "var(--color-ink)" }}>~{ceiling} kg</b> at {bodyfatPct ?? 10}% body fat
-                      (realistically achievable: ~{realistic} kg).
+                      (realistically achievable: ~{realistic} kg) — the third estimate.
                       {leanGain !== null && leanGain > 0 && (
                         <> The career budget model says you have <b style={{ color: "var(--color-ink)" }}>~{leanGain} kg</b> of
                         growth left — where the two disagree, the smaller number is the truth.</>
@@ -766,7 +803,7 @@ export default function PeakPage() {
         const critical = live.filter((p) =>
           (eff[p.muscle] ?? 1) >= 1.15 &&
           p.monthsToPeak !== null &&
-          (p.volumeZone === "none" || p.volumeZone === "low")
+          (p.volumeZone === "none" || p.volumeZone === "low" || p.stalled === true)
         );
         // dedupe muscles sharing one fix (same proxy region noise) — show top 4 worst
         const worst = critical.sort((a, b) => (a.effSetsWeek ?? 0) - (b.effSetsWeek ?? 0)).slice(0, 4);
@@ -790,11 +827,15 @@ export default function PeakPage() {
                     <span style={{ color: "var(--color-ink)" }}>
                       <b>{muscleLabel(p.muscle)}</b>
                       <span style={{ color: "var(--color-ink-muted)" }}>
-                        {" "}— {(p.effSetsWeek ?? 0).toFixed(0)} sets/wk, needs ~{mev}+
+                        {p.stalled && p.volumeZone !== "none" && p.volumeZone !== "low"
+                          ? " — progress flat for months: change exercise, rep range or add a set"
+                          : ` — ${(p.effSetsWeek ?? 0).toFixed(0)} sets/wk, needs ~${mev}+`}
                       </span>
                     </span>
                     <span className="shrink-0 text-[11px] font-medium" style={{ color: "var(--color-accent)" }}>
-                      +{need} sets/wk{saved > 2 ? ` · saves ~${fmtMonths(saved)}` : ""}
+                      {p.stalled && p.volumeZone !== "none" && p.volumeZone !== "low"
+                        ? "change stimulus"
+                        : `+${need} sets/wk${saved > 2 ? ` · saves ~${fmtMonths(saved)}` : ""}`}
                     </span>
                   </div>
                 );
@@ -852,6 +893,16 @@ export default function PeakPage() {
                               {(p.volumeZone === "none" || p.volumeZone === "low") && (
                                 <span className="ml-1 text-[9px] font-semibold uppercase" style={{ color: "var(--color-accent)" }}>
                                   {p.volumeZone === "none" ? "untrained" : "low vol"}
+                                </span>
+                              )}
+                              {p.stalled && (
+                                <span className="ml-1 text-[9px] font-semibold uppercase" style={{ color: "var(--color-accent)" }}>
+                                  stalled
+                                </span>
+                              )}
+                              {p.staleWeeks != null && (
+                                <span className="ml-1 text-[9px] uppercase" style={{ color: "var(--color-ink-muted)" }}>
+                                  {p.staleWeeks}w old data
                                 </span>
                               )}
                             </>}

@@ -447,6 +447,20 @@ export function caseyButtCeilingKg(heightCm: number, wristCm: number, ankleCm: n
   return Math.round(m * 10) / 10;
 }
 
+// Triangulation — the spread between independent methods is a better guide
+// than any single number (each makes different frame assumptions):
+// - Berkhan: height(cm) − 100 ≈ max stage weight at 5-6%bf → lean ≈ ×0.95.
+// - FFMI 25: Kouri 1995's observed non-user ceiling; lean = FFMI·h². 24.5 is
+//   the honest cut — a handful of naturals touched 25, almost nobody past it.
+// Neither needs wrist/ankle, so they cover users who never measure.
+export function berkhanCeilingKg(heightCm: number): number {
+  return Math.round((heightCm - 100) * 0.95 * 10) / 10;
+}
+export function ffmiCeilingKg(heightCm: number, ffmi = 24.5): number {
+  const h = heightCm / 100;
+  return Math.round(ffmi * h * h * 10) / 10;
+}
+
 // MUSCLE MEMORY — myonuclei acquired during prior training persist for
 // years; regaining lost muscle is dramatically faster than building it the
 // first time. Returning trainees: first 12 simulation months at 1.5x.
@@ -517,6 +531,11 @@ export interface MuscleProjection {
   monthsHi: number | null;
   /** true when the current level is a population fallback, not user data */
   estimated: boolean;
+  /** true when the lift behind this muscle has ≥4 months of logs showing
+   *  ~zero growth — deep evidence that the current stimulus isn't working */
+  stalled?: boolean;
+  /** weeks since the proxy lift was last trained — current level is stale */
+  staleWeeks?: number;
   /** the standard lift this muscle's progress is measured through */
   proxyLift: StandardLift;
   /** training-volume zone vs RP landmarks — drives the growth multiplier */
@@ -583,6 +602,13 @@ export interface ProjectionInput {
   birthYear?: number;
   /** true when the user is returning after a long layoff — muscle memory boost */
   returning?: boolean;
+  /** proxy lift → ms timestamp of last trained session (direct matches only —
+   *  ratio estimates already decay internally). Strength detrains measurably
+   *  past ~8 weeks; currentFrac is discounted to match. */
+  liftLastAt?: Partial<Record<StandardLift, number>>;
+  /** measured sessions/week from logged history — replaces the flat 0.85
+   *  population adherence discount on the fallback rate */
+  sessionsPerWeek?: number;
   nowYear?: number;
 }
 
@@ -591,20 +617,38 @@ export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
   // perfectly. Even consistent trainees miss ~15% of sessions to life —
   // illness, travel, motivation dips. Measured slopes already contain the
   // user's real adherence; the fallback prior must price it in explicitly.
-  const fallback = fallbackMonthlyGrowth(input.trainingMonths) * 0.85;
+  // When actual logged frequency is known it replaces the flat discount:
+  // 5+/wk ≈ full adherence, 2/wk ≈ 0.8 of it.
+  const adherence = input.sessionsPerWeek != null
+    ? 0.6 + 0.4 * Math.min(1, input.sessionsPerWeek / 4)
+    : 0.85;
+  const fallback = fallbackMonthlyGrowth(input.trainingMonths) * adherence;
+  const evidence = input.evidenceMonths ?? input.trainingMonths;
   return input.muscles.map((muscle) => {
     const lift = MUSCLE_PROXY[muscle] ?? "squat";
     const measured = input.liftFrac[lift];
     const estimated = measured === undefined;
+    // Detraining: strength measurably decays past ~8 weeks off a lift (size
+    // persists longer, but strength is our proxy — and muscle memory makes
+    // the regain fast, so the discount is modest, floored at 0.8).
+    const lastAt = input.liftLastAt?.[lift];
+    const staleWeeks = lastAt ? Math.max(0, (Date.now() - lastAt) / 604800000) : 0;
+    const staleDecay = staleWeeks > 8 ? Math.max(0.8, Math.pow(0.97, (staleWeeks - 8) / 4.33)) : 1;
     // Untrained lifts start at 35% of the advanced standard — the healthy
     // but untrained baseline (flagged est. everywhere it surfaces).
-    const currentFrac = measured ?? 0.35;
+    const currentFrac = (measured ?? 0.35) * staleDecay;
     const emph = input.emphasis[muscle] ?? 1.0;
     const target = targetFraction(emph);
     const measuredSlope = input.liftGrowth[lift];
+    // STALL HONESTY: with ≥4 months of logged evidence, a ~flat slope is not
+    // noise to blend away — it's a measurement that the current stimulus
+    // isn't producing growth. The blend still tempers it, but the flag
+    // surfaces so the UI can say "change something" instead of showing a
+    // quietly-inflated countdown.
+    const stalled = measuredSlope !== undefined && measuredSlope <= 0.005 && evidence >= 4;
     // Blend noisy measured slopes toward the population prior, then discount
     // for neural adaptation — early strength gain is motor learning, not size.
-    const blended = blendGrowth(measuredSlope, fallback, input.evidenceMonths ?? input.trainingMonths);
+    const blended = blendGrowth(measuredSlope, fallback, evidence);
     const potential = blended * neuralSizeFactor(input.trainingMonths);
     // Volume honesty: growth scales with how the muscle is ACTUALLY trained.
     // Full strength on the fallback rate (which assumes optimal training);
@@ -633,6 +677,8 @@ export function projectPhysique(input: ProjectionInput): MuscleProjection[] {
       monthsLo: months !== null ? Math.max(1, Math.round(months * 0.7)) : null,
       monthsHi: months !== null ? Math.round(months * 1.5) : null,
       estimated,
+      stalled,
+      staleWeeks: staleWeeks > 8 ? Math.round(staleWeeks) : undefined,
       proxyLift: lift,
       volumeZone: zone,
       effSetsWeek: vol?.effSets,

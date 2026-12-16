@@ -27,7 +27,18 @@ export interface LiftResolution {
   from?: string;
   /** user's own monthly growth fraction for the winning slug, if forecast exists */
   monthlyGrowth?: number;
+  /** ms timestamp of the winning slug's most recent logged point, if known */
+  lastAt?: number;
 }
+
+const latestPoint = (r: ProgressRow | undefined): number | undefined => {
+  let t = 0;
+  for (const pt of r?.points ?? []) {
+    const x = new Date(pt.d ?? pt.at ?? "").getTime();
+    if (x > t) t = x;
+  }
+  return t || undefined;
+};
 
 export function resolveLift(
   lift: keyof typeof LIFT_SLUGS,
@@ -49,6 +60,7 @@ export function resolveLift(
     return {
       e1: best, kind: "real",
       monthlyGrowth: typeof g === "number" ? Math.max(-0.06, Math.min(g / 100, 0.12)) : undefined,
+      lastAt: latestPoint(bestRow),
     };
   }
 
@@ -70,6 +82,7 @@ export function resolveLift(
   return {
     e1: est.e1, kind: "est", from: est.from,
     monthlyGrowth: typeof g === "number" ? Math.max(-0.06, Math.min(g / 100, 0.12)) : undefined,
+    lastAt: lastAt.get(est.from),
   };
 }
 
