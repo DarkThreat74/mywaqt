@@ -332,21 +332,40 @@ export async function getScrollStats(): Promise<{ today: ScrollDayStats | null; 
   }
 }
 
+const SCROLL_DEVICE_KEY = "waqt:scroll-device";
+function getScrollDeviceId(): string {
+  try {
+    const cur = localStorage.getItem(SCROLL_DEVICE_KEY);
+    if (cur) return cur;
+    const id = crypto.randomUUID();
+    localStorage.setItem(SCROLL_DEVICE_KEY, id);
+    return id;
+  } catch {
+    return `dev-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
 /** Push native local stats into the account DB so history survives
  *  reinstalls and feeds the Scrolls page. Best-effort — failures stay
  *  silent; local data is the source of truth. */
 export async function pushScrollStats(): Promise<void> {
   const s = await getScrollStats();
   if (!s) return;
+  // total>0 OR pxTotal>0 — distance-only days (scrolled but no card index
+  // detected) are real data; filtering on total alone drops them.
   const days = [...Object.values(s.history), ...(s.today ? [s.today] : [])]
-    .filter((d) => d.date && d.total > 0);
+    .filter((d) => d.date && (d.total > 0 || (d.pxTotal ?? 0) > 0));
   if (days.length === 0) return;
   let device: { id: string; name: string | null } | undefined;
   try {
     const { getHashedFingerprint } = await import("@/lib/auth/fingerprint");
     const id = await getHashedFingerprint();
-    if (id) device = { id, name: s.deviceName ?? null };
-  } catch { /* fingerprint unavailable — deviceId stays "" */ }
+    device = { id: id ?? getScrollDeviceId(), name: s.deviceName ?? null };
+  } catch {
+    // Fingerprint unavailable — a persisted random id still keeps this
+    // device's rows distinct; "" would collide with other devices' days.
+    device = { id: getScrollDeviceId(), name: s.deviceName ?? null };
+  }
   try {
     await fetch("/api/scroll/sync", {
       method: "POST",

@@ -302,6 +302,15 @@ export default function ScrollClient() {
           ) : "measuring…"}
           {stamp ? ` · as of ${stamp.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : ""}
         </p>
+        {/* Meter on but silent — service running, nothing counted yet.
+            Distinguishes "no data" from "broken": the only counted surface
+            is a scroll inside a feed app while the service watches. */}
+        {today === null && days.length === 0 && counterOn && a11yOn !== false && (
+          <p className="mt-3 rounded-xl border px-3 py-2 text-[11px] leading-relaxed" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
+            Nothing counted yet — the meter only sees scrolls inside feed apps (Instagram, TikTok, YouTube…) while the service is running.
+          </p>
+        )}
+
         <div className="mt-4 grid grid-cols-3 gap-2 text-center">
           {[
             { v: today ? String(sessions.length) : "—", l: "sessions" },
