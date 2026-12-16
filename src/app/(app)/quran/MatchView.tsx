@@ -35,9 +35,10 @@ interface MatchState {
 }
 
 const DIFF_LABEL: Record<string, string> = { easy: "Easy", medium: "Medium", advanced: "Advanced", elite: "Elite" };
-// 2.5s, not 1.4s — rounds run ~90s, so sub-2s polling buys nothing but
-// doubles function invocations during every match (both players polling).
-const POLL_MS = 2500;
+// 800ms — the match is real-time: a 2.5s cadence means a fast answer can open
+// AND close a round between polls, so the slower side never sees the ayah.
+// The state route allows 120 req/min; two players at 800ms ≈ 75/min each.
+const POLL_MS = 800;
 const RESULT_PAUSE_MS = 3200;
 
 export default function MatchView({
@@ -114,9 +115,9 @@ export default function MatchView({
     if (!st || st.status !== "active" || !st.round) return;
     const r = st.round;
 
-    // Waiting for a result pause? Don't act until it clears.
-    if (result) return;
-
+    // Ready fires even during the result pause — pre-stamping it while the
+    // scoreboard flashes lets the next round start the moment both sides'
+    // pauses end, instead of stacking pause + poll + ready latency.
     if (!r.meReady && sentRef.current.ready !== r.n) {
       sentRef.current.ready = r.n;
       fetch(`/api/quran/match/${matchId}/ready`, {
@@ -125,10 +126,16 @@ export default function MatchView({
       })
         // ANY failure — network or a rejected status — must clear the flag,
         // otherwise we never retry and the round resolves without us.
-        .then((res) => { if (!res.ok) sentRef.current.ready = null; })
+        .then((res) => {
+          if (!res.ok) sentRef.current.ready = null;
+          else void poll();
+        })
         .catch(() => { sentRef.current.ready = null; });
       return;
     }
+
+    // Waiting for a result pause? Don't act until it clears.
+    if (result) return;
 
     // Round just started — materialize the verse + server-provided options.
     // (≤6-option modes must wait for the option list, never fall back to 114.)
@@ -140,14 +147,18 @@ export default function MatchView({
       setOptions(r.options ? r.options.map((n) => SURAHS[n - 1]) : SURAHS);
       shownAtRef.current = Date.now();
     }
-  }, [st, result, verse, picked, corpus, fragMode, optCount, matchId]);
+  }, [st, result, verse, picked, corpus, fragMode, optCount, matchId, poll]);
 
-  // Show the result when the state reports the round resolved — detect via lastResult.n
+  // Show the result when the state reports the round resolved — flash each
+  // resolved round EXACTLY once. The old condition (answered===n || round>n)
+  // stayed true after the pause cleared, so the same result re-flashed in an
+  // infinite loop that blocked ready-posting and froze round 2 forever.
+  const shownResultRef = useRef(0);
   useEffect(() => {
     if (!st?.lastResult || result) return;
     const lr = st.lastResult;
-    // Only flash it once — after meAnswered or when waiting, the newest resolved round
-    if (sentRef.current.answered === lr.n || (st.round && st.round.n > lr.n)) {
+    if (lr.n > shownResultRef.current) {
+      shownResultRef.current = lr.n;
       setResult(lr);
       resultTimer.current = setTimeout(() => {
         setResult(null);
@@ -198,7 +209,11 @@ export default function MatchView({
       // The server judges correctness from `pick` — a self-reported
       // `correct` boolean would be farmable.
       body: JSON.stringify({ round: st.round.n, pick: n, ms }),
-    }).catch(() => {});
+    })
+      // The server resolves the round the moment a correct answer lands —
+      // pull state now instead of waiting out the poll interval.
+      .then(() => void poll())
+      .catch(() => {});
   }
 
   const filtered = query.trim()

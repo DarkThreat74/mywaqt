@@ -21,7 +21,7 @@
  * - Fallback: replay on 'online' event from client
  */
 
-const CACHE_VERSION = "waqt-v144";
+const CACHE_VERSION = "waqt-v145";
 
 // Instant cached-page hits younger than this still paint immediately with a
 // background revalidate (the SWR path). Older hits fall into network-first —
@@ -1703,6 +1703,21 @@ self.addEventListener("fetch", (event) => {
         // cached HTML + IndexedDB.
         return cached || new Response("", { status: 503, headers: { "Content-Type": "text/x-component" } });
       })()
+    );
+    return;
+  }
+
+  // ── Live-state GETs: never cache — a stale copy means a missed round or a
+  // ghost "waiting" screen. Match state, chat threads, friend activity and the
+  // inbox are multiplayer-realtime data; freshness beats offline fallback.
+  const LIVE_API = ["/api/quran/match", "/api/messages", "/api/prayer-friends", "/api/notifications"];
+  if (request.method === "GET" && LIVE_API.some((p) => url.pathname.startsWith(p))) {
+    event.respondWith(
+      timedFetch(request, 8000).catch(
+        () => new Response(JSON.stringify({ error: "offline" }), {
+          status: 503, headers: { "Content-Type": "application/json" },
+        })
+      )
     );
     return;
   }

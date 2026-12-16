@@ -42,9 +42,10 @@ const MODE_LABEL: Record<MutashabihMode, string> = {
   ending: "Which ending?",
 };
 
-// 2.5s, not 1.4s — rounds run ~90s, so sub-2s polling buys nothing but
-// doubles function invocations during every match (both players polling).
-const POLL_MS = 2500;
+// 800ms — the match is real-time: a 2.5s cadence means a fast answer can open
+// AND close a round between polls, so the slower side never sees the ayah.
+// The state route allows 120 req/min; two players at 800ms ≈ 75/min each.
+const POLL_MS = 800;
 const RESULT_PAUSE_MS = 4200; // a beat longer than AyaTrace — the family reveal is worth reading
 
 export default function MutashabihMatchView({
@@ -114,8 +115,9 @@ export default function MutashabihMatchView({
   useEffect(() => {
     if (!st || st.status !== "active" || !st.round) return;
     const r = st.round;
-    if (result) return; // result pause — don't advance until it clears
-
+    // Ready fires even during the result pause — pre-stamping it while the
+    // scoreboard flashes lets the next round start the moment both sides'
+    // pauses end, instead of stacking pause + poll + ready latency.
     if (!r.meReady && sentRef.current.ready !== r.n) {
       sentRef.current.ready = r.n;
       fetch(`/api/quran/match/${matchId}/ready`, {
@@ -124,10 +126,13 @@ export default function MutashabihMatchView({
       })
         // ANY failure — network or a rejected status — must clear the flag,
         // otherwise we never retry and the round resolves without us.
-        .then((res) => { if (!res.ok) sentRef.current.ready = null; })
+        .then((res) => {
+          if (!res.ok) sentRef.current.ready = null;
+          else void poll();
+        })
         .catch(() => { sentRef.current.ready = null; });
     }
-  }, [st, result, matchId]);
+  }, [st, result, matchId, poll]);
 
   // Round materialization — adjust-state-during-render: when the poll brings
   // a new started round, materialize its family. verseIdx is the family index
@@ -154,11 +159,16 @@ export default function MutashabihMatchView({
     }
   }
 
-  // Result flash once the round resolves.
+  // Result flash once the round resolves — each resolved round flashes
+  // EXACTLY once. The old condition (answered===n || round>n) stayed true
+  // after the pause cleared, so the same result re-flashed in an infinite
+  // loop that blocked ready-posting and froze the next round forever.
+  const shownResultRef = useRef(0);
   useEffect(() => {
     if (!st?.lastResult || result) return;
     const lr = st.lastResult;
-    if (sentRef.current.answered === lr.n || (st.round && st.round.n > lr.n)) {
+    if (lr.n > shownResultRef.current) {
+      shownResultRef.current = lr.n;
       setResult(lr);
       resultTimer.current = setTimeout(() => {
         setResult(null);
@@ -210,7 +220,11 @@ export default function MutashabihMatchView({
     fetch(`/api/quran/match/${matchId}/answer`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ round: st.round.n, ms, ...payload }),
-    }).catch(() => {});
+    })
+      // The server resolves the round the moment a correct answer lands —
+      // pull state now instead of waiting out the poll interval.
+      .then(() => void poll())
+      .catch(() => {});
   }
 
   // Wrong page — an AyaTrace invite that landed here hands off to /quran.
