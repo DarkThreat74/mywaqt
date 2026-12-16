@@ -113,10 +113,40 @@ export async function POST(request: NextRequest) {
   const [match] = await db
     .insert(schema.quranMatches)
     .values({ creatorId: session.userId, opponentId, game, difficulty, rounds, seed })
-    .returning({ id: schema.quranMatches.id });
+    .returning({ id: schema.quranMatches.id, createdAt: schema.quranMatches.createdAt });
   await db.insert(schema.quranMatchRounds).values(
     roundIdxs.map((verseIdx, i) => ({ matchId: match.id, round: i + 1, verseIdx })),
   );
+
+  // Simultaneous challenge race: both sides passed the `live` check before
+  // either insert landed → two pendings and a double invite. The LATER
+  // insert folds — expire it and hand back theirs, matching the `reused`
+  // path. Strict `>` on createdAt means exactly one side yields; on a
+  // timestamp tie both survive, which is merely a duplicate invite, not
+  // two dead matches.
+  const [theirs] = await db
+    .select({ id: schema.quranMatches.id, createdAt: schema.quranMatches.createdAt })
+    .from(schema.quranMatches)
+    .where(
+      and(
+        eq(schema.quranMatches.game, game),
+        eq(schema.quranMatches.creatorId, opponentId),
+        eq(schema.quranMatches.opponentId, session.userId),
+        eq(schema.quranMatches.status, "pending"),
+        gt(schema.quranMatches.createdAt, new Date(Date.now() - INVITE_TTL_MS)),
+      ),
+    )
+    .limit(1);
+  if (theirs && theirs.createdAt.getTime() < match.createdAt.getTime()) {
+    // status='pending' guard: an accept landing in this window wins — we must
+    // not expire a match that just went live under us.
+    const [folded] = await db
+      .update(schema.quranMatches)
+      .set({ status: "expired", endedAt: new Date() })
+      .where(and(eq(schema.quranMatches.id, match.id), eq(schema.quranMatches.status, "pending")))
+      .returning({ id: schema.quranMatches.id });
+    if (folded) return NextResponse.json({ matchId: theirs.id, reused: true });
+  }
 
   const [me] = await db
     .select({ firstName: schema.users.firstName, displayName: schema.users.displayName })

@@ -173,16 +173,23 @@ export default function ChatClient({ friendId }: { friendId: string }) {
     };
     const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
     const resume = () => { void load(); start(); };
+    // A message lands as a push → the SW nudges open windows. Reload on it —
+    // 8s poll → instant for senders with push working, free for everyone.
+    const onSw = (e: MessageEvent) => {
+      if ((e.data as { type?: string } | null)?.type === "waqt:push-received") void load();
+    };
     start();
     window.addEventListener("focus", resume);
     window.addEventListener("pageshow", resume);
     document.addEventListener("visibilitychange", resume);
+    navigator.serviceWorker?.addEventListener("message", onSw);
     return () => {
       clearTimeout(kickoff);
       stop();
       window.removeEventListener("focus", resume);
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", resume);
+      navigator.serviceWorker?.removeEventListener("message", onSw);
     };
   }, [load]);
 

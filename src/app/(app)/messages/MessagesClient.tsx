@@ -65,10 +65,14 @@ export default function MessagesClient() {
     // poll + push; this list doesn't need faster freshness.
     const t = setInterval(() => { if (!document.hidden) void load(); }, 15000);
     const onFocus = () => void load();
+    const onSw = (e: MessageEvent) => {
+      if ((e.data as { type?: string } | null)?.type === "waqt:push-received") void load();
+    };
     window.addEventListener("focus", onFocus);
     window.addEventListener("pageshow", onFocus);
     document.addEventListener("visibilitychange", onFocus);
-    return () => { clearTimeout(kickoff); clearInterval(t); window.removeEventListener("focus", onFocus); window.removeEventListener("pageshow", onFocus); document.removeEventListener("visibilitychange", onFocus); };
+    navigator.serviceWorker?.addEventListener("message", onSw);
+    return () => { clearTimeout(kickoff); clearInterval(t); window.removeEventListener("focus", onFocus); window.removeEventListener("pageshow", onFocus); document.removeEventListener("visibilitychange", onFocus); navigator.serviceWorker?.removeEventListener("message", onSw); };
   }, [load]);
 
   return (
