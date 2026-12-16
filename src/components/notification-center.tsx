@@ -86,7 +86,10 @@ export function NotificationBell({ feedbackEnabled = false }: { feedbackEnabled?
           <p className="border-b px-4 py-3 text-xs font-semibold uppercase tracking-wide" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
             Notifications
           </p>
-          <div className="max-h-[min(60vh,calc(100dvh-168px))] overflow-y-auto overscroll-contain">
+          {/* The widget lives inside the scroll region — expanded, its form
+              adds ~300px below a 60vh list, which can push Send past the
+              viewport on short screens with no way to reach it. */}
+          <div className="max-h-[min(70vh,calc(100dvh-120px))] overflow-y-auto overscroll-contain">
             {count === 0 && seenToday.length === 0 && (
               <p className="px-4 py-6 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>You&apos;re all caught up.</p>
             )}
@@ -121,8 +124,8 @@ export function NotificationBell({ feedbackEnabled = false }: { feedbackEnabled?
                 ))}
               </>
             )}
+            {feedbackEnabled && <FeedbackWidget />}
           </div>
-          {feedbackEnabled && <FeedbackWidget />}
         </div>
         );
       })()}
