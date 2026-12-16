@@ -442,9 +442,13 @@ export function ageMultiplier(birthYear: number | undefined, nowYear: number): n
 // FRAME CEILING — Casey Butt's maximum muscular potential, derived from ~300
 // drug-free champions 1947-2010: M = H^1.5 (sqrt(W)/322.4 + sqrt(A)/241.9)
 // (F/224 + 1), kg with cm inputs. 95% of max = realistically achievable.
-export function caseyButtCeilingKg(heightCm: number, wristCm: number, ankleCm: number, bfPct = 10): number {
+export function caseyButtCeilingKg(heightCm: number, wristCm: number, ankleCm: number, bfPct = 10, sex: "m" | "f" = "m"): number {
   const m = Math.pow(heightCm, 1.5) * (Math.sqrt(wristCm) / 322.4 + Math.sqrt(ankleCm) / 241.9) * (bfPct / 224 + 1);
-  return Math.round(m * 10) / 10;
+  // Butt's formula is derived from ~300 male champions — female muscular
+  // potential runs ~70% of the male figure at matched frame (his own
+  // women's data and the FFMI literature's ~22 vs 25 ceilings both agree).
+  const adj = sex === "f" ? m * 0.7 : m;
+  return Math.round(adj * 10) / 10;
 }
 
 // Triangulation — the spread between independent methods is a better guide
@@ -453,11 +457,12 @@ export function caseyButtCeilingKg(heightCm: number, wristCm: number, ankleCm: n
 // - FFMI 25: Kouri 1995's observed non-user ceiling; lean = FFMI·h². 24.5 is
 //   the honest cut — a handful of naturals touched 25, almost nobody past it.
 // Neither needs wrist/ankle, so they cover users who never measure.
-export function berkhanCeilingKg(heightCm: number): number {
-  return Math.round((heightCm - 100) * 0.95 * 10) / 10;
+export function berkhanCeilingKg(heightCm: number, sex: "m" | "f" = "m"): number {
+  return Math.round((heightCm - (sex === "f" ? 105 : 100)) * 0.95 * 10) / 10;
 }
-export function ffmiCeilingKg(heightCm: number, ffmi = 24.5): number {
+export function ffmiCeilingKg(heightCm: number, sex: "m" | "f" = "m"): number {
   const h = heightCm / 100;
+  const ffmi = sex === "f" ? 21.5 : 24.5; // Kouri's non-user ceiling, sex-adjusted
   return Math.round(ffmi * h * h * 10) / 10;
 }
 

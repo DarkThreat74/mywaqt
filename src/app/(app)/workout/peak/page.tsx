@@ -64,6 +64,8 @@ export default function PeakPage() {
   const [trainingMonths, setTrainingMonths] = useState(0);
   const [evidenceMo, setEvidenceMo] = useState(0);
   const [liftE1, setLiftE1] = useState<Partial<Record<StandardLift, number>>>({});
+  const [liftGrowthMap, setLiftGrowthMap] = useState<Partial<Record<StandardLift, number>>>({});
+  const [sexKey, setSexKey] = useState<"m" | "f">("m");
   const [skillPos, setSkillPos] = useState<Record<string, { stepIndex: number; totalSteps: number; verdict: string; reason: string }>>({});
   const [bw, setBw] = useState(0);
   const [bodyfatPct, setBodyfatPct] = useState<number | null>(null);
@@ -78,6 +80,7 @@ export default function PeakPage() {
   const [missingBody, setMissingBody] = useState(false);
   const [nowMs, setNowMs] = useState(0);
   const [expandRegions, setExpandRegions] = useState<Set<string>>(new Set(["Upper body"]));
+  const [overallBefore, setOverallBefore] = useState<number | null>(null);
 
   const persist = async (t: Target) => {
     setSaving(true);
@@ -133,6 +136,7 @@ export default function PeakPage() {
       const d = progressRes?.ok ? await progressRes.json() : null;
       const bwKg = prefs?.bodyWeightKg || 0;
       const sexKey = (prefs?.sex === "f" ? "f" : "m") as "m" | "f";
+      setSexKey(sexKey);
       setBw(bwKg);
       if (!(bwKg > 0)) setMissingBody(true);
 
@@ -197,6 +201,7 @@ export default function PeakPage() {
         }
       }
       setLiftE1(e1s);
+      setLiftGrowthMap(liftGrowth);
       // Measured adherence — real sessions/week replaces the population guess.
       const sess = (d?.totalSessions ?? 0) as number;
       const spwMeasured = inferredMonths >= 1 && sess > 0
@@ -525,7 +530,7 @@ export default function PeakPage() {
             Peak physique
           </p>
           <button type="button" onClick={() => {
-            if (!editingGoals) setDraft(target.goals);
+            if (!editingGoals) { setDraft(target.goals); setOverallBefore(overall); }
             setEditingGoals(!editingGoals);
           }}
             className="text-[11px] underline" style={{ color: "var(--color-accent)" }}>
@@ -561,6 +566,13 @@ export default function PeakPage() {
                     </>}
                 {binding && <>{" Paced by "}<b style={{ color: "var(--color-ink)" }}>{binding.muscle.replace(/_/g, " ")}</b>{binding.monthsToPeak !== null ? ` — ${fmtMonths(binding.monthsToPeak)}` : " — there"}.</>}
                 {trainingMonths < 6 && " Your rates are novice-fast right now and will slow as you advance."}
+                {overallBefore !== null && !editingGoals && Math.abs(overall - overallBefore) >= 1 && (
+                  <>{" "}<b style={{ color: "var(--color-accent)" }}>
+                    Goal edit re-scoped the path: {overall > overallBefore
+                      ? `~${fmtMonths(Math.round(overall - overallBefore))} further out`
+                      : `~${fmtMonths(Math.round(overallBefore - overall))} closer`}.</b>
+                  </>
+                )}
               </p>
             </>
           );
@@ -651,7 +663,7 @@ export default function PeakPage() {
               <h2 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>Your frame&apos;s natural ceiling</h2>
               {!frameOpen && (
                 <p className="mt-0.5 text-[11px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-                  ~{berkhanCeilingKg(heightCm)}–{ffmiCeilingKg(heightCm)} kg lean mass (height-only estimate)
+                  ~{berkhanCeilingKg(heightCm, sexKey)}–{ffmiCeilingKg(heightCm, sexKey)} kg lean mass (height-only estimate)
                 </p>
               )}
             </div>
@@ -661,8 +673,8 @@ export default function PeakPage() {
             <div className="mt-2">
               <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
                 Three independent estimates of maximum lean mass — their spread is
-                the honest answer. Berkhan (height alone): <b style={{ color: "var(--color-ink)" }}>~{berkhanCeilingKg(heightCm)} kg</b> ·
-                FFMI-25, the observed drug-free ceiling (Kouri 1995): <b style={{ color: "var(--color-ink)" }}>~{ffmiCeilingKg(heightCm)} kg</b>.
+                the honest answer. Berkhan (height alone): <b style={{ color: "var(--color-ink)" }}>~{berkhanCeilingKg(heightCm, sexKey)} kg</b> ·
+                FFMI-25, the observed drug-free ceiling (Kouri 1995): <b style={{ color: "var(--color-ink)" }}>~{ffmiCeilingKg(heightCm, sexKey)} kg</b>.
                 Casey Butt&apos;s formula sharpens it with your frame — derived from ~300 drug-free
                 champions: skeleton size bounds how much muscle you can ever carry. Measure wrist
                 below the bony lump, ankle at its smallest point.
@@ -694,7 +706,7 @@ export default function PeakPage() {
               </div>
               {target.wristCm != null && target.ankleCm != null && (() => {
                 const bf = bodyfatPct ?? 10;
-                const ceiling = caseyButtCeilingKg(heightCm, target.wristCm, target.ankleCm, bf);
+                const ceiling = caseyButtCeilingKg(heightCm, target.wristCm, target.ankleCm, bf, sexKey);
                 const realistic = Math.round(ceiling * 0.95 * 10) / 10;
                 const leanNow = bw > 0 ? Math.round(bw * (1 - (bodyfatPct ?? 15) / 100) * 10) / 10 : null;
                 return (
@@ -757,6 +769,15 @@ export default function PeakPage() {
                 }
                 const pct = current && targetKg ? Math.min(100, Math.round((current / targetKg) * 100)) : skillPct;
                 const done = skillDone || (pct !== null && !mst.skillTree && pct >= 100);
+                // Milestone ETA — compounding at the lift's measured monthly
+                // growth (months = ln(t/c) / ln(1+g)). No measured trend →
+                // honest "no trend" rather than a population guess.
+                const g = mst.lift ? liftGrowthMap[mst.lift] : undefined;
+                const eta = !done && current && targetKg && current > 0
+                  ? (g !== undefined && g > 0.002
+                      ? Math.ceil(Math.log(targetKg / current) / Math.log(1 + g))
+                      : null)
+                  : undefined;
                 return (
                   <div key={mst.label} className="mt-1.5 flex items-center gap-2.5">
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[9px]"
@@ -779,8 +800,13 @@ export default function PeakPage() {
                       )}
                     </div>
                     {current !== undefined && targetKg !== null && (
-                      <span className="shrink-0 text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+                      <span className="shrink-0 text-right text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
                         {Math.round(current)}/{Math.round(targetKg)}kg
+                        {eta !== undefined && (
+                          <span className="block">
+                            {eta === null ? "no trend" : `≈${fmtMonths(eta)} at your rate`}
+                          </span>
+                        )}
                       </span>
                     )}
                     {mst.skillTree && skillPos[mst.skillTree] && !done && (
@@ -908,8 +934,16 @@ export default function PeakPage() {
                             </>}
                       </span>
                     </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-2)" }}>
-                      <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: pct >= 97 ? "var(--color-accent)" : "var(--color-ink)", opacity: pct >= 97 ? 1 : 0.55 }} />
+                    <div className="mt-1.5 flex items-center gap-2.5">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-2)" }}>
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: pct >= 97 ? "var(--color-accent)" : "var(--color-ink)", opacity: pct >= 97 ? 1 : 0.55 }} />
+                      </div>
+                      {/* this muscle's own 24-month flattening curve */}
+                      <svg viewBox="0 0 48 12" className="h-3 w-12 shrink-0" aria-hidden="true">
+                        <polyline fill="none" stroke="var(--color-ink)" strokeWidth="1.2" opacity="0.5"
+                          points={simulateTrajectory(p.currentFrac, p.targetFrac, p.monthlyGrowth, 24)
+                            .map((v, i) => `${(i / 24) * 48},${11 - Math.min(v, 1) * 10}`).join(" ")} />
+                      </svg>
                     </div>
                     <div className="mt-1 flex items-center justify-between text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
                       <span>{Math.round(p.currentFrac * 100)}% of standard → target {Math.round(p.targetFrac * 100)}%</span>
