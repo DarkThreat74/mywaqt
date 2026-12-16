@@ -14,7 +14,7 @@ import { CountOptions, HomesOptions, EndingOptions, FamilyReveal } from "./Mutas
 
 interface MatchState {
   v?: string;
-  status: "pending" | "active" | "done" | "declined" | "expired";
+  status: "pending" | "active" | "done" | "declined" | "expired" | "cancelled";
   game: string;
   inviteExpiresAt: string | null;
   role: "creator" | "opponent";
@@ -264,11 +264,15 @@ export default function MutashabihMatchView({
     );
   }
 
-  if (st.status === "declined" || st.status === "expired") {
+  if (st.status === "declined" || st.status === "expired" || st.status === "cancelled") {
     return (
       <div className="mx-auto w-full max-w-lg px-4 lg:max-w-none lg:px-10 py-16 text-center">
         <p className="text-sm" style={{ color: "var(--color-ink-soft)" }}>
-          {st.status === "expired" ? "The challenge expired — send a new one." : `${st.opponentName} declined the match.`}
+          {st.status === "expired"
+            ? "The challenge expired — send a new one."
+            : st.status === "cancelled"
+              ? `${st.opponentName} withdrew the challenge.`
+              : `${st.opponentName} declined the match.`}
         </p>
         <button onClick={onExit} className="mt-4 text-sm font-medium" style={{ color: "var(--color-accent)" }}>Back</button>
       </div>

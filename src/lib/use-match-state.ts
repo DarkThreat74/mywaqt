@@ -86,7 +86,7 @@ export function useMatchState<T extends { v?: string }>(matchId: string) {
         // Terminal states end the channel — a done/expired match has no more
         // transitions, so don't hold requests open for the life of the screen.
         const s = stRef.current as { status?: string } | null;
-        if (s?.status === "done" || s?.status === "declined" || s?.status === "expired") break;
+        if (s?.status === "done" || s?.status === "declined" || s?.status === "expired" || s?.status === "cancelled") break;
         if (!ok) await sleep(RETRY_MS); // healthy waits loop straight back in
       }
     })();
