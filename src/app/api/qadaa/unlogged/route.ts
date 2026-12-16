@@ -78,6 +78,9 @@ export async function POST(request: NextRequest) {
         .where(eq(schema.prayerSettings.userId, session.userId))
         .limit(1);
       const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: ps?.timezone || "UTC" });
+      // Only flip rows past the waterline — older pending rows were
+      // dismissed earlier ("don't count these"), and flipping them to
+      // missed would break streaks without ever adding to qadaa.
       await db
         .update(schema.prayerLog)
         .set({ status: "missed" })
@@ -86,6 +89,7 @@ export async function POST(request: NextRequest) {
             eq(schema.prayerLog.userId, session.userId),
             eq(schema.prayerLog.status, "pending"),
             sql`${schema.prayerLog.date} < ${todayStr}`,
+            sql`${markedExpr} > ${oldWaterline ?? new Date(0)}`,
           ),
         );
 
