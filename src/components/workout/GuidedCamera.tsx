@@ -63,6 +63,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
   const [worstHint, setWorstHint] = useState<string | null>(null);
   const [shirtOn, setShirtOn] = useState<boolean | null>(null); // true = fabric detected
   const [aligned, setAligned] = useState(false);
+  const [holdPct, setHoldPct] = useState(0); // 0..1 — ring fill before auto-capture
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
@@ -224,6 +225,21 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       ctx.restore();
     };
 
+    // Empty-frame guide: a dashed body outline region so first-time users
+    // know where to stand before any pose is detected.
+    const drawFrameGuide = () => {
+      const W = canvas.width, H = canvas.height;
+      const m = Math.min(W, H);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.4)";
+      ctx.lineWidth = Math.max(2, m * 0.005);
+      ctx.setLineDash([m * 0.018, m * 0.018]);
+      ctx.beginPath();
+      ctx.roundRect(W * 0.1, H * 0.04, W * 0.8, H * 0.92, m * 0.05);
+      ctx.stroke();
+      ctx.restore();
+    };
+
     // EMA smoothing kills landmark jitter — without it the score flickers
     // and can never settle at ~100%. ~11fps inference is plenty for a
     // hold-still check; the canvas still redraws every RAF.
@@ -291,8 +307,10 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
         const k = lastK;
         const kw = lastKw;
         if (!k) {
+            drawFrameGuide();
             alignSince.current = 0;
             setWorstHint(null);
+            setHoldPct((p) => (p !== 0 ? 0 : p));
             // Clear the readout too — a stale "60% match" over an empty frame
             // reads as a false positive and confuses the alignment flow.
             setScore(0);
@@ -328,9 +346,18 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             setWorstHint((prev) => (prev === hint ? prev : hint));
             if (s >= thr && !frameHint) {
               if (!alignSince.current) alignSince.current = performance.now();
-              if (performance.now() - alignSince.current > 450) { setAligned(true); alignedRef.current = true; }
+              const held = performance.now() - alignSince.current;
+              setHoldPct((p) => {
+                const v = Math.min(1, held / 1400);
+                return Math.abs(p - v) > 0.03 ? v : p;
+              });
+              if (held > 450 && !alignedRef.current) { setAligned(true); alignedRef.current = true; }
+              // Hold the pose ~1.4s and the shutter fires itself — tapping a
+              // button moves the phone and ruins the alignment it just earned.
+              if (held > 1400) captureRef.current();
             } else {
               alignSince.current = 0;
+              setHoldPct((p) => (p !== 0 ? 0 : p));
               if (alignedRef.current) { setAligned(false); alignedRef.current = false; }
             }
             // Both poses are torso-normalized around mid-hip, so the target
@@ -561,58 +588,68 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
         </div>
       )}
       {status === "ready" && (
-        <div className="absolute inset-x-0 bottom-0 p-4" style={{ background: "linear-gradient(transparent, rgba(0,0,0,0.75))" }}>
-          <p className="text-center text-[11px]" style={{ color: "#e8ddc8" }}>
-            {modelState === "loading" ? "Loading pose guide…"
-              : modelOk ? HINTS[angle]
-              : "Pose guide unavailable — frame yourself and tap the shutter"}
-          </p>
+        <>
+          {/* match pill — top center, out of the way of the subject */}
           {modelOk && (
-            <>
-              <div className="mx-auto mt-2 h-1.5 w-40 overflow-hidden rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.2)" }}>
-                <div className="h-full rounded-full transition-[width]" style={{ width: `${score}%`, backgroundColor: score >= (personalTarget ? 68 : 58) ? "#8fce6e" : "#e8a04c" }} />
-              </div>
-              <p className="mt-1 text-center text-[10px] tabular-nums" style={{ color: "#e8ddc8" }}>
-                {aligned ? "Hold still — capturing…" : worstHint ? worstHint : `${score}% match`}
-              </p>
-              {shirtOn === true && angle !== "front" && (
-                <p className="mt-0.5 text-center text-[9px]" style={{ color: "#e8a04c" }}>
-                  Shirt detected — bare skin gives a cleaner {angle} silhouette
-                </p>
-              )}
-            </>
+            <div className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 text-[11px] tabular-nums"
+              style={{ backgroundColor: "rgba(0,0,0,0.55)", color: aligned ? "#8fce6e" : "#e8ddc8" }}>
+              {aligned ? "hold still" : score > 0 ? `${score}% match` : "finding you…"}
+            </div>
           )}
-          <div className="mx-auto mt-3 flex w-48 items-center gap-2">
-            <span className="text-[9px] tabular-nums" style={{ color: "#e8ddc8" }}>{zoom.toFixed(1)}×</span>
-            <input type="range" min={1} max={3} step={0.1} value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))}
-              className="h-1 flex-1 cursor-pointer accent-[#e8a04c]" aria-label="Camera zoom" />
-          </div>
-          <button type="button"
-            onClick={() => captureRef.current()}
-            disabled={modelState === "loading" || (modelOk && !aligned && !escapeGuide)}
-            className="mx-auto mt-3 flex h-16 w-16 items-center justify-center rounded-full border-4 text-lg"
-            style={{
-              borderColor: (modelOk && aligned) || escapeGuide ? "#e8a04c" : "rgba(255,255,255,0.3)",
-              backgroundColor: (modelOk && aligned) || escapeGuide ? "#e8a04c" : "rgba(255,255,255,0.15)",
-              color: "#111",
-              opacity: modelState === "loading" || (modelOk && !aligned && !escapeGuide) ? 0.5 : 1,
-            }}
-            aria-label="Capture photo">
-            ●
-          </button>
-          {modelOk && !aligned && escapeOffered && !escapeGuide && (
-            <button type="button" onClick={() => setEscapeGuide(true)}
-              className="mx-auto mt-2 block text-[10px] underline" style={{ color: "#e8ddc8" }}>
-              Guide won&apos;t match? Capture anyway
-            </button>
-          )}
-          {escapeGuide && (
-            <p className="mt-1 text-center text-[9px]" style={{ color: "#e8a04c" }}>
-              Guide off — frame yourself and tap the shutter
+          <div className="absolute inset-x-0 bottom-0 px-4 pb-4 pt-10" style={{ background: "linear-gradient(transparent, rgba(0,0,0,0.8) 45%)" }}>
+            <p className="text-center text-[12px] font-medium" style={{ color: "#e8ddc8" }}>
+              {modelState === "loading" ? "Loading pose guide…"
+                : modelOk ? (worstHint ?? HINTS[angle])
+                : "Pose guide unavailable — frame yourself and tap the shutter"}
             </p>
-          )}
-        </div>
+            {modelOk && shirtOn === true && angle !== "front" && (
+              <p className="mt-0.5 text-center text-[9px]" style={{ color: "#e8a04c" }}>
+                Shirt detected — bare skin gives a cleaner {angle} silhouette
+              </p>
+            )}
+            <div className="mt-3 flex items-center justify-center gap-4">
+              <input type="range" min={1} max={3} step={0.1} value={zoom}
+                onChange={(e) => setZoom(parseFloat(e.target.value))}
+                className="h-1 w-20 cursor-pointer accent-[#e8a04c]" aria-label="Camera zoom" />
+              {/* shutter wrapped in the hold ring — the ring fills over 1.4s
+                  of alignment, then the photo takes itself */}
+              <div className="relative h-20 w-20">
+                {modelOk && (
+                  <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
+                    <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="3" />
+                    <circle cx="40" cy="40" r="36" fill="none" stroke="#e8a04c" strokeWidth="3" strokeLinecap="round"
+                      strokeDasharray={2 * Math.PI * 36} strokeDashoffset={2 * Math.PI * 36 * (1 - holdPct)} />
+                  </svg>
+                )}
+                <button type="button"
+                  onClick={() => captureRef.current()}
+                  disabled={modelState === "loading" || (modelOk && !aligned && !escapeGuide)}
+                  className="absolute inset-2 flex items-center justify-center rounded-full border-4 text-lg"
+                  style={{
+                    borderColor: (modelOk && aligned) || escapeGuide ? "#e8a04c" : "rgba(255,255,255,0.3)",
+                    backgroundColor: (modelOk && aligned) || escapeGuide ? "#e8a04c" : "rgba(255,255,255,0.15)",
+                    color: "#111",
+                    opacity: modelState === "loading" || (modelOk && !aligned && !escapeGuide) ? 0.5 : 1,
+                  }}
+                  aria-label="Capture photo">
+                  ●
+                </button>
+              </div>
+              <span className="w-20 text-center text-[9px] tabular-nums" style={{ color: "#e8ddc8" }}>{zoom.toFixed(1)}×</span>
+            </div>
+            {modelOk && !aligned && escapeOffered && !escapeGuide && (
+              <button type="button" onClick={() => setEscapeGuide(true)}
+                className="mx-auto mt-2 block text-[10px] underline" style={{ color: "#e8ddc8" }}>
+                Guide won&apos;t match? Capture anyway
+              </button>
+            )}
+            {escapeGuide && (
+              <p className="mt-1 text-center text-[9px]" style={{ color: "#e8a04c" }}>
+                Guide off — frame yourself and tap the shutter
+              </p>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
