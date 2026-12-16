@@ -126,6 +126,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const name = me?.firstName || me?.displayName || "Your opponent";
     const base = updated.game === "mutashabih" ? "/mutashabihat" : "/quran";
     await notifyUser(updated.creatorId, "Challenge accepted", `${name} accepted — your match is on.`, `${base}?match=${id}`);
+  } else {
+    // Declines must notify too — a creator with the app closed would
+    // otherwise never learn the invite died, and the inbox card just
+    // vanishes on the next poll.
+    const [me] = await db
+      .select({ firstName: schema.users.firstName, displayName: schema.users.displayName })
+      .from(schema.users)
+      .where(eq(schema.users.id, session.userId))
+      .limit(1);
+    const name = me?.firstName || me?.displayName || "Your opponent";
+    const base = updated.game === "mutashabih" ? "/mutashabihat" : "/quran";
+    await notifyUser(updated.creatorId, "Challenge declined", `${name} can't play right now.`, base);
   }
 
   return NextResponse.json({ ok: true });
