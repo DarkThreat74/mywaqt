@@ -528,19 +528,31 @@ export default function PeakPage() {
             </span>
           ))}
         </div>
-        {overall !== null ? (
-          <>
-            <p className="mt-2 text-4xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
-              {fmtMonths(Math.max(1, Math.round(overall * 0.7)))}–{fmtMonths(Math.round(overall * 1.5))}
-            </p>
-            <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>
-              at your current training pattern — midpoint around{" "}
-              <b style={{ color: "var(--color-ink)" }}>{targetDate?.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b>.
-              The range is honest: consistency, sleep and food decide where you land in it.
-              {trainingMonths < 6 && " Your rates are novice-fast right now and will slow as you advance."}
-            </p>
-          </>
-        ) : (
+        {overall !== null ? (() => {
+          const eff = effectiveEmphasis(target);
+          const binding = [...(live ?? [])]
+            .filter((p) => (eff[p.muscle] ?? 1) > 1.02 || p.volumeZone === undefined || p.volumeZone === "low" || p.volumeZone === "optimal" || p.volumeZone === "over")
+            .sort((a, b) => (b.monthsToPeak ?? -1) - (a.monthsToPeak ?? -1))[0];
+          const capped = overall >= 300;
+          return (
+            <>
+              <p className="mt-2 text-4xl font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
+                {capped ? "not on this path" : `${fmtMonths(Math.max(1, Math.round(overall * 0.7)))}–${fmtMonths(Math.round(overall * 1.5))}`}
+              </p>
+              <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                {capped
+                  ? "at the current pattern your peak is decades out — the projection is real, but the pace isn't. The fix is volume, shown below."
+                  : <>
+                      at your current training pattern — midpoint around{" "}
+                      <b style={{ color: "var(--color-ink)" }}>{targetDate?.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b>.
+                      The range is honest: consistency, sleep and food decide where you land in it.
+                    </>}
+                {binding && <>{" Paced by "}<b style={{ color: "var(--color-ink)" }}>{binding.muscle.replace(/_/g, " ")}</b>{binding.monthsToPeak !== null ? ` — ${fmtMonths(binding.monthsToPeak)}` : " — there"}.</>}
+                {trainingMonths < 6 && " Your rates are novice-fast right now and will slow as you advance."}
+              </p>
+            </>
+          );
+        })() : (
           <p className="mt-2 text-2xl font-semibold" style={{ color: "var(--color-ink)" }}>You are at your target.</p>
         )}
         {leanGain !== null && leanGain > 0 && (

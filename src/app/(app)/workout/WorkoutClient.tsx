@@ -69,6 +69,7 @@ export default function WorkoutClient() {
   const [prompt, setPrompt] = useState<
     | { kind: "feel"; sessionId: string; dayName: string }
     | { kind: "bw" }
+    | { kind: "bw-recheck" }
     | null
   >(null);
   const [skillProgress, setSkillProgress] = useState<Array<{
@@ -76,6 +77,7 @@ export default function WorkoutClient() {
     totalSteps: number; verdict: string; reason: string; nextStepName: string | null;
   }>>([]);
   const [bodyWeight, setBodyWeight] = useState("");
+  const [weightAt, setWeightAt] = useState(0); // ms — when bodyWeightKg was last confirmed
   const [heightCm, setHeightCm] = useState("");
   const [bodyfat, setBodyfat] = useState<number | null>(null);
   const [units, setUnits] = useState<"kg" | "lb">("kg");
@@ -123,10 +125,15 @@ export default function WorkoutClient() {
       }
       if (!bodyWeight && !promptSnoozed("bw-ask")) {
         setPrompt({ kind: "bw" });
+        return;
+      }
+      // Weight drifts — re-confirm every two weeks so load math stays honest.
+      if (bodyWeight && weightAt && Date.now() - weightAt > 14 * 86400000 && !promptSnoozed("bw-recheck")) {
+        setPrompt({ kind: "bw-recheck" });
       }
     }, 1500);
     return () => clearTimeout(t);
-  }, [history, bodyWeight, prompt]);
+  }, [history, bodyWeight, weightAt, prompt]);
 
   const [dayName, setDayName] = useState("");
   const [groupFilter, setGroupFilter] = useState<string>("all");
@@ -174,6 +181,7 @@ export default function WorkoutClient() {
       const uw = p?.unitWeight === "lb" ? "lb" : "kg";
       setUnits(uw);
       if (p?.bodyWeightKg) setBodyWeight(String(uw === "lb" ? Math.round(p.bodyWeightKg * 2.205) : p.bodyWeightKg));
+      if (typeof p?.weightUpdatedAt === "string") { const t = Date.parse(p.weightUpdatedAt); if (!Number.isNaN(t)) setWeightAt(t); }
       if (p?.heightCm) setHeightCm(String(p.heightCm));
       if (typeof p?.bodyfatPct === "number") setBodyfat(p.bodyfatPct);
       if (!p?.bodyWeightKg || !p?.heightCm) router.push("/workout/profile");
@@ -298,6 +306,26 @@ export default function WorkoutClient() {
     const recovering = muscles.filter((m) => m.freshness < 60 && m.effSetsWeek > 0).length;
     return { big3, benchTrend, plate, nutrition, tonWeek, tonPrevWeek, recovering, hasData: progress.length > 0 || tonnage > 0 };
   }, [progress, muscles, bodyWeight, units, bodyfat, tonWeek, tonPrevWeek, tonnage]);
+
+  // Header context — days since the last session + a one-line summary of it.
+  const lastSession = useMemo(() => {
+    const s = history.find((h) => h.startedAt);
+    if (!s) return null;
+    const start = new Date(s.startedAt), t = new Date();
+    const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime()
+      - new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime()) / 86400000);
+    const exs = s.completedExercises ?? [];
+    const mins = s.endedAt ? Math.max(0, Math.round((new Date(s.endedAt).getTime() - start.getTime()) / 60000)) : null;
+    return {
+      days,
+      dayName: s.dayName,
+      when: s.endedAt ?? s.startedAt,
+      mins,
+      exercises: exs.length,
+      sets: exs.reduce((a, x) => a + x.setCount, 0),
+      prs: exs.filter((x) => x.pr).length,
+    };
+  }, [history]);
 
 
   const deleteSession = async (id: string) => {
@@ -668,54 +696,43 @@ export default function WorkoutClient() {
       <div className="sk-topbar relative flex items-center justify-between">
         <button type="button" onClick={() => router.back()} className="sk-back" aria-label="Back">‹</button>
         <h1 className="sk-title text-lg font-semibold" style={{ color: "var(--color-ink)" }}>workout</h1>
-        <span className="sk-topchip">{days.length} day{days.length === 1 ? "" : "s"}</span>
+        <span className="sk-topchip">
+          {lastSession === null ? "no sessions yet"
+            : lastSession.days <= 0 ? "worked out today"
+            : lastSession.days === 1 ? "1 day since last workout"
+            : `${lastSession.days} days since last workout`}
+        </span>
       </div>
-      <div className="sk-crow mt-3 flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-        <Link href="/workout" aria-current="page" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-          style={{ borderColor: "var(--color-ink)", backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>today</Link>
-        <Link href="/workout/muscles" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>muscles</Link>
-        <Link href="/workout/library" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>library</Link>
-        <Link href="/workout/peak" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>peak</Link>
-        <Link href="/workout/profile" className="sk-chip rounded-full border px-3 py-1 text-[10px] font-medium"
-          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>profile</Link>
+      <div className="sk-crow mt-3 flex items-center gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+        {/* train group — where you go to work */}
+        <div className="flex shrink-0 overflow-hidden rounded-full border" style={{ borderColor: "var(--color-paper-3)" }}>
+          <Link href="/workout" aria-current="page" className="sk-chip px-3 py-1 text-[10px] font-medium"
+            style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}>today</Link>
+          <Link href="/workout/muscles" className="sk-chip border-l px-3 py-1 text-[10px] font-medium"
+            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>muscles</Link>
+          <Link href="/workout/library" className="sk-chip border-l px-3 py-1 text-[10px] font-medium"
+            style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>library</Link>
+        </div>
+        {/* peak — the projection, its own thing */}
+        <Link href="/workout/peak" className="sk-chip shrink-0 rounded-full border px-3 py-1 text-[10px] font-semibold"
+          style={{ borderColor: "var(--color-accent)", color: "var(--color-accent)" }}>peak</Link>
+        {/* profile — settings-ish, plain text link */}
+        <Link href="/workout/profile" className="sk-chip shrink-0 rounded-full border border-dashed px-3 py-1 text-[10px] font-medium"
+          style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>profile</Link>
       </div>
-      <p className="sk-coach-label mt-3 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>coach notes</p>
+      {lastSession && (
+        <p className="mt-3 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+          last: <b style={{ color: "var(--color-ink)" }}>{lastSession.dayName}</b>
+          {" · "}{new Date(lastSession.when).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          {lastSession.mins !== null && ` · ${lastSession.mins} min`}
+          {lastSession.exercises > 0 && ` · ${lastSession.exercises} exercises · ${lastSession.sets} sets`}
+          {lastSession.prs > 0 && ` · ${lastSession.prs} PR${lastSession.prs === 1 ? "" : "s"}`}
+        </p>
+      )}
 
 
 
 
-
-      {(() => {
-        const visible = coachCards.filter((c) => !coachDismissed.has(c.key)).slice(0, 3);
-        if (!visible.length) return null;
-        return (
-          <div className="mt-4 space-y-2">
-            {visible.map((c) => (
-              <div key={c.key} className="sk-card sk-coach rounded-xl border p-3.5"
-                style={{
-                  borderColor: c.priority < 30 ? "color-mix(in oklab, var(--color-accent) 45%, var(--color-paper-3))" : "var(--color-paper-3)",
-                  backgroundColor: c.priority < 30 ? "color-mix(in oklab, var(--color-accent) 7%, var(--color-paper))" : "var(--color-paper)",
-                }}>
-                <div className="flex items-start justify-between gap-2">
-                  <span className="sk-doodle sk-art-stopwatch" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-medium leading-snug" style={{ color: "var(--color-ink)" }}>{c.title}</p>
-                    <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>{c.body}</p>
-                    <p className="mt-1.5 text-[9px]" style={{ color: "var(--color-ink-faint)" }}>{c.evidence}</p>
-                  </div>
-                  <button type="button" aria-label="Dismiss"
-                    onClick={() => setCoachDismissed((prev) => new Set([...prev, c.key]))}
-                    className="sk-dx shrink-0 rounded-full px-1.5 text-sm leading-none"
-                    style={{ color: "var(--color-ink-faint)" }}>×</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        );
-      })()}
 
       {insights.hasData && (
         <div className="sk-stats mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1233,6 +1250,35 @@ export default function WorkoutClient() {
       )}
       {msg && <p className="mt-4 text-center text-xs" style={{ color: "var(--color-ink-muted)" }}>{msg}</p>}
 
+      {/* coach notes — quiet footer, under progress + history */}
+      {(() => {
+        const visible = coachCards.filter((c) => !coachDismissed.has(c.key)).slice(0, 3);
+        if (!visible.length) return null;
+        return (
+          <div className="mt-6 border-t pt-4" style={{ borderColor: "var(--color-paper-3)" }}>
+            <p className="sk-coach-label text-[11px]" style={{ color: "var(--color-ink-muted)" }}>coach notes</p>
+            <div className="mt-2 space-y-2">
+              {visible.map((c) => (
+                <div key={c.key} className="sk-card sk-coach rounded-xl border p-3"
+                  style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-medium leading-snug" style={{ color: "var(--color-ink)" }}>{c.title}</p>
+                      <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>{c.body}</p>
+                      <p className="mt-1.5 text-[9px]" style={{ color: "var(--color-ink-faint)" }}>{c.evidence}</p>
+                    </div>
+                    <button type="button" aria-label="Dismiss"
+                      onClick={() => setCoachDismissed((prev) => new Set([...prev, c.key]))}
+                      className="sk-dx shrink-0 rounded-full px-1.5 text-sm leading-none"
+                      style={{ color: "var(--color-ink-faint)" }}>×</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {actionDay && (
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true"
           style={{ backgroundColor: "rgba(0,0,0,0.5)" }} onClick={() => { setActionDay(null); setConfirmDeleteDay(false); }}>
@@ -1290,7 +1336,7 @@ export default function WorkoutClient() {
           id={`feel:${prompt.sessionId}`}
           question={`How did ${prompt.dayName} feel overall?`}
           hint="Two taps — the coach uses this to tune volume, nothing else."
-          timeoutSec={10}
+          timeoutSec={30}
           options={[
             { key: "easy", label: "Too easy" },
             { key: "right", label: "About right" },
@@ -1313,7 +1359,7 @@ export default function WorkoutClient() {
           id="bw-ask"
           question="Your bodyweight unlocks pull-up & dip tracking — what do you weigh?"
           hint="Stored once, editable anytime. Used only for load math."
-          timeoutSec={15}
+          timeoutSec={30}
           input={{ placeholder: units === "lb" ? "lb" : "kg", unit: units }}
           options={[]}
           onAnswer={(val) => {
@@ -1322,14 +1368,51 @@ export default function WorkoutClient() {
             const kg = units === "lb" ? Math.round(parseFloat(val) / 2.205 * 10) / 10 : parseFloat(val);
             if (Number.isFinite(kg) && kg > 30 && kg < 300) {
               setBodyWeight(String(kg));
+              setWeightAt(Date.now());
               fetch("/api/settings/prefs", {
-                method: "POST",
+                method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ bodyWeightKg: kg, weightUpdatedAt: new Date().toISOString() }),
               }).catch(() => {});
             }
           }}
           onClose={() => { snoozePrompt("bw-ask", 30); setPrompt(null); }}
+        />
+      )}
+      {prompt?.kind === "bw-recheck" && (
+        <CoachPrompt
+          id="bw-recheck"
+          question={`Weight check — still around ${bodyWeight} ${units}?`}
+          hint="Bodyweight shifts drive the load math. Confirm or update."
+          timeoutSec={30}
+          input={{ placeholder: bodyWeight || (units === "lb" ? "lb" : "kg"), unit: units }}
+          options={[{ key: "same", label: "Still the same" }]}
+          onAnswer={(val) => {
+            if (val === "same") {
+              snoozePrompt("bw-recheck", 14);
+              setWeightAt(Date.now());
+              setPrompt(null);
+              fetch("/api/settings/prefs", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ weightUpdatedAt: new Date().toISOString() }),
+              }).catch(() => {});
+              return;
+            }
+            snoozePrompt("bw-recheck", 14);
+            setPrompt(null);
+            const kg = units === "lb" ? Math.round(parseFloat(val) / 2.205 * 10) / 10 : parseFloat(val);
+            if (Number.isFinite(kg) && kg > 30 && kg < 300) {
+              setBodyWeight(String(kg));
+              setWeightAt(Date.now());
+              fetch("/api/settings/prefs", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ bodyWeightKg: kg, weightUpdatedAt: new Date().toISOString() }),
+              }).catch(() => {});
+            }
+          }}
+          onClose={() => { snoozePrompt("bw-recheck", 7); setPrompt(null); }}
         />
       )}
       </div>

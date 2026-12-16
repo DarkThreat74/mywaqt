@@ -159,6 +159,59 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       ctx.restore();
     };
 
+    // Target pose drawn as a filled body — capsule limbs, torso quad, head
+    // ellipse. A silhouette reads instantly where a stick figure looks
+    // like scaffolding; the user matches the SHAPE, not the bones.
+    const drawBody = (pose: KeyPose, map: MapFn) => {
+      const pt = (j: keyof KeyPose) => map(pose[j] as Pt);
+      const midP = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const mHipM = map(midP(pose.hipL as Pt, pose.hipR as Pt));
+      const mShM = map(midP(pose.shL as Pt, pose.shR as Pt));
+      const torsoPx = Math.hypot(mShM[0] - mHipM[0], mShM[1] - mHipM[1]) || canvas.width * 0.2;
+      const FILL = "rgba(255,255,255,0.28)";
+      const EDGE = "rgba(255,255,255,0.75)";
+      ctx.save();
+      // limbs — round-capped thick strokes read as flesh, not wireframe
+      ctx.strokeStyle = FILL; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      const limb = (a: keyof KeyPose, b: keyof KeyPose, w: number) => {
+        const pa = pt(a), pb = pt(b);
+        ctx.lineWidth = w;
+        ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+      };
+      limb("shL", "elL", torsoPx * 0.16); limb("elL", "wrL", torsoPx * 0.13);
+      limb("shR", "elR", torsoPx * 0.16); limb("elR", "wrR", torsoPx * 0.13);
+      limb("hipL", "kneeL", torsoPx * 0.24); limb("kneeL", "ankL", torsoPx * 0.18);
+      limb("hipR", "kneeR", torsoPx * 0.24); limb("kneeR", "ankR", torsoPx * 0.18);
+      // torso — trapezoid shoulders→hips
+      const shl = pt("shL"), shr = pt("shR"), hpl = pt("hipL"), hpr = pt("hipR");
+      ctx.fillStyle = FILL;
+      ctx.beginPath();
+      ctx.moveTo(shl[0], shl[1]); ctx.lineTo(shr[0], shr[1]);
+      ctx.lineTo(hpr[0], hpr[1]); ctx.lineTo(hpl[0], hpl[1]);
+      ctx.closePath(); ctx.fill();
+      // neck column
+      const mShPx = pt("shL"), mShr = pt("shR"), nose = pt("nose");
+      const neckTop: Pt = [nose[0], nose[1] + torsoPx * 0.05];
+      const neckBot = midP(mShPx, mShr);
+      ctx.lineWidth = torsoPx * 0.14;
+      ctx.beginPath(); ctx.moveTo(neckBot[0], neckBot[1]); ctx.lineTo(neckTop[0], neckTop[1]); ctx.stroke();
+      // head — ellipse above the neck line
+      const headR = torsoPx * 0.22;
+      ctx.beginPath();
+      ctx.ellipse(nose[0], nose[1] - headR * 0.35, headR * 0.72, headR, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // thin bright outline so the silhouette stays readable on light scenes
+      ctx.strokeStyle = EDGE; ctx.lineWidth = Math.max(1.5, torsoPx * 0.02);
+      ctx.beginPath();
+      ctx.ellipse(nose[0], nose[1] - headR * 0.35, headR * 0.72, headR, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(shl[0], shl[1]); ctx.lineTo(shr[0], shr[1]);
+      ctx.lineTo(hpr[0], hpr[1]); ctx.lineTo(hpl[0], hpl[1]);
+      ctx.closePath(); ctx.stroke();
+      ctx.restore();
+    };
+
     const drawGhost = (rect: { x: number; y: number; w: number; h: number }) => {
       const img = ghostRef.current;
       if (!img) return;
@@ -240,6 +293,9 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
         if (!k) {
             alignSince.current = 0;
             setWorstHint(null);
+            // Clear the readout too — a stale "60% match" over an empty frame
+            // reads as a false positive and confuses the alignment flow.
+            setScore(0);
             if (alignedRef.current) { setAligned(false); alignedRef.current = false; }
           }
           if (k) {
@@ -272,7 +328,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
               const p = tp[key] as Pt;
               targetFrame[key] = [midHipF[0] + p[0] * torsoF, midHipF[1] + p[1] * torsoF];
             }
-            drawSkeleton(targetFrame, map, "rgba(255,255,255,0.6)", canvas.width * 0.02, []);
+            drawBody(targetFrame, map);
             drawSkeleton(k, map, "rgba(255,180,90,0.95)", canvas.width * 0.018, []);
           }
         }

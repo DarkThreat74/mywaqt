@@ -4,7 +4,16 @@
 // Sources: Rodríguez-Ridao 2020 (incline ladder), Saeterbakken 2011 (DB bench),
 // Maeo 2022 (overhead vs pushdown), Rippetoe PPST (OHP), JSCR front squat,
 // StrengthLog RDL, FitnessVolt CGBP, Saeterbakken & Fimland 2013 (seated OHP).
-export interface RatioLink { from: string[]; r: number; conf: number; why: string }
+export interface RatioLink {
+  from: string[];
+  /** child fraction of parent weight. For per-hand (dumbbell/unilateral)
+   *  children, parents may log different units — per-hand vs barbell total —
+   *  so `r` applies to same-unit parents and `rByParent` overrides mixed ones. */
+  r: number;
+  rByParent?: Record<string, number>;
+  conf: number;
+  why: string;
+}
 
 export const RATIOS: Record<string, RatioLink> = {
   // ── Bench family (flat) ──────────────────────────────────────────────
@@ -26,7 +35,7 @@ export const RATIOS: Record<string, RatioLink> = {
   // DB pair ≈ 0.83× BB bench, level-scaled ~0.70 novice → 0.87 advanced
   // (Saeterbakken 2011; Kalibre & Strength Level aggregates). Per-hand = pair/2.
   "benchpress-dumbbells": { from: ["barbell-bench-press", "bench-press", "machine-chest-press"], r: 0.415, conf: 0.9, why: "per-hand — DB pair = 83% of barbell total (Saeterbakken 2011)" },
-  "incline-dumbbell-press": { from: ["benchpress-dumbbells", "incline-bench-30"], r: 0.778, conf: 0.8, why: "per-hand — same 30° discount; composes to ~0.32 of BB bench" },
+  "incline-dumbbell-press": { from: ["benchpress-dumbbells", "incline-bench-30"], r: 0.778, rByParent: { "incline-bench-30": 0.32 }, conf: 0.8, why: "per-hand — same 30° discount; composes to ~0.32 of BB bench" },
   "incline-db-45": { from: ["incline-dumbbell-press", "benchpress-dumbbells"], r: 0.915, conf: 0.5, why: "per-hand — 45°/30° = 71.1/77.8 (Rodríguez-Ridao 2020)" },
   // ── Machine & Smith presses ─────────────────────────────────────────
   "machine-chest-press": { from: ["barbell-bench-press", "bench-press"], r: 0.88, conf: 0.7, why: "0.93 pronated / 0.82 neutral grip vs free bench (Muyor 2019)" },
@@ -38,7 +47,7 @@ export const RATIOS: Record<string, RatioLink> = {
   "push-press": { from: ["barbell-ohp", "overhead-press"], r: 1.05, conf: 0.7, why: "dip-drive adds ~3-8% — logged-data median 103% (NOT the +30% myth)" },
   "seated-db-press": { from: ["barbell-ohp", "overhead-press", "barbell-bench-press"], r: 0.44, conf: 0.7, why: "per-hand — seated DB pair ~0.87× standing BB, ÷2 (Saeterbakken & Fimland 2013)" },
   "standing-db-press": { from: ["barbell-ohp", "overhead-press"], r: 0.43, conf: 0.7, why: "per-hand — standing DB pair ~7% below BB, ÷2 (Saeterbakken & Fimland 2013)" },
-  "arnold-press": { from: ["seated-db-press", "standing-db-press", "barbell-ohp"], r: 0.9, conf: 0.4, why: "per-hand — rotation ROM costs ~10% vs strict DB press" },
+  "arnold-press": { from: ["seated-db-press", "standing-db-press", "barbell-ohp"], r: 0.9, rByParent: { "barbell-ohp": 0.4 }, conf: 0.4, why: "per-hand — rotation ROM costs ~10% vs strict DB press" },
   "z-press": { from: ["barbell-ohp", "overhead-press"], r: 0.75, conf: 0.4, why: "no leg drive, no back support" },
   "landmine-press": { from: ["barbell-ohp", "overhead-press", "barbell-bench-press"], r: 0.7, conf: 0.35, why: "arced path + fixed pivot — load reads differently vs straight press" },
   "machine-shoulder-press": { from: ["barbell-ohp", "overhead-press"], r: 1.1, conf: 0.55, why: "guided path removes stabilization" },
@@ -80,13 +89,13 @@ export const RATIOS: Record<string, RatioLink> = {
   "helms-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.55, conf: 0.3, why: "one-arm, chest-braced — per-arm load" },
   "meadows-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.45, conf: 0.3, why: "landmine one-arm — per-hand load" },
   "landmine-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.5, conf: 0.3, why: "per-hand, arced path" },
-  "seal-row": { from: ["chest-supported-row", "barbell-row", "bent-over-rowing"], r: 0.9, conf: 0.35, why: "prone bench, strict — no momentum" },
-  "chest-supported-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.9, conf: 0.45, why: "chest-braced removes lower-back limit, strict pull" },
+  "seal-row": { from: ["chest-supported-row", "barbell-row", "bent-over-rowing"], r: 0.9, rByParent: { "barbell-row": 0.45, "bent-over-rowing": 0.45 }, conf: 0.35, why: "per-hand — prone bench, strict, no momentum" },
+  "chest-supported-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.45, conf: 0.45, why: "per-hand dumbbells — chest-braced DB pair ~0.9 of BB row total" },
   "rear-delt-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.55, conf: 0.35, why: "elbows flared wide — rear delts, lighter pull" },
   "smith-bent-row": { from: ["barbell-row", "bent-over-rowing"], r: 1.05, conf: 0.4, why: "guided path frees a few %" },
   "machine-row": { from: ["barbell-row", "bent-over-rowing", "seated-cable-row"], r: 1.0, conf: 0.35, why: "machine-dependent — treat as same-family estimate only" },
   "bent-dumbbell-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.45, conf: 0.6, why: "per-hand — DB pair ~0.90 of BB row (low-conf composite)" },
-  "kroc-row": { from: ["bent-dumbbell-row", "barbell-row"], r: 0.55, conf: 0.35, why: "per-hand, heavy loose form" },
+  "kroc-row": { from: ["bent-dumbbell-row", "barbell-row"], r: 1.1, rByParent: { "barbell-row": 0.55 }, conf: 0.35, why: "per-hand, heavy loose form" },
   "renegade-row": { from: ["bent-dumbbell-row"], r: 0.6, conf: 0.3, why: "per-hand — plank position limits load hard" },
   "seated-cable-row": { from: ["barbell-row", "bent-over-rowing"], r: 0.9, conf: 0.4, why: "stack ≈ 0.9× barbell row — conservative; pulley ratios vary" },
   "single-arm-cable-row": { from: ["seated-cable-row"], r: 0.52, conf: 0.45, why: "per-arm on the same stack — slight unilateral edge" },
@@ -103,7 +112,7 @@ export const RATIOS: Record<string, RatioLink> = {
   "standing-db-curl": { from: ["biceps-curls-with-barbell", "ez-bar-curl"], r: 0.44, conf: 0.6, why: "per-hand — bilateral deficit + supination work" },
   "hammer-curl": { from: ["biceps-curls-with-barbell", "standing-db-curl"], r: 0.9, conf: 0.5, why: "neutral grip recruits brachioradialis" },
   "cross-body-hammer": { from: ["hammer-curl", "standing-db-curl"], r: 0.9, conf: 0.35, why: "per-hand — cross-body line, brachialis bias" },
-  "cable-rope-hammer": { from: ["hammer-curl", "biceps-curls-with-barbell"], r: 0.42, conf: 0.4, why: "per-hand on the stack" },
+  "cable-rope-hammer": { from: ["hammer-curl", "biceps-curls-with-barbell"], r: 0.9, rByParent: { "biceps-curls-with-barbell": 0.42 }, conf: 0.4, why: "per-hand on the stack" },
   "preacher-curl": { from: ["biceps-curls-with-barbell", "ez-bar-curl"], r: 0.8, conf: 0.55, why: "arms braced, short-range bottom" },
   "ez-preacher-curl": { from: ["preacher-curl", "ez-bar-curl"], r: 1.0, conf: 0.4, why: "EZ preacher ≈ preacher total" },
   "machine-preacher-curl": { from: ["preacher-curl", "ez-bar-curl"], r: 0.9, conf: 0.4, why: "braced machine path" },
@@ -485,8 +494,9 @@ export function estimateE1(
         .filter(([, sibling]) => sibling.from.includes(parent))
         .map(([siblingSlug, sibling]) => {
           const siblingE = bestBySlug.get(siblingSlug);
-          return siblingE && siblingE > 0 && sibling.r > 0
-            ? { adjustment: (siblingE / pe) / sibling.r, weight: sibling.conf }
+          const sibR = sibling.rByParent?.[parent] ?? sibling.r;
+          return siblingE && siblingE > 0 && sibR > 0
+            ? { adjustment: (siblingE / pe) / sibR, weight: sibling.conf }
             : null;
         })
         .filter((x): x is { adjustment: number; weight: number } => x !== null)
@@ -494,7 +504,7 @@ export function estimateE1(
       const familyAdj = siblingAdjustments.length
         ? Math.max(0.7, Math.min(1.4, siblingAdjustments.reduce((sum, x) => sum + x.adjustment * x.weight, 0) / siblingAdjustments.reduce((sum, x) => sum + x.weight, 0)))
         : 1;
-      let r = link.r * familyAdj, personal = familyAdj !== 1;
+      let r = (link.rByParent?.[parent] ?? link.r) * familyAdj, personal = familyAdj !== 1;
       if (myE && myE > 0) {
         r = (myE / pe) * 0.5 + r * 0.5;
         personal = true;

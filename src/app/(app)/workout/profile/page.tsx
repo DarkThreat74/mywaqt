@@ -229,7 +229,7 @@ export default function WorkoutProfilePage() {
       </div>
 
       {!loaded && <p className="mt-8 text-center text-xs" style={{ color: "var(--color-ink-muted)" }}>Loading…</p>}
-      {loaded && (() => {
+      {loaded && !editing && (() => {
         const LIFT_ROWS = ["squat", "deadlift", "press", "ohp", "row"].map((n) =>
           stats?.lifts.find((l) => l.name === n) ?? { name: n, ratio: 0, level: "—", nextLevel: null, nextKg: null, pctToNext: null, e1: 0, gainPct: null, estimated: false, estFrom: undefined });
         const disp = (kg: number) => wUnit === "lb" ? Math.round(kg * 2.205) : Math.round(kg);

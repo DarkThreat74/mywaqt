@@ -16,6 +16,20 @@ const GuidedCamera = dynamic(() => import("@/components/workout/GuidedCamera"), 
 const ANGLES = ["front", "side", "back"] as const;
 type Angle = (typeof ANGLES)[number];
 const ANGLE_LABEL: Record<Angle, string> = { front: "Front", side: "Side", back: "Back" };
+const ANGLE_GUIDE: Record<Angle, { what: string; tip: string }> = {
+  front: {
+    what: "Stand square to the camera, arms relaxed at your sides, feet shoulder-width.",
+    tip: "This shot tracks chest, shoulders, waist and leg development — same stance every time so the change is real.",
+  },
+  side: {
+    what: "Turn 90° into a full profile, arms hanging naturally — stand tall, don't flex.",
+    tip: "The side view tracks posture, midsection depth and the glute/ham line that a front photo hides.",
+  },
+  back: {
+    what: "Back to the camera, same relaxed stance as the front shot.",
+    tip: "This tracks back width, the waist taper and rear delts.",
+  },
+};
 
 interface ServerPhotoMeta {
   id: string; takenAt: string; angle: string; weightKg: string | null;
@@ -251,6 +265,8 @@ export default function PhotosPage() {
                 style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>Cancel</button>
             </div>
           </div>
+          <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--color-ink)" }}>{ANGLE_GUIDE[angle].what}</p>
+          <p className="mt-0.5 text-[10px] leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>{ANGLE_GUIDE[angle].tip}</p>
           {prior && (
             <p className="mt-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
               Guiding you to match your {new Date(prior.takenAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })} pose
