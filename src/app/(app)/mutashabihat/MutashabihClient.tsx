@@ -39,7 +39,8 @@ interface Rating {
   rating: number; streak: number; rank: { en: string; ar: string };
 }
 
-export default function MutashabihClient() {
+export default function MutashabihClient({ variant = "app" }: { variant?: "app" | "public" }) {
+  const isPublic = variant === "public";
   const [families, setFamilies] = useState<Family[] | null>(null);
   const [loadErr, setLoadErr] = useState(false);
   // ?match= must be reactive — the toast accept does a client-side push to
@@ -75,13 +76,16 @@ export default function MutashabihClient() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => (d?.length ? setFamilies(d) : setLoadErr(true)))
       .catch(() => setLoadErr(true));
-    fetch("/api/mutashabihat/rating")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.rank) setRating(d); })
-      .catch(() => {});
-  }, []);
+    if (!isPublic) {
+      fetch("/api/mutashabihat/rating")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d?.rank) setRating(d); })
+        .catch(() => {});
+    }
+  }, [isPublic]);
 
   const postRating = useCallback((correct: boolean, ms: number, m: Mode) => {
+    if (isPublic) return;
     fetch("/api/mutashabihat/rating", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -95,7 +99,7 @@ export default function MutashabihClient() {
         if (typeof d?.delta === "number" && d.delta !== 0) setDeltaFlash({ v: d.delta, key: d.played });
       })
       .catch(() => {});
-  }, []);
+  }, [isPublic]);
 
   const nextRound = useCallback((m: Mode) => {
     if (!families) return;
@@ -183,18 +187,20 @@ export default function MutashabihClient() {
     return (
       <Shell>
         {/* Collective rank — one ladder shared with AyaTrace */}
-        <div className="mt-4 flex items-center justify-between rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full text-base" style={{ backgroundColor: "color-mix(in oklab, var(--color-accent) 12%, var(--color-paper))", fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>
-              {rating ? rating.rank.ar.charAt(0) : "·"}
-            </span>
-            <div>
-              <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{rating ? rating.rank.en : "Unranked"}</p>
-              <p className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>Shared with AyaTrace</p>
+        {!isPublic && (
+          <div className="mt-4 flex items-center justify-between rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)" }}>
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full text-base" style={{ backgroundColor: "color-mix(in oklab, var(--color-accent) 12%, var(--color-paper))", fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>
+                {rating ? rating.rank.ar.charAt(0) : "·"}
+              </span>
+              <div>
+                <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>{rating ? rating.rank.en : "Unranked"}</p>
+                <p className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>Shared with AyaTrace</p>
+              </div>
             </div>
+            <span className="text-lg font-bold tabular-nums" style={{ color: "var(--color-accent)" }}>{rating ? rating.rating : "—"}</span>
           </div>
-          <span className="text-lg font-bold tabular-nums" style={{ color: "var(--color-accent)" }}>{rating ? rating.rating : "—"}</span>
-        </div>
+        )}
         <div className="mt-4 space-y-3">
           {MODES.map((m) => (
             <button
@@ -216,8 +222,28 @@ export default function MutashabihClient() {
         </p>
         {/* Sending a challenge surfaces the global tray card instead of
             stranding you on a waiting screen. */}
-        <ChallengePanel onMatch={() => refreshInbox()} />
-        <div className="mt-4"><MatchHistory /></div>
+        {isPublic ? (
+          <div
+            className="mt-6 rounded-2xl border p-5 text-center"
+            style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
+          >
+            <p className="text-sm" style={{ color: "var(--color-ink-soft)" }}>
+              Ranked ladders, 1v1 matches and history — those live behind an account.
+            </p>
+            <Link
+              href="/signup"
+              className="mt-3 inline-block rounded-xl px-5 py-2.5 text-sm font-semibold text-white"
+              style={{ backgroundColor: "var(--color-accent)" }}
+            >
+              Make an account — play ranked
+            </Link>
+          </div>
+        ) : (
+          <>
+            <ChallengePanel onMatch={() => refreshInbox()} />
+            <div className="mt-4"><MatchHistory /></div>
+          </>
+        )}
       </Shell>
     );
   }

@@ -66,7 +66,8 @@ function pickRound(corpus: Verse[], idx: CorpusIndex, frag: "full" | "unique"): 
 
 const SPEED_WINDOW_S = 20; // full speed bonus under 5s, none past 25s
 
-export default function QuranChallengeClient() {
+export default function QuranChallengeClient({ variant = "app" }: { variant?: "app" | "public" }) {
+  const isPublic = variant === "public";
   const [corpus, setCorpus] = useState<{ verses: Verse[]; idx: CorpusIndex } | null>(null);
   const [corpusErr, setCorpusErr] = useState(false);
   const [hifidh, setHifidh] = useState(false);
@@ -105,16 +106,18 @@ export default function QuranChallengeClient() {
     fetchCorpus()
       .then((c) => { if (live) setCorpus(c); })
       .catch(() => { if (live) setCorpusErr(true); });
-    fetch("/api/settings/prayer-settings")
+    if (!isPublic) {
+      fetch("/api/settings/prayer-settings")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((s) => { if (live && s?.isHifidh) setHifidh(true); })
+        .catch(() => {});
+      fetch("/api/quran/rating")
       .then((r) => (r.ok ? r.json() : null))
-      .then((s) => { if (live && s?.isHifidh) setHifidh(true); })
-      .catch(() => {});
-    fetch("/api/quran/rating")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (live && d) setRating(d); })
-      .catch(() => {});
+        .then((d) => { if (live && d) setRating(d); })
+        .catch(() => {});
+    }
     return () => { live = false; };
-  }, []);
+  }, [isPublic]);
 
   // Elite becomes a timed mode once ranked at Qari+ — 60s per question.
   const timedMs = diff === "elite" ? rating?.timedLimitMs ?? null : null;
@@ -263,7 +266,7 @@ export default function QuranChallengeClient() {
           </p>
         )}
         <div className="mt-8 flex flex-col gap-3">
-          {DIFFS.map((x) => (
+          {DIFFS.filter((x) => !isPublic || x.id !== "elite").map((x) => (
             <button
               key={x.id}
               onClick={() => { setDiff(x.id); nextRound(x.id); }}
@@ -290,8 +293,28 @@ export default function QuranChallengeClient() {
         </div>
         {/* Sending a challenge no longer strands you on a waiting screen —
             the global tray card tracks it (countdown, minimize, cancel). */}
-        <ChallengePanel onMatch={() => refreshInbox()} />
-        <div className="mt-4"><MatchHistory /></div>
+        {isPublic ? (
+          <div
+            className="mt-6 rounded-2xl border p-5 text-center"
+            style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
+          >
+            <p className="text-sm" style={{ color: "var(--color-ink-soft)" }}>
+              Elite ranked, 1v1 matches and streaks that follow you — those live behind an account.
+            </p>
+            <Link
+              href="/signup"
+              className="sk-primary mt-3 inline-block rounded-xl px-5 py-2.5 text-sm font-semibold text-white"
+              style={{ backgroundColor: "var(--color-accent)" }}
+            >
+              Make an account — play ranked
+            </Link>
+          </div>
+        ) : (
+          <>
+            <ChallengePanel onMatch={() => refreshInbox()} />
+            <div className="mt-4"><MatchHistory /></div>
+          </>
+        )}
         <p className="mt-6 text-center text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
           Fragments on Medium/Elite are verified unique — no other ayah in the Quran contains them.
         </p>

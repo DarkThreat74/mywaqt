@@ -101,6 +101,8 @@ export async function proxy(request: NextRequest) {
 
   const isProtected = protectedPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const isAuthPage = authPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // The ONNX engine needs 'unsafe-eval' on both the app page and the public tool.
+  const isQuranTester = pathname.startsWith('/quran-tester') || pathname.startsWith('/tools/quran-tester');
 
   // Redirect to login if accessing protected route without a valid session
   if (isProtected && !validSession) {
@@ -125,7 +127,7 @@ export async function proxy(request: NextRequest) {
       res.cookies.delete('waqt-session');
       res.cookies.delete('waqt-uid');
       if (wantsNonceCsp) {
-        res.headers.set('Content-Security-Policy', buildCsp(nonce, pathname.startsWith('/quran-tester')));
+        res.headers.set('Content-Security-Policy', buildCsp(nonce, isQuranTester));
       }
       return res;
     }
@@ -153,7 +155,7 @@ export async function proxy(request: NextRequest) {
   const build = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VERCEL_DEPLOYMENT_ID;
   if (build) res.headers.set('x-waqt-build', build);
   if (wantsNonceCsp) {
-    res.headers.set('Content-Security-Policy', buildCsp(nonce, pathname.startsWith('/quran-tester')));
+    res.headers.set('Content-Security-Policy', buildCsp(nonce, isQuranTester));
   }
   return res;
 }
