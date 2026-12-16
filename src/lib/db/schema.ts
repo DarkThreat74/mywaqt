@@ -970,6 +970,15 @@ export const goals = pgTable('goals', {
   // Checklist bullets for "find-mine"/"apply"-tagged goals — criteria the
   // goal must meet (e.g. "in-state", "has research hours"), each checkable.
   checklist: jsonb('checklist').$type<{ id: string; text: string; done: boolean }[] | null>(),
+  // Optional dream details — where/link/price/address/per-person. All
+  // optional; empty keys are dropped client-side and nothing renders.
+  details: jsonb('details').$type<{
+    where?: string;
+    link?: string;
+    price?: string;
+    address?: string;
+    perPerson?: string;
+  } | null>(),
   // Edit-mode eye — hides the goal from the Today tab, not the goals list.
   hiddenFromToday: boolean('hidden_from_today').default(false).notNull(),
   // Shadow homework row for "test"-tagged goals — planning and session

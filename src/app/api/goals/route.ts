@@ -19,6 +19,18 @@ function normalizeGoalType(v: string | undefined): string {
   return LEGACY_GOAL_TYPE[v] ?? "month";
 }
 
+// Optional dream details — flat string record on a fixed key set; unknown
+// keys and empty values dropped so `details` stays a tight shape.
+const DETAIL_KEYS = new Set(["where", "link", "price", "address", "perPerson"]);
+function cleanDetails(v: unknown): Record<string, string> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (DETAIL_KEYS.has(k) && typeof val === "string" && val.trim()) out[k] = val.trim().slice(0, 300);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /**
  * GET /api/goals — list all goals for the authenticated user (flat array)
  * POST /api/goals — create a new goal
@@ -68,6 +80,7 @@ export async function POST(request: NextRequest) {
       goalType?: string;
       targetDate?: string | null;
       progressTarget?: number | null;
+      details?: Record<string, unknown> | null;
       clientId?: string;
     };
     try {
@@ -129,6 +142,7 @@ export async function POST(request: NextRequest) {
         parentId: body.parentId ?? null,
         title,
         description: typeof body.description === "string" ? body.description.trim() || null : null,
+        details: cleanDetails(body.details),
         color: typeof body.color === "string" ? body.color : null,
         goalType,
         targetDate,
@@ -183,6 +197,7 @@ export async function PATCH(request: NextRequest) {
       sessionsTarget?: number | null;
       hiddenFromToday?: boolean;
       checklist?: { id?: string; text?: string; done?: boolean }[] | null;
+      details?: Record<string, unknown> | null;
     };
     try {
       body = await request.json();
@@ -289,6 +304,7 @@ export async function PATCH(request: NextRequest) {
       }
       updates.progressCurrent = Math.round(body.progressCurrent);
     }
+    if (body.details !== undefined) updates.details = cleanDetails(body.details);
     if (body.color !== undefined) updates.color = typeof body.color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(body.color) ? body.color : null;
     if (body.parentId !== undefined) updates.parentId = body.parentId;
     if (body.sortOrder !== undefined) updates.sortOrder = Number.isFinite(body.sortOrder) ? Math.round(body.sortOrder as number) : 0;

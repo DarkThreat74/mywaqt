@@ -7,7 +7,25 @@ import { compareGoals } from "@/lib/goals/tree";
 import { relativeTarget } from "@/lib/goals/relative";
 import { invalidateApiCache } from "@/lib/sw-helpers";
 import { syncGoalsToCache } from "@/lib/offline/cache-writers";
+import { DetailCard, DetailRow } from "@/components/detail-card";
 import { getDiscipline, mergeSessionHistory, type SessionEntry } from "@/lib/study/session";
+
+type GoalDetails = NonNullable<Goal["details"]>;
+const DETAIL_FIELDS: { key: keyof GoalDetails; label: string; placeholder: string }[] = [
+  { key: "where", label: "Where", placeholder: "e.g. Tokyo" },
+  { key: "address", label: "Address", placeholder: "Optional" },
+  { key: "link", label: "Website", placeholder: "https://…" },
+  { key: "price", label: "Price", placeholder: "e.g. $1,200" },
+  { key: "perPerson", label: "Per person", placeholder: "e.g. $80" },
+];
+function cleanDetailsInput(d: GoalDetails): GoalDetails | null {
+  const out: GoalDetails = {};
+  for (const { key } of DETAIL_FIELDS) {
+    const v = d[key]?.trim();
+    if (v) out[key] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 // Suggested tags — each smart tag unlocks a subfield in the edit sheet:
 //   test      → sessions target ("3/200 sessions" bar, plannable via Plan)
@@ -69,8 +87,12 @@ export default function GoalsTab({
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newTargetDate, setNewTargetDate] = useState("");
+  const [newDetails, setNewDetails] = useState<GoalDetails>({});
+  const [showNewDetails, setShowNewDetails] = useState(false);
+  const [openGoal, setOpenGoal] = useState<Goal | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [editDetails, setEditDetails] = useState<GoalDetails>({});
   const [editDescription, setEditDescription] = useState("");
   const [editTargetDate, setEditTargetDate] = useState("");
   const [editTags, setEditTags] = useState<string[]>([]);
@@ -200,7 +222,7 @@ export default function GoalsTab({
   );
 
   const createGoal = useCallback(
-    async (title: string, parentId?: string | null, description?: string, targetDate?: string) => {
+    async (title: string, parentId?: string | null, description?: string, targetDate?: string, details?: GoalDetails | null) => {
       const trimmed = title.trim();
       if (!trimmed) return;
       setLoading(true);
@@ -210,7 +232,7 @@ export default function GoalsTab({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ title: trimmed, parentId: parentId ?? null, description: description?.trim() || undefined, goalType, targetDate: targetDate || null }),
+          body: JSON.stringify({ title: trimmed, parentId: parentId ?? null, description: description?.trim() || undefined, goalType, targetDate: targetDate || null, details: details ?? undefined }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.goal) {
@@ -240,6 +262,12 @@ export default function GoalsTab({
     },
     [goalType, setGoals, sortedGoals],
   );
+
+  const submitNew = () => {
+    void createGoal(newTitle, null, newDescription, newTargetDate, cleanDetailsInput(newDetails));
+    setNewTitle(""); setNewDescription(""); setNewTargetDate("");
+    setNewDetails({}); setShowNewDetails(false); setAddingRoot(false);
+  };
 
   const updateGoal = useCallback(
     async (id: string, updates: Partial<Goal>) => {
@@ -390,6 +418,9 @@ export default function GoalsTab({
               setEditTitle={setEditTitle}
               editDescription={editDescription}
               setEditDescription={setEditDescription}
+              editDetails={editDetails}
+              setEditDetails={setEditDetails}
+              onOpen={setOpenGoal}
               editTargetDate={editTargetDate}
               setEditTargetDate={setEditTargetDate}
               editTags={editTags}
@@ -437,7 +468,7 @@ export default function GoalsTab({
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") { void createGoal(newTitle, null, newDescription, newTargetDate); setNewTitle(""); setNewDescription(""); setNewTargetDate(""); setAddingRoot(false); }
+              if (e.key === "Enter") { submitNew(); }
               if (e.key === "Escape") { setAddingRoot(false); setNewTitle(""); setNewDescription(""); setNewTargetDate(""); }
             }}
             placeholder={goalType === "rules" ? "A principle you hold yourself to..." : goalType === "bucket" ? "✦ Something you dream of doing one day..." : `What do you want to achieve?`}
@@ -450,13 +481,39 @@ export default function GoalsTab({
             value={newDescription}
             onChange={(e) => setNewDescription(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") { void createGoal(newTitle, null, newDescription, newTargetDate); setNewTitle(""); setNewDescription(""); setNewTargetDate(""); setAddingRoot(false); }
+              if (e.key === "Enter") { submitNew(); }
               if (e.key === "Escape") { setAddingRoot(false); setNewTitle(""); setNewDescription(""); setNewTargetDate(""); }
             }}
             placeholder={goalType === "rules" ? "Why this rule matters (optional)..." : "Why it matters (optional)..."}
             className="rounded-lg border px-3 py-2 text-sm outline-none"
             style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}
           />
+          {/* Optional dream details — collapsed until asked for; only filled
+              fields are stored, so nothing empty ever renders. */}
+          {!showNewDetails ? (
+            <button
+              type="button"
+              onClick={() => setShowNewDetails(true)}
+              className="self-start text-[11px] font-medium"
+              style={{ color: "var(--color-accent)" }}
+            >
+              + Details — where, link, price…
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {DETAIL_FIELDS.map((f) => (
+                <input
+                  key={f.key}
+                  value={newDetails[f.key] ?? ""}
+                  onChange={(e) => setNewDetails((d) => ({ ...d, [f.key]: e.target.value }))}
+                  placeholder={f.label}
+                  title={f.placeholder}
+                  className="rounded-lg border px-3 py-2 text-sm outline-none"
+                  style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}
+                />
+              ))}
+            </div>
+          )}
           {DATED.has(goalType) && (
             <div>
               <label className="mb-1 block text-xs font-medium" style={{ color: "var(--color-ink-muted)" }}>
@@ -467,7 +524,7 @@ export default function GoalsTab({
                 value={newTargetDate}
                 onChange={(e) => setNewTargetDate(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") { void createGoal(newTitle, null, newDescription, newTargetDate); setNewTitle(""); setNewDescription(""); setNewTargetDate(""); setAddingRoot(false); }
+                  if (e.key === "Enter") { submitNew(); }
                   if (e.key === "Escape") { setAddingRoot(false); setNewTitle(""); setNewDescription(""); setNewTargetDate(""); }
                 }}
                 className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
@@ -477,7 +534,7 @@ export default function GoalsTab({
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <button
-              onClick={() => { void createGoal(newTitle, null, newDescription, newTargetDate); setNewTitle(""); setNewDescription(""); setNewTargetDate(""); setAddingRoot(false); }}
+              onClick={() => { submitNew(); }}
               disabled={loading || !newTitle.trim()}
               className="rounded-lg px-3 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50 sm:py-1.5"
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
@@ -521,6 +578,37 @@ export default function GoalsTab({
       )}
 
       {/* ── Delete confirm — names the goal and the size of its tree ── */}
+      {openGoal && (
+        <DetailCard onClose={() => setOpenGoal(null)}>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: openGoal.status === "done" ? "var(--color-success)" : "var(--color-warmth)" }}>
+            {openGoal.goalType === "bucket"
+              ? (openGoal.status === "done" ? "Dream realized" : "Someday")
+              : horizon.singular}
+          </p>
+          <h2 className="mt-1.5 pr-6 text-lg font-semibold" style={{ color: "var(--color-ink)" }}>{openGoal.title}</h2>
+          {openGoal.description && (
+            <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>{openGoal.description}</p>
+          )}
+          <div className="mt-4">
+            <DetailRow label="Where">{openGoal.details?.where}</DetailRow>
+            <DetailRow label="Address">{openGoal.details?.address}</DetailRow>
+            <DetailRow label="Website">
+              {openGoal.details?.link
+                ? <a href={/^https?:\/\//i.test(openGoal.details.link) ? openGoal.details.link : `https://${openGoal.details.link}`} target="_blank" rel="noreferrer" className="underline" style={{ color: "var(--color-accent)" }}>{openGoal.details.link}</a>
+                : null}
+            </DetailRow>
+            <DetailRow label="Price">{openGoal.details?.price}</DetailRow>
+            <DetailRow label="Per person">{openGoal.details?.perPerson}</DetailRow>
+            <DetailRow label="Target">
+              {openGoal.targetDate ? new Date(openGoal.targetDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null}
+            </DetailRow>
+            <DetailRow label="Completed">
+              {openGoal.completedAt ? new Date(openGoal.completedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null}
+            </DetailRow>
+          </div>
+        </DetailCard>
+      )}
+
       {deleteTarget && (
         <div
           className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center"
@@ -576,7 +664,8 @@ export default function GoalsTab({
 // ─── Goal Row ───
 function GoalRow({
   goal, horizon, editMode, isFirst, isLast, onMove, editingId, setEditingId,
-  editTitle, setEditTitle, editDescription, setEditDescription, editTargetDate, setEditTargetDate,
+  editTitle, setEditTitle, editDetails, setEditDetails, onOpen,
+  editDescription, setEditDescription, editTargetDate, setEditTargetDate,
   editTags, setEditTags, editSessionsTarget, setEditSessionsTarget,
   editProgressTarget, setEditProgressTarget, sessionsDone, onUpdate, onDelete, calEventId, onToggleCal,
 }: {
@@ -590,6 +679,9 @@ function GoalRow({
   setEditingId: (id: string | null) => void;
   editTitle: string;
   setEditTitle: (s: string) => void;
+  editDetails: GoalDetails;
+  setEditDetails: (d: GoalDetails) => void;
+  onOpen: (goal: Goal) => void;
   editDescription: string;
   setEditDescription: (s: string) => void;
   editTargetDate: string;
@@ -621,6 +713,7 @@ function GoalRow({
     onUpdate(goal.id, {
       title: editTitle,
       description: editDescription,
+      details: cleanDetailsInput(editDetails),
       targetDate: dated ? editTargetDate || null : goal.targetDate,
       tags: editTags,
       sessionsTarget: editTags.includes("test") && editSessionsTarget ? Number(editSessionsTarget) : null,
@@ -633,6 +726,7 @@ function GoalRow({
   // adjustment pattern (avoids setState-in-effect cascading renders)
   if (isEditing && seededEditId !== goal.id) {
     setSeededEditId(goal.id);
+    setEditDetails(goal.details ?? {});
     setEditTags(goal.tags ?? []);
     setEditSessionsTarget(goal.sessionsTarget != null ? String(goal.sessionsTarget) : "");
     setEditProgressTarget(goal.progressTarget != null ? String(goal.progressTarget) : "");
@@ -702,6 +796,11 @@ function GoalRow({
       <div className="min-w-0 flex-1">
         {(
           <>
+            <button
+              type="button"
+              onClick={() => { if (!editMode) onOpen(goal); }}
+              className="-mx-1 block w-full rounded px-1 text-left"
+            >
             {horizon === "bucket" && (
               <p className="mb-0.5 text-[9px] font-semibold uppercase tracking-[0.16em]"
                 style={{ color: isDone ? "var(--color-success)" : "var(--color-warmth)" }}>
@@ -720,6 +819,7 @@ function GoalRow({
             {goal.description && (
               <p className="text-xs mt-0.5" style={{ color: "var(--color-ink-muted)" }}>{goal.description}</p>
             )}
+            </button>
             {horizon === "bucket" && isDone && goal.completedAt && (
               <p className="mt-1 text-[10px]" style={{ color: "var(--color-success)" }}>
                 Completed {new Date(goal.completedAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
@@ -940,6 +1040,24 @@ function GoalRow({
                 style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}
               />
             </label>
+            <div>
+              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>
+                Details
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {DETAIL_FIELDS.map((f) => (
+                  <input
+                    key={f.key}
+                    value={editDetails[f.key] ?? ""}
+                    onChange={(e) => setEditDetails({ ...editDetails, [f.key]: e.target.value })}
+                    placeholder={f.label}
+                    title={f.placeholder}
+                    className="rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}
+                  />
+                ))}
+              </div>
+            </div>
             {dated && (
               <label className="block">
                 <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>

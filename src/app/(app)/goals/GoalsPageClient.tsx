@@ -503,7 +503,7 @@ export default function GoalsPageClient({
           <HabitsTab habits={habits} setHabits={setHabits} habitLogs={habitLogs} setHabitLogs={setHabitLogs} chores={chores} setChores={setChores} />
         )}
         {activeTab === "done" && (
-          <DoneTab goals={goals} homework={homework} setGoals={setGoals} setHomework={setHomework} />
+          <DoneTab goals={goals} homework={homework} setGoals={setGoals} setHomework={setHomework} classes={classes} />
         )}
       </div>
     </div>
