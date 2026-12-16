@@ -113,7 +113,9 @@ export default function ChatClient({ friendId }: { friendId: string }) {
       setMe(data.me);
       setLoaded(true);
       const newest = data.messages[data.messages.length - 1];
-      if (newest) lastTs.current = newest.createdAt;
+      // Mutation-only deltas (a readAt stamp, a delete) carry old createdAts —
+      // never let the cursor regress or the next poll refetches old rows.
+      if (newest) lastTs.current = new Date(Math.max(Date.parse(lastTs.current || "0"), Date.parse(newest.createdAt))).toISOString();
       setMessages((prev) => {
         const pending = prev.filter((m) => m.optimistic);
         if (!since) {

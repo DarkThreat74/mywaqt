@@ -156,7 +156,9 @@ export async function GET(request: NextRequest) {
     );
 
     // Poll cursor: since=<ISO> returns only newer rows — steady-state polls
-    // download [] instead of the whole thread every 8s.
+    // download [] instead of the whole thread every 8s. Mutations count as
+    // "newer" too: a readAt stamp or a delete must reach the other device
+    // or read receipts and tombstones only ever sync on a full reload.
     const sinceRaw = request.nextUrl.searchParams.get("since");
     const since = sinceRaw ? new Date(sinceRaw) : null;
     const sinceOk = since && !Number.isNaN(since.getTime());
@@ -164,7 +166,19 @@ export async function GET(request: NextRequest) {
     const rows = await db
       .select()
       .from(schema.friendMessages)
-      .where(sinceOk ? and(pair, sql`${schema.friendMessages.createdAt} > ${since}`) : pair)
+      .where(
+        sinceOk
+          ? and(
+              pair,
+              or(
+                sql`${schema.friendMessages.createdAt} > ${since}`,
+                sql`${schema.friendMessages.deliveredAt} > ${since}`,
+                sql`${schema.friendMessages.readAt} > ${since}`,
+                sql`${schema.friendMessages.deletedAt} > ${since}`,
+              ),
+            )
+          : pair,
+      )
       .orderBy(desc(schema.friendMessages.createdAt))
       .limit(sinceOk ? 500 : PAGE);
 
