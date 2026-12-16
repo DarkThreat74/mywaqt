@@ -131,6 +131,13 @@ export default function MarketingPage() {
           </div>
           <nav className="flex items-center gap-8 text-sm" aria-label="Marketing navigation">
             <Link
+              href="/tools"
+              className="transition-opacity hover:opacity-60"
+              style={{ color: "var(--color-ink-soft)" }}
+            >
+              Tools
+            </Link>
+            <Link
               href="/login"
               className="transition-opacity hover:opacity-60"
               style={{ color: "var(--color-ink-soft)" }}
