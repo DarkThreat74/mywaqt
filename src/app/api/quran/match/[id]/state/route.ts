@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, asc, sql, inArray } from "drizzle-orm";
+import { eq, and, asc, sql, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
@@ -100,6 +100,13 @@ async function loadAndResolve(id: string) {
     // landed between each other's SELECT, leaving nobody to resolve —
     // or when the 90s window elapsed. Both-wrong / both-ghost = draw.
     if ((cDone && oDone) || r.creatorCorrect === true || r.opponentCorrect === true || timedOut) {
+      // Winner computed inside the UPDATE — an answer landing between our
+      // SELECT and this write must count, or a ghost-resolution steals the
+      // round. resolvedAt IS NULL keeps concurrent resolves single-write.
+      const cc = schema.quranMatchRounds.creatorCorrect;
+      const oc = schema.quranMatchRounds.opponentCorrect;
+      const cm = schema.quranMatchRounds.creatorMs;
+      const om = schema.quranMatchRounds.opponentMs;
       const winner = resolveWinner({
         creatorCorrect: r.creatorCorrect ?? false, creatorMs: r.creatorMs,
         opponentCorrect: r.opponentCorrect ?? false, opponentMs: r.opponentMs,
@@ -107,8 +114,20 @@ async function loadAndResolve(id: string) {
       });
       updates.push(
         db.update(schema.quranMatchRounds)
-          .set({ winnerId: winner, resolvedAt: new Date() })
-          .where(and(eq(schema.quranMatchRounds.matchId, id), eq(schema.quranMatchRounds.round, r.round))),
+          .set({
+            winnerId: sql`CASE
+              WHEN ${cc} IS TRUE AND ${oc} IS NOT TRUE THEN ${m.creatorId}::uuid
+              WHEN ${oc} IS TRUE AND ${cc} IS NOT TRUE THEN ${m.opponentId}::uuid
+              WHEN ${cc} IS TRUE AND ${oc} IS TRUE
+                THEN CASE WHEN ${cm} <= ${om} THEN ${m.creatorId}::uuid ELSE ${m.opponentId}::uuid END
+              ELSE NULL END`,
+            resolvedAt: new Date(),
+          })
+          .where(and(
+            eq(schema.quranMatchRounds.matchId, id),
+            eq(schema.quranMatchRounds.round, r.round),
+            isNull(schema.quranMatchRounds.resolvedAt),
+          )),
       );
       r.winnerId = winner;
       r.resolvedAt = new Date();

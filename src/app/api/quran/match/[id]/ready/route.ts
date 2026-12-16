@@ -77,10 +77,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .where(and(eq(schema.quranMatchRounds.matchId, id), eq(schema.quranMatchRounds.round, round!)))
     .limit(1);
   if (r && !r.startedAt && r.creatorReadyAt && r.opponentReadyAt) {
+    // Guards: a concurrent ready may already have started it, and the lazy
+    // resolver may have ghost-resolved the round since our SELECT — a
+    // startedAt stamped after resolution is a corrupt row.
     await db
       .update(schema.quranMatchRounds)
       .set({ startedAt: new Date() })
-      .where(and(eq(schema.quranMatchRounds.matchId, id), eq(schema.quranMatchRounds.round, round!)));
+      .where(and(
+        eq(schema.quranMatchRounds.matchId, id),
+        eq(schema.quranMatchRounds.round, round!),
+        isNull(schema.quranMatchRounds.startedAt),
+        isNull(schema.quranMatchRounds.resolvedAt),
+      ));
   }
 
   return NextResponse.json({ ok: true });

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
@@ -117,19 +117,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // still thinking shouldn't stall the match (90s felt like a hang).
   const theirsDone = meIsCreator ? r.opponentCorrect !== null : r.creatorCorrect !== null;
   if (theirsDone || correct) {
-    const cOk = meIsCreator ? correct : r.creatorCorrect === true;
-    const oOk = meIsCreator ? r.opponentCorrect === true : correct;
-    const cMs = meIsCreator ? ms : r.creatorMs;
-    const oMs = meIsCreator ? r.opponentMs : ms;
-    let winner: string | null = null;
-    if (cOk && !oOk) winner = m.creatorId;
-    else if (oOk && !cOk) winner = m.opponentId;
-    else if (cOk && oOk) winner = (cMs ?? 1e9) <= (oMs ?? 1e9) ? m.creatorId : m.opponentId;
-    // resolvedAt IS NULL guard: two near-simultaneous answers can both reach
-    // here — only the first resolution may write the winner, never overwrite.
+    // The winner is computed INSIDE the update, against the row's latest
+    // values — our `r` snapshot can predate the opponent's committed answer,
+    // and resolving from it would hand the round to the wrong player. The
+    // resolvedAt IS NULL guard still makes concurrent resolves single-write.
+    const cc = schema.quranMatchRounds.creatorCorrect;
+    const oc = schema.quranMatchRounds.opponentCorrect;
+    const cm = schema.quranMatchRounds.creatorMs;
+    const om = schema.quranMatchRounds.opponentMs;
     await db
       .update(schema.quranMatchRounds)
-      .set({ winnerId: winner, resolvedAt: new Date() })
+      .set({
+        winnerId: sql`CASE
+          WHEN ${cc} IS TRUE AND ${oc} IS NOT TRUE THEN ${m.creatorId}::uuid
+          WHEN ${oc} IS TRUE AND ${cc} IS NOT TRUE THEN ${m.opponentId}::uuid
+          WHEN ${cc} IS TRUE AND ${oc} IS TRUE
+            THEN CASE WHEN ${cm} <= ${om} THEN ${m.creatorId}::uuid ELSE ${m.opponentId}::uuid END
+          ELSE NULL END`,
+        resolvedAt: new Date(),
+      })
       .where(and(
         eq(schema.quranMatchRounds.matchId, id),
         eq(schema.quranMatchRounds.round, round!),
