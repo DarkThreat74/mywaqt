@@ -1712,8 +1712,11 @@ self.addEventListener("fetch", (event) => {
   // inbox are multiplayer-realtime data; freshness beats offline fallback.
   const LIVE_API = ["/api/quran/match", "/api/messages", "/api/prayer-friends", "/api/notifications"];
   if (request.method === "GET" && LIVE_API.some((p) => url.pathname.startsWith(p))) {
+    // Match state long-polls up to ~24s server-side — an 8s SW timeout would
+    // sever every waiting connection. Give live endpoints their own budget.
+    const liveTimeout = url.pathname.startsWith("/api/quran/match") ? 35000 : 8000;
     event.respondWith(
-      timedFetch(request, 8000).catch(
+      timedFetch(request, liveTimeout).catch(
         () => new Response(JSON.stringify({ error: "offline" }), {
           status: 503, headers: { "Content-Type": "application/json" },
         })

@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Handshake, Swords, Timer, Trophy } from "lucide-react";
 import { MatchSurrender } from "@/components/match-surrender";
+import { useMatchState } from "@/lib/use-match-state";
 import { SURAHS } from "@/lib/content/quran";
 import {
   tailOf, distinctSurahs,
@@ -12,6 +13,7 @@ import {
 import { CountOptions, HomesOptions, EndingOptions, FamilyReveal } from "./MutashabihClient";
 
 interface MatchState {
+  v?: string;
   status: "pending" | "active" | "done" | "declined" | "expired";
   game: string;
   inviteExpiresAt: string | null;
@@ -42,10 +44,6 @@ const MODE_LABEL: Record<MutashabihMode, string> = {
   ending: "Which ending?",
 };
 
-// 800ms — the match is real-time: a 2.5s cadence means a fast answer can open
-// AND close a round between polls, so the slower side never sees the ayah.
-// The state route allows 120 req/min; two players at 800ms ≈ 75/min each.
-const POLL_MS = 800;
 const RESULT_PAUSE_MS = 4200; // a beat longer than AyaTrace — the family reveal is worth reading
 
 export default function MutashabihMatchView({
@@ -56,8 +54,7 @@ export default function MutashabihMatchView({
   onExit: () => void;
 }) {
   const router = useRouter();
-  const [st, setSt] = useState<MatchState | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const { st, err, setErr, stalled, setStalled, poll } = useMatchState<MatchState>(matchId);
   const [fam, setFam] = useState<MutashabihFamily | null>(null);
   const [answered, setAnswered] = useState<"correct" | "wrong" | null>(null);
   const [homesPicked, setHomesPicked] = useState<number[]>([]);
@@ -67,49 +64,6 @@ export default function MutashabihMatchView({
   const sentRef = useRef<{ ready: number | null; answered: number | null }>({ ready: null, answered: null });
   const familySurahs = [...new Set(families.flatMap((f) => f.instances.map((i) => i.s)))];
   const resultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  /* ── Poll loop ── */
-  const poll = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/quran/match/${matchId}/state`, { cache: "no-store" });
-      if (!res.ok) { setErr("Match unavailable."); return; }
-      setSt(await res.json());
-    } catch { /* keep polling — transient blips are fine */ }
-  }, [matchId]);
-
-  // First-load timeout: offline, the interval retries forever while the
-  // screen reads "Loading match…" — give up and offer a retry instead.
-  const [stalled, setStalled] = useState(false);
-  useEffect(() => {
-    if (st || err) return;
-    const t = setTimeout(() => setStalled(true), 12000);
-    return () => clearTimeout(t);
-  }, [st, err]);
-
-  useEffect(() => {
-    let live = true;
-    async function first() {
-      try {
-        const res = await fetch(`/api/quran/match/${matchId}/state`, { cache: "no-store" });
-        if (!res.ok) { if (live) setErr("Match unavailable."); return; }
-        if (live) setSt(await res.json());
-      } catch { /* interval retries */ }
-    }
-    void first();
-    const t = setInterval(() => { if (!document.hidden) void poll(); }, POLL_MS);
-    // iOS suspends timers in background and restores pages via bfcache
-    // (pageshow fires without visibilitychange/focus) — force a catch-up
-    // poll on every resume path so a frozen screen can't linger.
-    const onVisible = () => { if (!document.hidden) void poll(); };
-    window.addEventListener("pageshow", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      live = false;
-      clearInterval(t);
-      window.removeEventListener("pageshow", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [matchId, poll]);
 
   /* ── Ready / round transitions driven by polled state ── */
   useEffect(() => {

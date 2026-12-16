@@ -30,32 +30,41 @@ function resolveWinner(r: {
   return null;
 }
 
-/**
- * GET /api/quran/match/[id]/state — the whole match heartbeat (~1.2s polls).
- * Lazily resolves timeouts and match completion so no sweeper job is needed.
- */
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSessionFromRequest(request);
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Hold window for `?wait=` long-polls. Well under the function's own
+// maxDuration and the SW's 35s live-fetch budget.
+const MAX_WAIT_MS = 24_000;
+const TICK_MS = 350;
 
-  const ip = getClientIp(request.headers);
-  if (!checkRateLimit("quran-match-state", ip, 120, 60 * 1000)) {
-    return NextResponse.json({ error: "Too many requests." }, { status: 429 });
-  }
+/** The mutable columns the response depends on, in one comparable string.
+ *  Round timestamps serialize to ms so client `since` comparisons are stable. */
+function fingerprint(status: string,
+                     m: { winnerId: string | null; endReason: string | null },
+                     rounds: { round: number; startedAt: Date | null; resolvedAt: Date | null;
+                               creatorReadyAt: Date | null; opponentReadyAt: Date | null;
+                               creatorCorrect: boolean | null; opponentCorrect: boolean | null;
+                               winnerId: string | null }[]): string {
+  const r = rounds
+    .map((x) =>
+      `${x.round}:${x.startedAt?.getTime() ?? "-"},${x.resolvedAt?.getTime() ?? "-"},` +
+      `${x.creatorReadyAt?.getTime() ?? "-"},${x.opponentReadyAt?.getTime() ?? "-"},` +
+      `${x.creatorCorrect ?? "-"},${x.opponentCorrect ?? "-"},${x.winnerId ?? "-"}`)
+    .join("|");
+  return `${status}#${m.winnerId ?? "-"}#${m.endReason ?? "-"}#${r}`;
+}
 
-  const { id } = await params;
-  if (!isValidUUID(id)) return NextResponse.json({ error: "Invalid match." }, { status: 400 });
-
+/** Load the match + rounds and lazily resolve anything due — timeouts,
+ *  ghosted rounds, match completion, invite expiry, ranked settlement.
+ *  Runs once per normal poll, and once per ~350ms tick while a `?wait=`
+ *  long-poll is held. */
+async function loadAndResolve(id: string) {
   const [m] = await db
     .select()
     .from(schema.quranMatches)
     .where(eq(schema.quranMatches.id, id))
     .limit(1);
-  if (!m || (m.creatorId !== session.userId && m.opponentId !== session.userId)) {
-    return NextResponse.json({ error: "Match not found." }, { status: 404 });
-  }
+  if (!m) return { m: undefined, rounds: [], wins: { creator: 0, opponent: 0, draws: 0 }, status: "" };
 
-  const meIsCreator = m.creatorId === session.userId;
   const rounds = await db
     .select()
     .from(schema.quranMatchRounds)
@@ -164,7 +173,52 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
   }
   if (updates.length) await Promise.all(updates);
+  return { m, rounds, wins, status };
+}
 
+/**
+ * GET /api/quran/match/[id]/state — the whole match heartbeat.
+ * Lazily resolves timeouts and match completion so no sweeper job is needed.
+ *
+ * Long-poll: `?wait=20&since=<v>` holds the request until the fingerprint
+ * differs from `since` (or the wait elapses), then returns the full payload.
+ * Two players → ~2.4 held requests/min instead of 75 blind polls/min, and
+ * state changes propagate in ~350ms instead of a poll interval.
+ */
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const session = await getSessionFromRequest(request);
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const ip = getClientIp(request.headers);
+  if (!checkRateLimit("quran-match-state", ip, 120, 60 * 1000)) {
+    return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+  }
+
+  const { id } = await params;
+  if (!isValidUUID(id)) return NextResponse.json({ error: "Invalid match." }, { status: 400 });
+
+  const url = new URL(request.url);
+  const waitMs = Math.max(0, Math.min(Number(url.searchParams.get("wait")) || 0, MAX_WAIT_MS));
+  const since = url.searchParams.get("since");
+
+  let m: typeof schema.quranMatches.$inferSelect | undefined;
+  let rounds: (typeof schema.quranMatchRounds.$inferSelect)[];
+  let wins: { creator: number; opponent: number; draws: number };
+  let status: string;
+  let v: string;
+
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    ({ m, rounds, wins, status } = await loadAndResolve(id));
+    if (!m || (m.creatorId !== session.userId && m.opponentId !== session.userId)) {
+      return NextResponse.json({ error: "Match not found." }, { status: 404 });
+    }
+    v = fingerprint(status, m, rounds);
+    if (v !== since || Date.now() >= deadline || request.signal.aborted) break;
+    await sleep(TICK_MS);
+  }
+
+  const meIsCreator = m.creatorId === session.userId;
   const current = rounds.find((r) => !r.resolvedAt) ?? null;
 
   // Opponent display name — one lookup per poll is fine at this cadence.
@@ -199,6 +253,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   return NextResponse.json({
     status,
+    v,
     game: m.game,
     difficulty: m.difficulty,
     totalRounds: m.rounds,

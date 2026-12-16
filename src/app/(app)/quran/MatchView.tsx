@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Handshake, Swords, Timer, Trophy } from "lucide-react";
 import { MatchSurrender } from "@/components/match-surrender";
+import { useMatchState } from "@/lib/use-match-state";
 import {
   SURAHS, uniqueFragment,
   type Surah, type Verse, type CorpusIndex,
 } from "@/lib/content/quran";
 
 interface MatchState {
+  v?: string;
   status: "pending" | "active" | "done" | "declined" | "expired";
   game: string;
   inviteExpiresAt: string | null;
@@ -35,10 +37,6 @@ interface MatchState {
 }
 
 const DIFF_LABEL: Record<string, string> = { easy: "Easy", medium: "Medium", advanced: "Advanced", elite: "Elite" };
-// 800ms — the match is real-time: a 2.5s cadence means a fast answer can open
-// AND close a round between polls, so the slower side never sees the ayah.
-// The state route allows 120 req/min; two players at 800ms ≈ 75/min each.
-const POLL_MS = 800;
 const RESULT_PAUSE_MS = 3200;
 
 export default function MatchView({
@@ -49,8 +47,7 @@ export default function MatchView({
   onExit: () => void;
 }) {
   const router = useRouter();
-  const [st, setSt] = useState<MatchState | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const { st, err, stalled, setStalled, poll } = useMatchState<MatchState>(matchId);
   const [picked, setPicked] = useState<number | null>(null);
   const [options, setOptions] = useState<Surah[]>([]);
   const [verse, setVerse] = useState<Verse | null>(null);
@@ -64,51 +61,6 @@ export default function MatchView({
 
   const fragMode = st?.difficulty === "medium" || st?.difficulty === "elite" ? "unique" : "full";
   const optCount = st?.difficulty === "easy" ? 4 : st?.difficulty === "medium" ? 6 : 114;
-
-  /* ── Poll loop ── */
-  const poll = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/quran/match/${matchId}/state`, { cache: "no-store" });
-      if (!res.ok) { setErr("Match unavailable."); return; }
-      const s: MatchState = await res.json();
-      setSt(s);
-    } catch { /* keep polling — transient blips are fine */ }
-  }, [matchId]);
-
-  // First-load timeout: offline, the interval retries forever while the
-  // screen reads "Loading match…" — give up and offer a retry instead.
-  const [stalled, setStalled] = useState(false);
-  useEffect(() => {
-    if (st || err) return;
-    const t = setTimeout(() => setStalled(true), 12000);
-    return () => clearTimeout(t);
-  }, [st, err]);
-
-  useEffect(() => {
-    let live = true;
-    async function first() {
-      try {
-        const res = await fetch(`/api/quran/match/${matchId}/state`, { cache: "no-store" });
-        if (!res.ok) { if (live) setErr("Match unavailable."); return; }
-        const s: MatchState = await res.json();
-        if (live) setSt(s);
-      } catch { /* interval retries */ }
-    }
-    void first();
-    const t = setInterval(() => { if (!document.hidden) void poll(); }, POLL_MS);
-    // iOS suspends timers in background and restores pages via bfcache
-    // (pageshow fires without visibilitychange/focus) — force a catch-up
-    // poll on every resume path so a frozen screen can't linger.
-    const onVisible = () => { if (!document.hidden) void poll(); };
-    window.addEventListener("pageshow", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      live = false;
-      clearInterval(t);
-      window.removeEventListener("pageshow", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [matchId, poll]);
 
   /* ── Ready / round transitions driven by polled state ── */
   useEffect(() => {
