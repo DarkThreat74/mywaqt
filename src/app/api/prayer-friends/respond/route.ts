@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, or } from "drizzle-orm";
+import { eq, and, or, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimitAsync } from "@/lib/rateLimit";
@@ -108,10 +108,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Update the request to accepted + upsert the reverse row (friend → me).
-    // neon-http doesn't support db.transaction, but both writes are
-    // idempotent — onConflictDoUpdate also revives a stale rejected/expired
-    // reverse row so the friendship can never end up one-way.
+    // The pending-guard UPDATE lands FIRST: a racing reject that slipped
+    // between our SELECT and here must win — otherwise the requester gets
+    // "accepted" + a reverse row while their own row reads rejected, and the
+    // friendship is one-way. Reverse upsert only runs once accept is real.
+    const [won] = await db
+      .update(schema.prayerFriends)
+      .set({ status: "accepted", respondedAt: new Date() })
+      .where(and(eq(schema.prayerFriends.id, requestId), eq(schema.prayerFriends.status, "pending")))
+      .returning({ id: schema.prayerFriends.id });
+    if (!won) {
+      return NextResponse.json({ error: "Request already resolved." }, { status: 409 });
+    }
+
     await db
       .insert(schema.prayerFriends)
       .values({
@@ -124,11 +133,6 @@ export async function POST(request: NextRequest) {
         target: [schema.prayerFriends.userId, schema.prayerFriends.friendId],
         set: { status: "accepted", respondedAt: new Date() },
       });
-
-    await db
-      .update(schema.prayerFriends)
-      .set({ status: "accepted", respondedAt: new Date() })
-      .where(eq(schema.prayerFriends.id, requestId));
 
     // Notify the original requester that their request was accepted
     try {
@@ -152,12 +156,19 @@ export async function POST(request: NextRequest) {
         .from(schema.pushSubscriptions)
         .where(eq(schema.pushSubscriptions.userId, friendReq.userId));
 
+      const expiredIds: string[] = [];
       for (const sub of subs) {
-        await sendPrayerPush(sub, JSON.stringify({
-          title: "Friend request accepted",
-          body: `${accepterName} accepted your friend request on Waqt!`,
-          url: "/prayer",
-        }));
+        try {
+          const r = await sendPrayerPush(sub, JSON.stringify({
+            title: "Friend request accepted",
+            body: `${accepterName} accepted your friend request on Waqt!`,
+            url: "/prayer",
+          }));
+          if (r.expired) expiredIds.push(sub.id);
+        } catch { /* one dead sub must not starve the rest */ }
+      }
+      if (expiredIds.length > 0) {
+        await db.delete(schema.pushSubscriptions).where(inArray(schema.pushSubscriptions.id, expiredIds));
       }
     } catch {
       // Push is best-effort
@@ -165,11 +176,15 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, status: "accepted" });
   } else {
-    // Reject — mark as rejected
-    await db
+    // Reject — pending guard so a racing accept isn't stomped.
+    const [won] = await db
       .update(schema.prayerFriends)
       .set({ status: "rejected", respondedAt: new Date() })
-      .where(eq(schema.prayerFriends.id, requestId));
+      .where(and(eq(schema.prayerFriends.id, requestId), eq(schema.prayerFriends.status, "pending")))
+      .returning({ id: schema.prayerFriends.id });
+    if (!won) {
+      return NextResponse.json({ error: "Request already resolved." }, { status: 409 });
+    }
 
     return NextResponse.json({ ok: true, status: "rejected" });
   }

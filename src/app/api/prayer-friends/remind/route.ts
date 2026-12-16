@@ -286,17 +286,19 @@ export async function POST(request: NextRequest) {
 
       const expiredIds: string[] = [];
       for (const sub of subs) {
-        const result = await sendPrayerPush(sub, JSON.stringify({
-          title: `Prayer reminder — ${PRAYER_LABEL[prayerName]}`,
-          body: `${myName} is reminding you to pray ${PRAYER_LABEL[prayerName]}.`,
-          url: "/prayer",
-        }), {
-          // Group per prayer so a re-remind replaces, and expire after 2h —
-          // a Fajr nudge delivered hours late is worse than none.
-          topic: `prayer-remind-${prayerName}`,
-          ttl: 2 * 60 * 60,
-        });
-        if (result.expired) expiredIds.push(sub.id);
+        try {
+          const result = await sendPrayerPush(sub, JSON.stringify({
+            title: `Prayer reminder — ${PRAYER_LABEL[prayerName]}`,
+            body: `${myName} is reminding you to pray ${PRAYER_LABEL[prayerName]}.`,
+            url: "/prayer",
+          }), {
+            // Group per prayer so a re-remind replaces, and expire after 2h —
+            // a Fajr nudge delivered hours late is worse than none.
+            topic: `prayer-remind-${prayerName}`,
+            ttl: 2 * 60 * 60,
+          });
+          if (result.expired) expiredIds.push(sub.id);
+        } catch { /* one dead sub must not starve the rest */ }
       }
       if (expiredIds.length > 0) {
         await db

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, isNotNull, isNull } from "drizzle-orm";
+import { eq, and, isNotNull, isNull, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimitAsync } from "@/lib/rateLimit";
@@ -134,12 +134,19 @@ export async function POST(request: NextRequest) {
           .select()
           .from(schema.pushSubscriptions)
           .where(eq(schema.pushSubscriptions.userId, body.senderId));
+        const expiredIds: string[] = [];
         for (const sub of subs) {
-          await sendPrayerPush(sub, JSON.stringify({
-            title: `🤲 ${myName} made dua for you`,
-            body: `“${text}”`,
-            url: "/prayer?tab=friends",
-          }), { topic: `dua-${reminder.id}`, ttl: 6 * 60 * 60 });
+          try {
+            const r = await sendPrayerPush(sub, JSON.stringify({
+              title: `🤲 ${myName} made dua for you`,
+              body: `“${text}”`,
+              url: "/prayer?tab=friends",
+            }), { topic: `dua-${reminder.id}`, ttl: 6 * 60 * 60 });
+            if (r.expired) expiredIds.push(sub.id);
+          } catch { /* one dead sub must not starve the rest */ }
+        }
+        if (expiredIds.length > 0) {
+          await db.delete(schema.pushSubscriptions).where(inArray(schema.pushSubscriptions.id, expiredIds));
         }
       } catch {
         // push best-effort

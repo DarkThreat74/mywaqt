@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, or, gt, isNull } from "drizzle-orm";
+import { eq, and, or, gt, isNull, inArray } from "drizzle-orm";
 import { createHash, randomBytes } from "crypto";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
@@ -194,12 +194,19 @@ export async function PUT(request: NextRequest) {
         .select()
         .from(schema.pushSubscriptions)
         .where(eq(schema.pushSubscriptions.userId, invite.inviterId));
+      const expiredIds: string[] = [];
       for (const sub of subs) {
-        await sendPrayerPush(sub, JSON.stringify({
-          title: "New prayer buddy",
-          body: `${name} joined you as a prayer buddy on Waqt!`,
-          url: "/prayer?tab=friends",
-        }));
+        try {
+          const r = await sendPrayerPush(sub, JSON.stringify({
+            title: "New prayer buddy",
+            body: `${name} joined you as a prayer buddy on Waqt!`,
+            url: "/prayer?tab=friends",
+          }));
+          if (r.expired) expiredIds.push(sub.id);
+        } catch { /* one dead sub must not starve the rest */ }
+      }
+      if (expiredIds.length > 0) {
+        await db.delete(schema.pushSubscriptions).where(inArray(schema.pushSubscriptions.id, expiredIds));
       }
     } catch {
       // Push is best-effort

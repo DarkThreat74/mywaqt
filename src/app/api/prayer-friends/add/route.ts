@@ -3,7 +3,7 @@ import { eq, and, or } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimitAsync } from "@/lib/rateLimit";
-import { sendPrayerPush } from "@/lib/notifications/push";
+import { notifyUser as libNotifyUser } from "@/lib/quran-match";
 import { FRIEND_REQUEST_TTL_MS } from "@/lib/friend-requests";
 
 export const dynamic = "force-dynamic";
@@ -17,17 +17,8 @@ const MAX_FRIENDS = 100;
 
 // Helper: send push notification to a user
 async function notifyUser(userId: string, title: string, body: string) {
-  try {
-    const subs = await db
-      .select()
-      .from(schema.pushSubscriptions)
-      .where(eq(schema.pushSubscriptions.userId, userId));
-    for (const sub of subs) {
-      await sendPrayerPush(sub, JSON.stringify({ title, body, url: "/prayer" }));
-    }
-  } catch {
-    // Push is best-effort
-  }
+  // Per-sub isolation + expired cleanup live in the shared helper.
+  await libNotifyUser(userId, title, body, "/prayer");
 }
 
 // POST /api/prayer-friends/add — send a friend request by prayer code
@@ -157,13 +148,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Already friends." }, { status: 409 });
     }
     if (existing.status === "pending") {
-      // If the OTHER person sent the request to ME, auto-accept
+      // If the OTHER person sent the request to ME, auto-accept.
+      // Pending guard: a racing reject must win. And the reverse row must be
+      // upserted, not conflict-skipped — a stale `rejected` row from an old
+      // request would otherwise stay rejected while the forward row flips to
+      // accepted, and the friendship ends up one-way.
       if (existing.userId === friendUser.id && existing.friendId === session.userId) {
-        await db
+        const [won] = await db
           .update(schema.prayerFriends)
           .set({ status: "accepted", respondedAt: new Date() })
-          .where(eq(schema.prayerFriends.id, existing.id));
-        // Insert the reverse row
+          .where(and(eq(schema.prayerFriends.id, existing.id), eq(schema.prayerFriends.status, "pending")))
+          .returning({ id: schema.prayerFriends.id });
+        if (!won) {
+          return NextResponse.json({ error: "That request was already resolved." }, { status: 409 });
+        }
         await db
           .insert(schema.prayerFriends)
           .values({
@@ -172,7 +170,10 @@ export async function POST(request: NextRequest) {
             status: "accepted",
             respondedAt: new Date(),
           })
-          .onConflictDoNothing();
+          .onConflictDoUpdate({
+            target: [schema.prayerFriends.userId, schema.prayerFriends.friendId],
+            set: { status: "accepted", respondedAt: new Date() },
+          });
         return NextResponse.json({ ok: true, friend: { id: friendUser.id, firstName: friendUser.firstName, displayName: friendUser.displayName } });
       }
       return NextResponse.json({ error: "Friend request already sent." }, { status: 409 });
