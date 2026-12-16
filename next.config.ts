@@ -119,6 +119,33 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // /tools/quran-tester is the same engine on the public path — identical
+      // isolation + unsafe-eval, or the ONNX runtime can't boot there.
+      {
+        source: "/tools/quran-tester",
+        headers: [
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+          {
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com",
+              "style-src 'self' 'unsafe-inline' https://tiles.openfreemap.org https://fonts.openfreemap.org",
+              "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://tiles.openfreemap.org",
+              "font-src 'self' data: https://fonts.openfreemap.org https://tiles.openfreemap.org",
+              "connect-src 'self' https://nominatim.openstreetmap.org https://api.latlng.work https://router.project-osrm.org https://tiles.openfreemap.org https://fonts.openfreemap.org https://*.basemaps.cartocdn.com https://challenges.cloudflare.com https://*.r2.cloudflarestorage.com",
+              "worker-src 'self' blob:",
+              "media-src 'self' blob: https:",
+              "frame-src 'self' https://challenges.cloudflare.com",
+              "frame-ancestors 'self'",
+              "base-uri 'self'",
+              "form-action 'self'",
+              "object-src 'none'",
+            ].join("; "),
+          },
+        ],
+      },
       {
         source: "/quran-tester",
         headers: [

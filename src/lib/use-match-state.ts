@@ -42,6 +42,7 @@ export function useMatchState<T extends { v?: string }>(matchId: string) {
       const s: T = await res.json();
       if (generation.current !== gen) return true; // matchId changed mid-flight
       vRef.current = s.v ?? null;
+      setErr(null); // a transient error must not stick past recovery
       setSt(s);
       return true;
     } catch {

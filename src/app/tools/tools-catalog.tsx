@@ -67,10 +67,26 @@ export default function ToolsCatalog() {
 
       {/* Catalog — index cards on the desk */}
       <div className="mx-auto mt-6 grid max-w-3xl gap-5 px-4 sm:grid-cols-2 sm:px-8">
-        {visible.map((t, i) => (
+        {visible.filter((t) => t.status !== "soon").map((t, i) => (
           <ToolCard key={t.slug} tool={t} tilt={i % 2 === 0 ? -0.8 : 0.7} />
         ))}
       </div>
+
+      {/* The bench — tools being sharpened */}
+      {visible.some((t) => t.status === "soon") && (
+        <div className="mx-auto mt-10 max-w-3xl px-4 sm:px-8">
+          <p className="flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: "var(--color-ink-muted)" }}>
+            <span className="h-px flex-1" style={{ backgroundColor: "var(--color-paper-3)" }} />
+            on the bench — being sharpened
+            <span className="h-px flex-1" style={{ backgroundColor: "var(--color-paper-3)" }} />
+          </p>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            {visible.filter((t) => t.status === "soon").map((t, i) => (
+              <ToolCard key={t.slug} tool={t} tilt={i % 2 === 0 ? 0.7 : -0.8} />
+            ))}
+          </div>
+        </div>
+      )}
       {visible.length === 0 && (
         <p className="mt-10 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>
           Nothing on the desk matches that — try another word.
@@ -99,27 +115,20 @@ export default function ToolsCatalog() {
 }
 
 function ToolCard({ tool: t, tilt }: { tool: ToolDef; tilt: number }) {
-  return (
-    <Link
-      href={`/tools/${t.slug}`}
-      className="sk-card group relative block rounded-md border p-5 pt-6 transition-transform duration-200 hover:!rotate-0"
-      style={{
-        borderColor: "var(--color-paper-3)",
-        backgroundColor: "var(--color-paper-2)",
-        rotate: `${tilt}deg`,
-      }}
-    >
+  const soon = t.status === "soon";
+  const body = (
+    <>
       {/* tape */}
       <span
         aria-hidden="true"
         className="absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2"
-        style={{ backgroundColor: "var(--color-paper-3)", opacity: 0.75, transform: "translateX(-50%) rotate(-3deg)" }}
+        style={{ backgroundColor: "var(--color-paper-3)", opacity: soon ? 0.4 : 0.75, transform: "translateX(-50%) rotate(-3deg)" }}
       />
       <div className="flex items-start justify-between gap-3">
         <span className="text-[10px] font-bold uppercase tracking-[0.15em]" style={{ color: "var(--color-ink-muted)" }}>
           {t.no} <span style={{ color: t.status === "online" ? "var(--color-accent)" : "var(--color-warmth)" }}>{t.status}</span>
         </span>
-        <span style={{ color: "var(--color-accent)" }}><Doodle paths={t.doodle} /></span>
+        <span style={{ color: soon ? "var(--color-ink-muted)" : "var(--color-accent)" }}><Doodle paths={t.doodle} /></span>
       </div>
       <h2 className="mt-2 text-lg font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
         {t.name} <span className="ml-1 text-base font-normal" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink-muted)" }}>{t.arabic}</span>
@@ -130,9 +139,26 @@ function ToolCard({ tool: t, tilt }: { tool: ToolDef; tilt: number }) {
           ⏱ {t.setup}
         </p>
       )}
-      <p className="mt-3 text-xs font-semibold uppercase tracking-[0.12em] group-hover:underline" style={{ color: "var(--color-accent)" }}>
-        Launch →
+      <p className="mt-3 text-xs font-semibold uppercase tracking-[0.12em] group-hover:underline" style={{ color: soon ? "var(--color-ink-muted)" : "var(--color-accent)" }}>
+        {soon ? "in the works" : "Launch →"}
       </p>
+    </>
+  );
+  const style: React.CSSProperties = {
+    // rotate is its own CSS property — transition-transform doesn't animate it
+    rotate: `${tilt}deg`,
+    transition: "rotate 200ms ease",
+    borderStyle: soon ? "dashed" : undefined,
+    opacity: soon ? 0.72 : undefined,
+  };
+  const cls = `sk-card group relative block rounded-md border p-5 pt-6${soon ? "" : " hover:!rotate-0"}`;
+  return soon ? (
+    <div className={cls} style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", ...style }} aria-disabled="true">
+      {body}
+    </div>
+  ) : (
+    <Link href={`/tools/${t.slug}`} className={cls} style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)", ...style }}>
+      {body}
     </Link>
   );
 }

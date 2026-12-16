@@ -1,4 +1,5 @@
 import ToolsCatalog from "./tools-catalog";
+import { TOOLS } from "@/lib/tools/registry";
 
 export const metadata = {
   title: "Tools · Waqt",
@@ -17,6 +18,9 @@ export default function ToolsPage() {
         <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed" style={{ color: "var(--color-ink-muted)" }}>
           Small instruments from the Waqt desk. Each one opens on its own and can be installed
           as a separate app — no account needed, free forever.
+        </p>
+        <p className="mt-3 text-xs font-semibold uppercase tracking-[0.15em]" style={{ color: "var(--color-ink-muted)" }}>
+          {TOOLS.filter((t) => t.status !== "soon").length} live · {TOOLS.filter((t) => t.status === "soon").length} on the bench
         </p>
       </div>
       <ToolsCatalog />

@@ -7,7 +7,9 @@ export const metadata = {
 
 export default function ToolsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh" style={{ backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}>
+    // data-app-root opts this tree into the sketchbook skin's .sk-* classes —
+    // without it the catalog's sk-card/sk-title styling silently no-ops.
+    <div data-app-root className="min-h-dvh" style={{ backgroundColor: "var(--color-paper)", color: "var(--color-ink)" }}>
       <header
         className="sticky top-0 z-40 flex items-center justify-between border-b px-4 py-3 sm:px-8"
         style={{ borderColor: "var(--color-paper-3)", backgroundColor: "color-mix(in oklab, var(--color-paper) 92%, transparent)", backdropFilter: "blur(8px)" }}

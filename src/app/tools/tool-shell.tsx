@@ -58,7 +58,13 @@ export default function ToolShell({ tool, children }: { tool: ToolDef; children:
           >
             <Download className="h-3.5 w-3.5" /> Install app
           </button>
-        ) : null}
+        ) : (
+          // iOS/Safari never fires beforeinstallprompt — without this hint the
+          // tool is installable but nobody can tell how.
+          <span className="text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+            installable — browser menu → Add to Home Screen
+          </span>
+        )}
       </div>
       {children}
     </div>
