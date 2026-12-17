@@ -228,11 +228,18 @@ export async function detectMaqam(pcm: Float32Array, sampleRate: number, frames:
   const model = predictModel(mfcc);
   const theory = theoryScores(frames);
   // Fusion: the MFCC net was trained on studio recitations and drifts on
-  // phone-mic input (its OOD failure mode is locking one class); the
-  // tonic-anchored scale match is musicologically grounded, so it carries
-  // enough weight to overrule a drifting net but not a confident one.
+  // phone-mic input. Its OOD failure mode is locking one class — and at a
+  // fixed 0.62 weight a saturated net is mathematically unbeatable (the
+  // theory channel would need >1.6 of probability mass to overrule it).
+  // Detect the lock (a near-1.0 argmax on input the net can't really read)
+  // and let the tonic-anchored scale match lead when it disagrees.
+  const modelTop = Math.max(...model);
+  const modelArgmax = model.indexOf(modelTop);
+  const theoryArgmax = theory.probs.indexOf(Math.max(...theory.probs));
+  const saturated = modelTop >= 0.97;
+  const wModel = saturated ? (modelArgmax === theoryArgmax ? 0.5 : 0.2) : 0.62;
   const probs = new Float32Array(model.length);
-  for (let i = 0; i < probs.length; i++) probs[i] = model[i] * 0.62 + theory.probs[i] * 0.38;
+  for (let i = 0; i < probs.length; i++) probs[i] = model[i] * wModel + theory.probs[i] * (1 - wModel);
 
   const candidates: MaqamCandidate[] = MAQAM_MODEL.classes.map((name, i) => ({
     key: name.toLowerCase(), name, arabic: ARABIC[name] ?? name,
@@ -244,10 +251,11 @@ export async function detectMaqam(pcm: Float32Array, sampleRate: number, frames:
   const tonicHz = 110 * Math.pow(2, (theory.tonicShift * (1200 / PITCH_BINS)) / 1200);
   const margin = top.probability - (second?.probability ?? 0);
   const confidence = Math.max(0, Math.min(1, top.probability * 0.75 + margin * 2.5));
-  const agreement = top.modelProbability === Math.max(...model)
-    ? top.theoryProbability >= 0.12 ? "model+theory" : "model-led"
-    : "uncertain";
-  const modelTopIndex = model.indexOf(Math.max(...model));
+  const agreement = modelArgmax === theoryArgmax
+    ? "model+theory"
+    : saturated || top.theoryProbability === Math.max(...theory.probs)
+      ? "uncertain"
+      : "model-led";
   return {
     top,
     candidates: candidates.slice(0, 4),
@@ -256,6 +264,6 @@ export async function detectMaqam(pcm: Float32Array, sampleRate: number, frames:
     tonicHz,
     tonicNote: noteName(tonicHz),
     scaleCents: SCALES[top.name],
-    evidence: `ANN ${MAQAM_MODEL.classes[modelTopIndex]} ${(model[modelTopIndex] * 100).toFixed(0)}% · scale ${SCALES[top.name].join("/")}¢${topIndex >= 0 ? "" : ""}`,
+    evidence: `ANN ${MAQAM_MODEL.classes[modelArgmax]} ${(model[modelArgmax] * 100).toFixed(0)}% · scale ${SCALES[top.name].join("/")}¢${topIndex >= 0 ? "" : ""}`,
   };
 }
