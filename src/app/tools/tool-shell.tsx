@@ -43,8 +43,12 @@ export default function ToolShell({ tool, children }: { tool: ToolDef; children:
       {/* Tool bar — name, what it is, install */}
       <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 pt-5 sm:px-8">
         <div className="flex items-center gap-3 min-w-0">
+          <Link href="/" className="flex items-baseline gap-1.5" aria-label="Waqt home">
+            <span className="text-sm font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>Waqt</span>
+            <span className="text-sm" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>وقت</span>
+          </Link>
           <Link href="/tools" className="flex items-center gap-1 text-xs font-medium" style={{ color: "var(--color-ink-muted)" }} aria-label="Back to tools">
-            <ChevronLeft className="h-3.5 w-3.5" /> Tools
+            <ChevronLeft className="h-3.5 w-3.5" /> tools
           </Link>
           <span className="text-xs font-bold uppercase tracking-[0.15em]" style={{ color: "var(--color-ink-muted)" }}>{tool.no}</span>
         </div>

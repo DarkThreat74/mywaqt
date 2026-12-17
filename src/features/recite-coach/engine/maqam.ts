@@ -227,17 +227,22 @@ export async function detectMaqam(pcm: Float32Array, sampleRate: number, frames:
   const mfcc = await mfccMean(down);
   const model = predictModel(mfcc);
   const theory = theoryScores(frames);
-  // Fusion: the MFCC net was trained on studio recitations and drifts on
-  // phone-mic input. Its OOD failure mode is locking one class — and at a
-  // fixed 0.62 weight a saturated net is mathematically unbeatable (the
-  // theory channel would need >1.6 of probability mass to overrule it).
-  // Detect the lock (a near-1.0 argmax on input the net can't really read)
-  // and let the tonic-anchored scale match lead when it disagrees.
+  // Fusion: the MFCC net was trained on studio recitations and collapses on
+  // phone-mic input — its OOD failure mode is locking one class (Kurd, the
+  // feature-space centroid), and at any meaningful weight that lock is
+  // mathematically unbeatable. Worse, Kurd's scale sits within ~50¢ of
+  // Bayat/Saba on nearly every degree, so it's also the theory channel's
+  // generic runner-up — Kurd wins unless BOTH channels are restrained.
+  //
+  // The tonic-anchored scale match is the verifiable channel (it passes all
+  // 8 canonical-scale tests and explains its answer), so it leads. The net
+  // only survives as a weak prior that breaks near-ties — and votes zero
+  // when it saturates, the signature of collapse.
   const modelTop = Math.max(...model);
   const modelArgmax = model.indexOf(modelTop);
   const theoryArgmax = theory.probs.indexOf(Math.max(...theory.probs));
   const saturated = modelTop >= 0.97;
-  const wModel = saturated ? (modelArgmax === theoryArgmax ? 0.5 : 0.2) : 0.62;
+  const wModel = saturated ? 0 : 0.15;
   const probs = new Float32Array(model.length);
   for (let i = 0; i < probs.length; i++) probs[i] = model[i] * wModel + theory.probs[i] * (1 - wModel);
 
