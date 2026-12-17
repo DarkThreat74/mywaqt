@@ -268,6 +268,19 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, gr
               <p className="mt-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
                 home note ~{maqam.tonicNote} · {maqam.agreement === "model+theory" ? "confident" : maqam.agreement === "model-led" ? "fairly sure" : "best guess"}
               </p>
+              {(maqam.segments?.length ?? 0) > 1 && (
+                <div className="mt-2 space-y-0.5 border-t pt-2" style={{ borderColor: "var(--color-paper-3)" }}>
+                  {maqam.segments!.map((s, i) => {
+                    const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+                    return (
+                      <p key={i} className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+                        <span style={{ color: "var(--color-ink)" }}>{s.name} <span dir="rtl">{s.arabic}</span></span>
+                        {" "}{fmt(s.startSec)}–{fmt(s.endSec)} · {s.tonicNote} · {Math.round(s.conf * 100)}%
+                      </p>
+                    );
+                  })}
+                </div>
+              )}
             </>
           ) : (
             <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>Not enough sustained pitch to identify the mode.</p>
