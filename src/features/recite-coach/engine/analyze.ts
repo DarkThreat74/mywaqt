@@ -126,8 +126,6 @@ export function analyze(frames: PitchFrame[]): Report {
     if (vs.regular) { regCount++; extSum += vs.extentCents; }
     if (vs.rate >= 2 && vs.rate <= 11 && vs.extentCents >= 8) presentCount++;
   }
-  const meanExtent = vibN ? mean(vibs.map((x) => x.extentCents)) : 0;
-
   // ---- breath: two measurable signals. Inhalation surfaces as a ZCR spike
   // inside the gap (fricative air = broadband noise) — RMS alone can't see it
   // when the noise floor is near zero, which is why the old check always
@@ -193,59 +191,59 @@ export function analyze(frames: PitchFrame[]): Report {
   const cadenceMean = phrases.length ? mean(phrases.map((x) => x.cadence.score)) / 4 : 0;
   const cleanLandings = phrases.filter((x) => x.cadence.score >= 2.5).length;
   const axes: AxisScore[] = [
-    axis("tempo", "Pace", syl > 0 ? clamp(100 - Math.abs(drift) * 400, 0, 100) : 0,
-      `${syl.toFixed(1)} onsets/s · drift ${(drift * 100).toFixed(0)}%`,
+    axis("tempo", "Steady pace", syl > 0 ? clamp(100 - Math.abs(drift) * 400, 0, 100) : 0,
+      Math.abs(drift) < 0.15 ? "held one speed" : `drifted ${(drift * 100).toFixed(0)}% ${drift > 0 ? "faster" : "slower"}`,
       Math.abs(drift) < 0.15
-        ? `Your speed held steady — under ~15% drift reads as one locked tempo.`
-        : `You drifted ${(drift * 100).toFixed(0)}% ${drift > 0 ? "faster" : "slower"} over the take — pick a tempo on the first word and hold it.`),
-    axis("pitch", "Pitch control", clamp(100 - jitter * 1.4, 0, 100),
-      `median ${med.toFixed(0)}Hz · step jitter ${jitter.toFixed(1)}¢`,
+        ? `Your speed stayed even the whole take — that's what a steady pace sounds like.`
+        : `You got ${Math.abs(drift) > 0.3 ? "noticeably" : "a little"} ${drift > 0 ? "faster" : "slower"} as you went — pick a comfortable speed on the first word and hold it.`),
+    axis("pitch", "Smooth voice", clamp(100 - jitter * 1.4, 0, 100),
+      jitter < 40 ? "notes glide smoothly" : "notes jump instead of gliding",
       jitter < 40
-        ? `Steps averaged ${jitter.toFixed(0)}¢ — under ~40¢ your slides read as smooth.`
-        : `Steps averaged ${jitter.toFixed(0)}¢ between frames — the line jagged instead of gliding. Aim for slides, not stairs.`),
-    axis("range", "Range use", monotone ? 35 : clamp((range[1] - range[0]) / 6, 0, 100),
-      `${Math.round(range[1] - range[0])}¢ used`,
+        ? `Your voice slid smoothly between notes — no jagged steps.`
+        : `Your voice jumped between notes instead of gliding — recite on one breath and let the pitch slide, like humming, not stepping.`),
+    axis("range", "Melody movement", monotone ? 35 : clamp((range[1] - range[0]) / 6, 0, 100),
+      monotone ? "stayed nearly flat" : "voice rose and fell",
       monotone
-        ? `You stayed inside ${Math.round(range[1] - range[0])}¢ — under ~120¢ reads monotone; let phrases rise and fall across ~300¢+.`
-        : `You spanned ${Math.round(range[1] - range[0])}¢ — enough movement to carry melody without straining.`),
-    axis("vibrato", "Vibrato",
+        ? `Your voice stayed on almost one note — that reads as monotone. Let the phrase rise through the middle and fall at the end.`
+        : `Your voice moved up and down — enough movement to carry a melody without straining.`),
+    axis("vibrato", "Warm held notes",
       vibN ? clamp(((presentCount / vibN) * 60) + ((regCount / Math.max(1, vibN)) * 40), 0, 100) : 0,
       vibN
         ? regCount
-          ? `regular in ${regCount}/${vibN} phrases · ~${Math.round(extSum / Math.max(1, regCount))}¢`
+          ? `gentle pulse in ${regCount}/${vibN} long notes`
           : presentCount
-            ? `light in ${presentCount}/${vibN} phrases · ~${Math.round(meanExtent)}¢ — irregular`
-            : `steady-held · extent ~${Math.round(meanExtent)}¢`
-        : "no long phrases",
+            ? `uneven waver on ${presentCount}/${vibN} long notes`
+            : "held notes stayed flat"
+        : "no notes held long enough to hear",
       !vibN
-        ? `No phrase ran long enough (>0.6s) to measure — sustained endings are where vibrato shows.`
+        ? `Nothing was held long enough to measure — this shows up on long last-syllable holds.`
         : regCount
-          ? `Your sustained notes oscillated ~${Math.round(extSum / Math.max(1, regCount))}¢ at a regular rate — that's a controlled waver, what teachers mean by vibrato.`
+          ? `Your long notes pulsed gently and evenly — that's the warm "vibrato" sound reciters use.`
           : presentCount
-            ? `You wavered ~${Math.round(meanExtent)}¢ on held notes but not at a steady rate — settle the pitch for a beat, then let it pulse evenly.`
-            : `Your held notes stayed flat (~${Math.round(meanExtent)}¢ wobble) — for a warmer ending, let the last note pulse gently.`),
+            ? `Your long notes wavered but unevenly — hold the last note steady for a beat, then let it pulse gently.`
+            : `Your long notes stayed dead flat — let the last syllable pulse gently for a warmer sound.`),
     axis("cadence", "Endings", cadenceMean * 100,
-      `${cleanLandings}/${phrases.length} clean landings`,
+      `${cleanLandings}/${phrases.length} landed cleanly`,
       cleanLandings === phrases.length && phrases.length
-        ? `Every phrase landed — fell, held, or faded.`
-        : `A landing is one of three moves at the last syllable: pitch falls, the note holds steady, or the voice fades out. ${phrases.length - cleanLandings} of ${phrases.length} phrases ended mid-air.`),
-    axis("breath", "Breath", breathScore,
-      gasps ? `${gasps} mid-phrase gasp${gasps > 1 ? "s" : ""}` : longPauses ? `${longPauses} long pause${longPauses > 1 ? "s" : ""}` : "planned pauses",
+        ? `Every phrase ended with a proper finish — the voice fell, held, or faded out.`
+        : `${phrases.length - cleanLandings} of ${phrases.length} phrases stopped mid-air. A clean ending is one of three moves at the last syllable: let the pitch fall, hold the note, or fade out.`),
+    axis("breath", "Breathing", breathScore,
+      gasps ? `${gasps} breath${gasps > 1 ? "s" : ""} mid-phrase` : longPauses ? `${longPauses} very long stop${longPauses > 1 ? "s" : ""}` : "breaths at natural stops",
       gasps || longPauses
-        ? `${gasps ? `${gasps} inhale${gasps > 1 ? "s" : ""} cut a phrase short` : ""}${gasps && longPauses ? "; " : ""}${longPauses ? `${longPauses} pause${longPauses > 1 ? "s" : ""} ran over 3s` : ""} — plan the stop at the āyah end before air runs out.`
-        : `Your inhales landed at phrase boundaries — nothing flagged, which is why this reads high.`),
-    axis("ghunnah", "Nasal color", clamp(meanNasal * 400, 0, 100),
-      `nasal band ${(meanNasal * 100).toFixed(0)}% mean`,
+        ? `${gasps ? `You had to gasp for air mid-phrase ${gasps} time${gasps > 1 ? "s" : ""}` : ""}${gasps && longPauses ? "; " : ""}${longPauses ? `${longPauses} stop${longPauses > 1 ? "s" : ""} ran over 3 seconds` : ""} — decide where the āyah ends before you start, and breathe there.`
+        : `Your breaths landed at natural stopping points — nothing broke mid-word.`),
+    axis("ghunnah", "Ghunnah hum", clamp(meanNasal * 400, 0, 100),
+      meanNasal > 0.18 ? "nasal hum rings clearly" : "nasal hum was faint",
       meanNasal > 0.18
-        ? `Strong nasal resonance — your noon/meem hums resonate.`
-        : `Nasal band averaged ${(meanNasal * 100).toFixed(0)}% — ghunnah letters (noon/meem shaddah) should hum for two counts.`),
-    axis("expression", "Beauty", beautyScore,
-      `${pcs.size} tones · ${Math.round(arcShare * 100)}% shaped phrases · ${(20 * Math.log10((dynHi + 1e-4) / (dynLo + 1e-4))).toFixed(0)}dB dynamics`,
+        ? `Your ghunnah — the nasal hum on letters like doubled noon and meem — resonates clearly.`
+        : `The nasal hum was faint — on doubled noon and meem, let the sound buzz in your nose for a full count.`),
+    axis("expression", "Expression", beautyScore,
+      beautyScore >= 70 ? "melody lived and moved" : beautyScore >= 45 ? "some melodic life" : "flat delivery",
       beautyScore >= 70
-        ? `Your melody lived — ${pcs.size} distinct tones, shaped phrases, and real dynamic movement. This is what makes recitation beautiful, not just correct.`
+        ? `Your recitation moved — rising phrases, real dynamics, shaped endings. This is what makes it beautiful, not just correct.`
         : beautyScore >= 45
-          ? `Some melodic life showed — ${pcs.size} tones used — but phrases often ran level. Let each āyah rise through the middle and resolve at the end.`
-          : `The take stayed near one note with flat dynamics — correct but plain. Beauty comes from movement: climb through the phrase, land at the end, let the loudness breathe.`),
+          ? `Some melody showed, but phrases often ran level — let each āyah rise through the middle and settle at the end.`
+          : `You stayed near one note with even loudness — correct but plain. Let the voice climb, resolve, and breathe.`),
   ];
 
   // composite /1000 over measured axes, confidence-scaled by voiced coverage

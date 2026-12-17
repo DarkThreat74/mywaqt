@@ -55,6 +55,30 @@ function stageOf(score: number) {
     : score >= 320 ? "Mutamakkin" : score >= 160 ? "Muntasil" : "Ṭālib";
 }
 
+// The Arabic stage names mean nothing to most users — each gets a plain
+// subtitle so "Mujawwid" reads as "skilled reciter", not a mystery word.
+const STAGE_PLAIN: Record<string, string> = {
+  "Ṭālib": "just starting out",
+  "Muntasil": "finding your flow",
+  "Mutamakkin": "steady and settled",
+  "Mujawwid": "skilled reciter",
+  "Mubdiʿ": "masterful",
+  "Muqrin-adjacent": "near teacher level",
+};
+
+// Ladder rows are keyed by engine axis keys — show the same plain names the
+// breakdown uses.
+const AXIS_LABEL: Record<string, string> = {
+  tempo: "Steady pace",
+  pitch: "Smooth voice",
+  range: "Melody movement",
+  vibrato: "Warm held notes",
+  cadence: "Endings",
+  breath: "Breathing",
+  ghunnah: "Ghunnah hum",
+  expression: "Expression",
+};
+
 const clsName = (cls?: string) => cls === "lazim" ? "lāzim" : cls === "jaiz" ? "jāʾiz" : "madd";
 const minH = (cls?: string) => cls === "lazim" ? 5.5 : cls === "jaiz" ? 3.5 : 1.5;
 
@@ -87,9 +111,9 @@ function SpanPitch({ frames, t0, t1 }: { frames: PitchFrame[]; t0: number; t1: n
         />
       </svg>
       <div className="mt-0.5 flex justify-between text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-        <span>{noteOf(lo)} {Math.round(lo)}Hz</span>
-        <span style={{ color: "var(--color-ink)" }}>median {noteOf(med)} {Math.round(med)}Hz</span>
-        <span>{noteOf(hi)} {Math.round(hi)}Hz</span>
+        <span>lowest {noteOf(lo)}</span>
+        <span style={{ color: "var(--color-ink)" }}>mostly {noteOf(med)}</span>
+        <span>highest {noteOf(hi)}</span>
       </div>
     </div>
   );
@@ -142,7 +166,9 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
     <div className="rc-report px-5 pb-8">
       {/* hero — stage + composite + stage-ticked bar */}
       <div className="rc-hero rounded-2xl border p-5" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "#0E1116" }}>
-        <p className="text-[11px] uppercase tracking-widest" style={{ color: "var(--color-ink-muted)" }}>{band}</p>
+        <p className="text-[11px] uppercase tracking-widest" style={{ color: "var(--color-ink-muted)" }}>
+          {band} <span style={{ textTransform: "none", opacity: 0.8 }}>· {STAGE_PLAIN[band] ?? ""}</span>
+        </p>
         <div className="mt-1 flex items-end justify-between">
           <p className="font-serif text-4xl tabular-nums" style={{ color: "var(--color-paper)" }}>
             {report.score}<span className="text-base" style={{ color: "var(--color-ink-muted)" }}>/1000</span>
@@ -207,10 +233,18 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
           </div>
         </div>
         <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
-          <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Capture</p>
+          <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Recording</p>
           <p className="mt-1 text-sm font-medium" style={{ color: "var(--color-ink)" }}>{report.quality.label}</p>
-          <p className="mt-1 text-[11px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-            SNR {report.quality.snrDb.toFixed(1)}dB · {Math.round(report.quality.speechRatio * 100)}% speech · clarity {(report.quality.clarity * 100).toFixed(0)}%
+          <p className="mt-1 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+            {report.quality.label === "clean"
+              ? "Clear audio — the engine could hear you properly."
+              : report.quality.label === "clipping"
+                ? "The mic overloaded — move a little further from the phone."
+                : report.quality.label === "noisy"
+                  ? "Background noise got in the way — a quieter room reads better."
+                  : report.quality.label === "quiet"
+                    ? "You were faint — move closer to the mic."
+                    : "Your pitch was hard to track — speak up a little."}
           </p>
         </div>
         <div className="rc-maqam rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
@@ -226,8 +260,8 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                   <div key={c.key} className="h-full" style={{ width: `${c.probability * 100}%`, backgroundColor: i === 0 ? "var(--color-accent)" : "var(--color-paper-4)" }} />
                 ))}
               </div>
-              <p className="mt-1 text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-                tonic ~{maqam.tonicNote} {maqam.tonicHz?.toFixed(0)}Hz · {maqam.agreement}
+              <p className="mt-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
+                home note ~{maqam.tonicNote} · {maqam.agreement === "model+theory" ? "confident" : maqam.agreement === "model-led" ? "fairly sure" : "best guess"}
               </p>
             </>
           ) : (
@@ -241,7 +275,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
       {degrees && maqam && (
         <>
           <h2 className="mt-4 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>
-            Scale degrees in {maqam.top.name}
+            Your notes vs the {maqam.top.name} scale
           </h2>
           <div className="rc-degrees rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-end gap-1" style={{ height: 56 }}>
@@ -249,8 +283,8 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                 const h = Math.min(1, d.hits / Math.max(1, ...degrees.degrees.map((x) => x.hits)));
                 return (
                   <div key={d.degree} className="flex flex-1 flex-col items-center justify-end gap-0.5" style={{ height: "100%" }}>
-                    <span className="text-[9px] tabular-nums" style={{ color: Math.abs(d.meanDev) >= 35 ? "var(--color-error)" : Math.abs(d.meanDev) >= 20 ? "var(--color-accent)" : "var(--color-ink-muted)" }}>
-                      {d.meanDev > 0 ? "+" : ""}{Math.round(d.meanDev)}
+                    <span className="text-[9px]" style={{ color: Math.abs(d.meanDev) >= 35 ? "var(--color-error)" : Math.abs(d.meanDev) >= 20 ? "var(--color-accent)" : "var(--color-ink-muted)" }}>
+                      {Math.abs(d.meanDev) < 20 ? "ok" : d.meanDev > 0 ? "sharp" : "flat"}
                     </span>
                     <div
                       className="w-full rounded-t"
@@ -266,8 +300,8 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-              {Math.round(degrees.coverage * 100)}% on-scale · drift {degrees.driftCents > 0 ? "+" : ""}{Math.round(degrees.driftCents)}¢ — {degrees.note}
+            <p className="mt-2 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+              {Math.round(degrees.coverage * 100)}% of your notes landed on the scale{Math.abs(degrees.driftCents) >= 20 ? `, leaning a little ${degrees.driftCents > 0 ? "sharp" : "flat"} overall` : ""} — {degrees.note}
             </p>
           </div>
         </>
@@ -400,8 +434,8 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                 )}
                 {ev && (
                   <div className="mt-2 flex flex-wrap gap-1">
-                    <span className="rounded px-1.5 py-0.5 text-[10px] tabular-nums" style={{ backgroundColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
-                      {ev.durationMs.toFixed(0)}ms · {ev.medianHz ? `${noteOf(ev.medianHz)}` : "no pitch"} · jitter {ev.jitterCents.toFixed(0)}¢
+                    <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ backgroundColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
+                      held {(ev.durationMs / 1000).toFixed(1)}s{ev.medianHz ? ` around ${noteOf(ev.medianHz)}` : ""} · {ev.jitterCents < 45 ? "steady" : "wobbly"}
                     </span>
                     {ev.flags.map((f) => (
                       <span key={f} className="rounded px-1.5 py-0.5 text-[10px]" style={{ backgroundColor: "color-mix(in oklab, var(--color-error) 13%, transparent)", color: "var(--color-error)" }}>{f}</span>
@@ -415,24 +449,24 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                   {sel.madds.map((m, i) => {
                     const short = m.haraka != null && m.haraka < minH(m.cls);
                     return (
-                      <span key={i} className="rounded px-1.5 py-0.5 text-[10px] tabular-nums"
-                        style={{ backgroundColor: short ? "color-mix(in oklab, var(--color-error) 13%, transparent)" : "var(--color-paper-3)", color: short ? "var(--color-error)" : "var(--color-ink-muted)" }}
-                        title={`${clsName(m.cls)} · ${m.ms.toFixed(0)}ms`}>
-                        {clsName(m.cls)} {m.haraka != null ? `${m.haraka.toFixed(1)}ḥ` : `${m.ms.toFixed(0)}ms`}{short ? " short" : ""}
+                      <span key={i} className="rounded px-1.5 py-0.5 text-[10px]"
+                        style={{ backgroundColor: short ? "color-mix(in oklab, var(--color-error) 13%, transparent)" : "var(--color-paper-3)", color: short ? "var(--color-error)" : "var(--color-ink-muted)" }}>
+                        {clsName(m.cls)}: held {m.haraka != null ? `~${Math.max(1, Math.round(m.haraka))} count${Math.round(m.haraka) === 1 ? "" : "s"}` : `${(m.ms / 1000).toFixed(1)}s`}{short ? " — too short" : ""}
                       </span>
                     );
                   })}
                   {sel.ghunnahMs > 0 && (
-                    <span className="rounded px-1.5 py-0.5 text-[10px] tabular-nums"
+                    <span className="rounded px-1.5 py-0.5 text-[10px]"
                       style={{ backgroundColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}>
-                      ghunnah {sel.ghunnahMs.toFixed(0)}ms
+                      nasal hum {(sel.ghunnahMs / 1000).toFixed(1)}s
                     </span>
                   )}
                   {v && (
                     <span className="rounded px-1.5 py-0.5 text-[10px]"
                       style={{ backgroundColor: verdictBad(v) ? "color-mix(in oklab, var(--color-error) 13%, transparent)" : "color-mix(in oklab, var(--color-success) 13%, transparent)", color: verdictBad(v) ? "var(--color-error)" : "var(--color-success)" }}>
-                      {v.state ?? "heard"}{v.gop != null ? ` · gop ${v.gop.toFixed(2)}` : ""}{v.slip ? " · slip" : ""}
-                      {v.vowelErrors?.length ? ` · ${v.vowelErrors.length} vowel` : ""}
+                      {verdictBad(v)
+                        ? [v.slip ? "sounded different" : null, v.vowelErrors?.length ? "vowel issue" : null, v.state && v.state !== "heard" && v.state !== "ok" ? v.state : null].filter(Boolean).join(" · ") || "flagged"
+                        : "sounded right"}
                     </span>
                   )}
                   {issues.map((it, i) => (
@@ -477,20 +511,22 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
           <div className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
             <div className="flex items-baseline justify-between">
               <p className="font-serif text-xl tabular-nums" style={{ color: "var(--color-ink)" }}>
-                {Math.round(cmp.match)}<span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>% shape match</span>
+                {Math.round(cmp.match)}<span className="text-sm" style={{ color: "var(--color-ink-muted)" }}>% like the reference</span>
               </p>
               <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                {cmp.meanCents.toFixed(0)}¢ mean gap · tempo ×{cmp.tempoRatio.toFixed(2)} · rhythm {Math.round(cmp.rhythmMatch)}% · stops {Math.round(cmp.pauseMatch)}%
+                {[
+                  Math.abs(cmp.meanCents) >= 40 ? `pitch sat a bit ${cmp.meanCents > 0 ? "high" : "low"}` : "pitch sat close",
+                  `pace ×${cmp.tempoRatio.toFixed(2)}`,
+                  `rhythm ${Math.round(cmp.rhythmMatch)}% matched`,
+                  `stops ${Math.round(cmp.pauseMatch)}% matched`,
+                ].join(" · ")}
               </p>
             </div>
             {cmp.divergences.length > 0 && (
               <ul className="mt-2 space-y-1">
                 {cmp.divergences.map((d, i) => (
                   <li key={i} className="flex justify-between text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                    <span>{d.kind} at {d.tSec.toFixed(1)}s for {d.durSec.toFixed(1)}s</span>
-                    <span style={{ color: d.centsOff < 0 ? "var(--color-error)" : "var(--color-accent)" }}>
-                      {d.kind === "pitch" ? `${d.centsOff > 0 ? "+" : ""}${Math.round(d.centsOff)}¢ ${d.centsOff > 0 ? "higher" : "lower"}` : d.kind}
-                    </span>
+                    <span>around {d.tSec.toFixed(1)}s — {d.kind === "pitch" ? "your pitch ran " + (d.centsOff > 0 ? "high" : "low") : d.kind === "timing" ? "your pace differed" : "your loudness differed"} for ~{d.durSec.toFixed(1)}s</span>
                   </li>
                 ))}
               </ul>
@@ -548,7 +584,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
       {/* ladder — position vs own history; next rungs ranked by gap */}
       {ladder && ladder.length > 0 && (
         <>
-          <h2 className="mt-5 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Your ladder</h2>
+          <h2 className="mt-5 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Your progress</h2>
           <ul className="space-y-1.5">
             {ladder.map((r) => (
               <li
@@ -556,15 +592,15 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
                 className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"
                 style={{ borderColor: "var(--color-paper-3)" }}
               >
-                <span className="capitalize" style={{ color: "var(--color-ink)" }}>{r.key}</span>
+                <span style={{ color: "var(--color-ink)" }}>{AXIS_LABEL[r.key] ?? r.key}</span>
                 <span className="tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
-                  {r.stage}
+                  {r.stage} <span style={{ opacity: 0.7 }}>({STAGE_PLAIN[r.stage] ?? ""})</span>
                   {r.delta != null && r.delta !== 0 && (
                     <span style={{ color: "var(--color-ink-soft)" }}>
                       {" "}{r.delta > 0 ? "+" : ""}{r.delta.toFixed(0)}
                     </span>
                   )}
-                  {r.toNext > 0 && <span> · {r.toNext.toFixed(0)} to next</span>}
+                  {r.toNext > 0 && <span> · {r.toNext.toFixed(0)} pts to next level</span>}
                 </span>
               </li>
             ))}
@@ -573,7 +609,7 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
             const rungs = nextRungs(ladder);
             return rungs.length > 0 ? (
               <p className="mt-2 text-xs" style={{ color: "var(--color-ink-muted)" }}>
-                Nearest rung: {rungs[0].key} — {rungs[0].toNext.toFixed(0)} points to the next stage.
+                Closest next level: {AXIS_LABEL[rungs[0].key] ?? rungs[0].key} — {rungs[0].toNext.toFixed(0)} points away.
               </p>
             ) : null;
           })()}
@@ -584,12 +620,12 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
       <h2 className="mt-5 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Session</h2>
       <div className="grid grid-cols-3 gap-2 text-center">
         {[
-          [`${report.phrases.length}`, "phrases"],
-          [`${report.pauses.length}`, "pauses"],
-          [`${report.pitch.medianHz.toFixed(0)} Hz`, "median pitch"],
+          [`${report.phrases.length}`, "phrases recited"],
+          [`${report.pauses.length}`, "pauses taken"],
+          [`${noteOf(report.pitch.medianHz)}`, "your usual note"],
           [
             `${noteOf(report.pitch.medianHz * Math.pow(2, report.pitch.rangeCents[0] / 1200))}–${noteOf(report.pitch.medianHz * Math.pow(2, report.pitch.rangeCents[1] / 1200))}`,
-            "pitch reached",
+            "notes you reached",
           ],
         ].map(([v, l]) => (
           <div key={l} className="rounded-lg border px-2 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>

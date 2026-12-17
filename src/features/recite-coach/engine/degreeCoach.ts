@@ -68,9 +68,9 @@ export function analyzeDegrees(frames: PitchFrame[], maqam: MaqamResult | null |
   const coverage = nearCount / voiced.length;
   const driftCents = devSum / voiced.length;
   const note = worst.length
-    ? `${worst.map((d) => `${DEGREE_NAMES[d.degree]} ${d.meanDev > 0 ? "+" : ""}${Math.round(d.meanDev)}¢`).join(" · ")}`
+    ? worst.map((d) => `${DEGREE_NAMES[d.degree]} note a bit ${d.meanDev > 0 ? "sharp" : "flat"}`).join(" · ")
     : coverage > 0.8
-      ? "Degrees land on the scale."
-      : "Many notes fall between scale tones — check the mode or steady the pitch.";
+      ? "Your notes landed on the scale."
+      : "Many notes fell between scale tones — steady the pitch or re-check the maqam.";
   return { degrees, worst, coverage, driftCents, note };
 }

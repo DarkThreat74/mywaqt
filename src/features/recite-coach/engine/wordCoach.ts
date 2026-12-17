@@ -47,7 +47,7 @@ export function analyzeWords(frames: PitchFrame[], deep: DeepGrade | null | unde
     const flags: string[] = [];
     const strengths: string[] = [];
     const shortMadd = span.madds.find((m) => m.haraka != null && m.haraka < minMaddH(m.cls));
-    if (shortMadd) flags.push(`${shortMadd.cls === "lazim" ? "lāzim" : "madd"} held ${shortMadd.haraka!.toFixed(1)}ḥ`);
+    if (shortMadd) flags.push(`long vowel cut short — held ~${Math.max(1, Math.round(shortMadd.haraka!))} of ${shortMadd.cls === "lazim" ? "6" : shortMadd.cls === "jaiz" ? "4–5" : "2"} counts`);
     if (span.ghunnahMs > 0) {
       const nasal = mean(voiced.map((f) => f.nasalRatio));
       if (span.ghunnahMs < 140 || nasal < 0.10) flags.push("ghunnah not sustained");

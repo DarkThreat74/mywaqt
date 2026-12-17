@@ -517,6 +517,18 @@ export default function ReciteCoachClient() {
       ]);
       d = deepResult ?? undefined;
       maqamResult = maqamDetected;
+      // wrong-āyah rescue: a locked decode that flags most words means you
+      // recited something else — re-grade FREE so the report shows what you
+      // actually recited instead of a wall of false "wrong word" verdicts.
+      if (expected && d?.wordVerdicts.length) {
+        const flagged = d.wordVerdicts.filter((w) =>
+          w.slip || (w.vowelErrors?.length ?? 0) > 0 ||
+          (w.state && w.state !== "heard" && w.state !== "ok")).length;
+        if (flagged / d.wordVerdicts.length > 0.6) {
+          const free = await gradeAudio(pcm, rate, null).catch(() => null);
+          if (free?.wordVerdicts.length) { d = free; setMismatch(true); }
+        }
+      }
     } catch { /* style tier still shown */ }
     setDeep(d);
     setMaqam(maqamResult);
@@ -526,15 +538,6 @@ export default function ReciteCoachClient() {
     setDegrees(deg);
     setDrills(buildDrills(rep, we, deg, maqamResult));
     setGrading(false);
-
-    // wrong-āyah guard: locked decode emits verdicts; if most words are
-    // flagged/unheard, what they recited isn't the displayed passage
-    if (k === "assess" && d?.wordVerdicts.length) {
-      const flagged = d.wordVerdicts.filter((w) =>
-        w.slip || (w.vowelErrors?.length ?? 0) > 0 ||
-        (w.state && w.state !== "heard" && w.state !== "ok")).length;
-      if (flagged / d.wordVerdicts.length > 0.6) setMismatch(true);
-    }
 
     try {
       const row = newSessionRow(rep, d, label);
@@ -627,8 +630,9 @@ export default function ReciteCoachClient() {
         </p>
       )}
       {mismatch && (
-        <div className="mx-5 mt-3 rounded-xl border px-4 py-3 text-xs" style={{ borderColor: "var(--color-error)", color: "var(--color-error)" }}>
-          That doesn&apos;t sound like the displayed āyah — most words didn&apos;t match. Check you read the right passage; this report is kept for reference only.
+        <div className="mx-5 mt-3 rounded-xl border px-4 py-3 text-xs" style={{ borderColor: "var(--color-accent)", color: "var(--color-ink)" }}>
+          You didn&apos;t recite the picked āyah — so we graded what you actually
+          recited{deep?.verses?.length ? ` (sounds like ${deep.verses.slice(0, 3).join(", ")})` : ""}.
         </div>
       )}
       {reportLabel && (
