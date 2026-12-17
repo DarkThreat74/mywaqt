@@ -1159,6 +1159,22 @@ html[data-skin="classic"] .qt-app .qt-pagenav {
   background-color: color-mix(in oklab, var(--color-paper) 50%, transparent);
 }
 
+/* Quran Tester on desktop: the sketchbook skin's handwritten UI font reads
+   as "wrong font" at large sizes — force the serif face inside the tool.
+   Mobile keeps the skin's character. */
+@media (min-width: 1024px) {
+  /* Set on the shell so it inherits — never overrides inline fonts
+     (QPC2 glyph fonts, Arabic strings) on descendants. */
+  .qt-app {
+    font-family: var(--font-spectral), Georgia, serif !important;
+  }
+  /* Buttons/inputs don't inherit font-family from the UA stylesheet —
+     but mushaf word buttons carry data-loc and inline QPC2 fonts; skip them. */
+  .qt-app button:not([data-loc]), .qt-app input, .qt-app select {
+    font-family: var(--font-spectral), Georgia, serif !important;
+  }
+}
+
 /* Confirm card's auto-defer timer made visible. */
 @keyframes qt-confirm-shrink {
   from { width: 100%; }

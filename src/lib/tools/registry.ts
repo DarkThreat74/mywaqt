@@ -68,10 +68,25 @@ export const TOOLS: ToolDef[] = [
     ],
     setup: "One-time setup: downloads the on-device recognition engine (~85 MB) once — then it works offline. Your voice never leaves the phone.",
   },
+  {
+    slug: "sirat",
+    no: "T004",
+    name: "Sirat",
+    arabic: "صراط",
+    tagline: "Halal places, mapped.",
+    description:
+      "Certified halal restaurants, stores, masjids and things to do around Chicagoland — HMS and HFSAA listings on an offline map.",
+    category: "life",
+    status: "online",
+    doodle: [
+      "M12 21s-6-5.1-6-10a6 6 0 1 1 12 0c0 4.9-6 10-6 10Z",
+      "M12 13a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+    ],
+  },
   /* ── On the bench — being sharpened, not launchable yet ── */
   {
     slug: "tasbih",
-    no: "T004",
+    no: "T005",
     name: "Tasbih",
     arabic: "تسبيح",
     tagline: "The pocket counter.",
@@ -87,7 +102,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     slug: "qibla",
-    no: "T005",
+    no: "T006",
     name: "Qibla",
     arabic: "قبلة",
     tagline: "The direction, anywhere.",
@@ -102,7 +117,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     slug: "names",
-    no: "T006",
+    no: "T007",
     name: "The 99 Names",
     arabic: "الأسماء الحسنى",
     tagline: "One Name a day.",
@@ -116,7 +131,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     slug: "hijri",
-    no: "T007",
+    no: "T008",
     name: "Hijri Today",
     arabic: "هجري",
     tagline: "Two calendars, one glance.",

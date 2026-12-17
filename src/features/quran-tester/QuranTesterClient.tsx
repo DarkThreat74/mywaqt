@@ -237,7 +237,10 @@ const MushafPageView = memo(function MushafPageView({
               const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`));
               const wordStyle: React.CSSProperties = {
                 ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
-                fontSize: "clamp(0.9rem, min(3.9vw, 6dvh), 2rem)",
+                // Mobile scales by vw; on wide desktop columns the mushaf
+                // widens (lg:max-w-5xl) so the cap must grow with it —
+                // 2rem on a 1024px column read as squished small text.
+                fontSize: "clamp(0.9rem, min(3.9vw, 6dvh), 2.6rem)",
                 lineHeight: 1.6, // Arabic diacritics clip below ~1.5
                 color: hidden ? "transparent" : "var(--color-ink)",
                 ...(hidden ? { backgroundColor: "color-mix(in oklab, var(--color-ink) 10%, transparent)" } : wordMark(s, a, wiN)),
@@ -1991,7 +1994,7 @@ export default function QuranTesterClient() {
       }}
     >
       {/* Toolbar — icon-only, one row, no title */}
-      <div className="qt-toolbar mx-auto flex w-full max-w-3xl items-center gap-1.5 overflow-x-auto px-3 pt-2 sm:gap-2 sm:px-6" style={{ scrollbarWidth: "none" }}>
+      <div className="qt-toolbar mx-auto flex w-full max-w-3xl items-center gap-1.5 overflow-x-auto px-3 pt-2 sm:gap-2 sm:px-6 lg:max-w-5xl" style={{ scrollbarWidth: "none" }}>
         <Link
           href="/calendar/day"
           className="flex items-center justify-center rounded-full transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
@@ -2109,7 +2112,7 @@ export default function QuranTesterClient() {
 
       {/* Goal progress chip — only while a plan is active */}
       {plan && spanSnap.length > 0 && (
-        <div className="mx-auto mt-1.5 flex w-full max-w-3xl items-center gap-2 px-3 sm:px-6">
+        <div className="mx-auto mt-1.5 flex w-full max-w-3xl items-center gap-2 px-3 sm:px-6 lg:max-w-5xl">
           <button
             onClick={() => setPlanOpen(true)}
             className="ml-auto flex min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
@@ -2182,7 +2185,7 @@ export default function QuranTesterClient() {
         </div>
       )}
 
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden px-3 sm:px-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden px-3 sm:px-6 lg:max-w-5xl">
         {/* Engine not installed — the page still browses; recite needs setup */}
         {installed === false && (
           <button
