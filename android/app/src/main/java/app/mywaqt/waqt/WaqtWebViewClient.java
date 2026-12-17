@@ -195,7 +195,8 @@ public class WaqtWebViewClient extends BridgeWebViewClient {
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
         if (rendererCrashes < MAX_RENDERER_CRASHES) {
             rendererCrashes++;
-            view.postDelayed(view::reload, 1500);
+            // Reload on a dead/destroyed WebView throws — guard it.
+            view.postDelayed(() -> { try { view.reload(); } catch (Exception ignored) {} }, 1500);
             return true;
         }
         return super.onRenderProcessGone(view, detail);

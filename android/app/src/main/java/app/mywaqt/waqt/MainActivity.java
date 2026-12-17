@@ -19,7 +19,18 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SalahShieldPlugin.class);
         registerPlugin(QiblaSensorPlugin.class);
-        super.onCreate(savedInstanceState);
+        // super.onCreate instantiates the WebView — while Play Store is
+        // mid-update of the WebView package that throws
+        // MissingWebViewPackageException, and nothing downstream can catch
+        // it. That IS the intermittent "crashes on open". Exit cleanly so
+        // the next launch (update finished) works instead of ANR-crashing.
+        try {
+            super.onCreate(savedInstanceState);
+        } catch (Throwable t) {
+            android.util.Log.e("Waqt", "WebView init failed", t);
+            finish();
+            return;
+        }
 
         // Serve _next/static bundle assets from the APK instead of the
         // network — the single biggest cold-load win in remote-URL mode.
@@ -32,6 +43,7 @@ public class MainActivity extends BridgeActivity {
         // page out at real document size, which is what makes vertical
         // scrolling work at all.
         WebView webView = getBridge().getWebView();
+        if (webView == null) { finish(); return; }
         WebSettings s = webView.getSettings();
         CookieManager.getInstance().setAcceptCookie(true);
         s.setDomStorageEnabled(true);
@@ -79,7 +91,7 @@ public class MainActivity extends BridgeActivity {
         // bridge's appUrlOpen event (no listener on the local origin).
         String deepLink = deepLinkUrl(getIntent());
         if (deepLink != null) {
-            webView.post(() -> webView.loadUrl(deepLink));
+            webView.post(() -> { if (!isFinishing() && !isDestroyed()) webView.loadUrl(deepLink); });
             return;
         }
 
@@ -88,7 +100,7 @@ public class MainActivity extends BridgeActivity {
         // resume the app from that same origin, including from cache offline.
         String cookies = CookieManager.getInstance().getCookie(REMOTE_APP_URL);
         if (cookies != null && cookies.contains("waqt-session=")) {
-            webView.post(() -> webView.loadUrl(REMOTE_APP_URL));
+            webView.post(() -> { if (!isFinishing() && !isDestroyed()) webView.loadUrl(REMOTE_APP_URL); });
         }
     }
 
@@ -98,6 +110,7 @@ public class MainActivity extends BridgeActivity {
         // A cold offline launch used to leave LOAD_CACHE_ELSE_NETWORK active
         // for the entire process, even after signal returned.
         WebView webView = getBridge().getWebView();
+        if (webView == null) return; // mid-teardown
         webView.getSettings().setCacheMode(
             isNetworkAvailable() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK
         );
@@ -114,6 +127,7 @@ public class MainActivity extends BridgeActivity {
         String deepLink = deepLinkUrl(intent);
         if (deepLink != null) {
             WebView webView = getBridge().getWebView();
+            if (webView == null) return;
             String current = webView.getUrl() == null ? "" : webView.getUrl();
             String host = null;
             try { host = android.net.Uri.parse(current).getHost(); } catch (Exception ignored) { }
