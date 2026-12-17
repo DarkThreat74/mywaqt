@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BookOpen, BookOpenCheck, Bookmark, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, HardDriveDownload, Home, ListChecks, Loader2, Mic, MicOff, Pause, Play, RefreshCw, Settings, Square, Trash2, User2, X } from "lucide-react";
 import { ENGINE_ASSETS, TIER_INFO, downloadEngine, engineInstalled, installedTier, preferredTier, wipeQuranTesterData, type EngineTier } from "./engine";
@@ -28,6 +28,19 @@ const PAGE_COUNT = 604;
 // Timestamps live at module scope so render-tree purity checks stay happy —
 // event handlers call this, not Date.now() inline.
 function nowMs() { return Date.now(); }
+
+const issueLabel = (kind: string) =>
+  ({
+    possible_omission: "possible missed word",
+    possible_substitution: "possible wrong word",
+    possible_vowel: "possible vowel slip",
+    possible_repetition: "possible repetition",
+    possible_skipped_ayah: "skipped ayah",
+    similar_verse: "look-alike verse",
+    unclear_ayah: "unclear ayah",
+    manual: "marked mistake",
+    diversion: "jumped here",
+  } as Record<string, string>)[kind] ?? "possible mistake";
 
 /* ── Page bookmarks — "I left off here" markers. LocalStorage is the
    offline cache; every write ALSO goes to /api/quran-tester/bookmarks so
@@ -382,12 +395,14 @@ export default function QuranTesterClient() {
   const [statsSheet, setStatsSheet] = useState<{ ayahs: number; seconds: number; flags: number } | null>(null);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [pleased, setPleased] = useState(false); // listener's soft smile after a corrected re-read
+  const [nod, setNod] = useState(false); // listener nods when you resume after a pause
 
   // Memorize mode: words hide until recited past or peeked. Peeks are logged
   // so weak spots are reviewable — same idea as Tarteel's Verse Peeking.
   const [memorize, setMemorize] = useState(false);
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewSel, setReviewSel] = useState<{ s: number; a: number } | null>(null); // tapped review row → detail card
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [bookmarks, setBookmarks] = useState<{ id: string; page: number; label: string; t: number }[]>([]);
   const [bmLabel, setBmLabel] = useState("");
@@ -423,6 +438,7 @@ export default function QuranTesterClient() {
   const heardRef = useRef<{ loc: Loc | null; max: number; total: number }>({ loc: null, max: 0, total: 0 });
   const sessionCovRef = useRef<Set<string>>(new Set());
   const pleasedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nodTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const jumpRef = useRef<{ to: Loc; expected: Loc; at: number; silent?: boolean } | null>(null);
   const preambleGraceRef = useRef(0); // 'lost' timestamp — basmala/isti'adhah window
   const candTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null); // unstable-lock dwell
@@ -482,6 +498,7 @@ export default function QuranTesterClient() {
       if (micHelp) setMicHelp(false);
       else if (pickerOpen) setPickerOpen(false);
       else if (verifyOpen) setVerifyOpen(false);
+      else if (reviewSel) setReviewSel(null);
       else if (reviewOpen) setReviewOpen(false);
       else if (bookmarksOpen) setBookmarksOpen(false);
       else if (statsSheet) setStatsSheet(null);
@@ -490,7 +507,7 @@ export default function QuranTesterClient() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
+  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, reviewSel, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
 
   function addBookmark() {
     const label = bmLabel.trim();
@@ -532,26 +549,47 @@ export default function QuranTesterClient() {
    *  jumps) so ayah-order + skipped-ayah detection still work; relocate
    *  searches stay Quran-wide regardless. */
   const expectedSurahRef = useRef(0);
+  const expectedPassageRef = useRef<string>("");
   function expectSurah(s: number) {
-    // `setExpected` cages EVERY search — locate, post-lost re-search, AND
-    // relocate. With a window set the engine literally cannot follow you
-    // into another surah: switching passages mid-session decoded nothing.
-    // Both modes leave the window null so Quran-wide relocation works; the
-    // client's own classifier is what decides whether a move flags. The ref
-    // just tracks the last-seen surah so redundant posts don't spam.
     if (s === expectedSurahRef.current) return;
     expectedSurahRef.current = s;
-    qtPost({ type: "expect", passage: null });
+    // `setExpected` cages EVERY search — locate, post-lost re-search, AND
+    // relocate — so a null window is the right default for follow mode:
+    // the engine must be able to chase you anywhere in the Quran.
+    //
+    // HOLD mode is the opposite contract: the user asked to be held to the
+    // plan's passage. Posting the real window switches the engine into
+    // memorization checking — omissions/substitutions inside the span
+    // finally flag (the old always-null post meant hold mode NEVER had
+    // mistake detection on; it was free-recitation with a UI pin).
+    let passage: { surah: number; fromAyah: number; toAyah: number } | null = null;
+    if (anchorModeRef.current === "hold") {
+      const ayahs = spanRef.current.filter((l) => l.s === s).map((l) => l.a);
+      if (ayahs.length) {
+        passage = { surah: s, fromAyah: Math.min(...ayahs), toAyah: Math.max(...ayahs) };
+      }
+    }
+    const key = passage ? `${passage.surah}:${passage.fromAyah}-${passage.toAyah}` : "free";
+    // Same passage as last post = no session rebuild; the worker only
+    // re-creates the session when the window actually changes.
+    if (key !== expectedPassageRef.current) {
+      expectedPassageRef.current = key;
+      qtPost({ type: "expect", passage });
+    }
   }
 
   const spanDayRef = useRef("");
   /** Recompute today's span from plan + coverage (roll-forward cursor).
    *  A session crossing local midnight gets the NEW day's span. */
-  function refreshSpan() {
+  const refreshSpan = useCallback(function refreshSpan() {
     spanDayRef.current = todayKey();
     const p = planRef.current, ix = ixRef.current, ap = ayahPagesRef.current;
     spanRef.current = p && ix && ap ? todaySpan(ix, ap, p, covRef.current) : [];
     setSpanSnap(spanRef.current);
+    // The hold-mode expect window is derived from the span — refresh it so
+    // a new day's span (or a fresh plan) re-posts the real bounds.
+    expectedSurahRef.current = 0;
+    if (locLiveRef.current) expectSurah(locLiveRef.current.s);
     // The chip's "Juz 3–4"/"2:255–2:260" label, computed here because it
     // needs the refs — render never touches them.
     const span = spanRef.current;
@@ -570,7 +608,7 @@ export default function QuranTesterClient() {
     } else {
       setSpanText(`${span[0].s}:${span[0].a}–${last.s}:${last.a}`);
     }
-  }
+  }, []);
 
   useEffect(() => {
     // The worker/session survives route changes. Reattach to its current take
@@ -659,12 +697,12 @@ export default function QuranTesterClient() {
       window.removeEventListener("online", onUp);
       window.removeEventListener("offline", onDown);
       window.removeEventListener("pagehide", onPageHide);
-      for (const t of [retryTimerRef.current, candTimerRef.current, lockFxTimer.current, turnTimer.current, pleasedTimerRef.current, mutaTimerRef.current])
+      for (const t of [retryTimerRef.current, candTimerRef.current, lockFxTimer.current, turnTimer.current, pleasedTimerRef.current, nodTimerRef.current, mutaTimerRef.current])
         if (t) clearTimeout(t as ReturnType<typeof setTimeout>);
-      retryTimerRef.current = candTimerRef.current = lockFxTimer.current = turnTimer.current = pleasedTimerRef.current = mutaTimerRef.current = null;
+      retryTimerRef.current = candTimerRef.current = lockFxTimer.current = turnTimer.current = pleasedTimerRef.current = nodTimerRef.current = mutaTimerRef.current = null;
       flushCoverage(covRef.current);
     };
-  }, []);
+  }, [refreshSpan]);
 
   // Fetch page + font, keep a ±1 window warm — and EVICT outside it (in the
   // load callbacks, where setState is allowed), or scrolling through the
@@ -698,7 +736,7 @@ export default function QuranTesterClient() {
 
 
   // Re-resolve today's span whenever plan/coverage context shifts.
-  useEffect(() => { refreshSpan(); }, [plan, ayahPages]);
+  useEffect(() => { refreshSpan(); }, [plan, ayahPages, refreshSpan]);
 
   // The jump toast stays until you act on it — Continue here, Go to pin,
   // or X. Auto-dismissal was the "popup appears then disappears" report:
@@ -967,6 +1005,12 @@ export default function QuranTesterClient() {
   function goToAyah(s: number, a: number) {
     const p = ayahPage(s, a);
     if (p) setPage(p);
+    // Surface the target as the shown location too — a bookmark/review/jump
+    // tap means "take me there", and in the listener strip the ayah only
+    // centers when it's the current loc (the engine overwrites this the
+    // moment it hears the next word, so it's safe while listening).
+    setLoc({ surah: s, ayah: a });
+    locShownRef.current = { s, a };
   }
 
   const resumeAppliedRef = useRef(false);
@@ -1049,6 +1093,21 @@ export default function QuranTesterClient() {
       return `${words.slice(0, 8).join(" ")}${words.length > 8 ? "…" : ""}  ﴾${s}:${a}﴿`;
     } catch {
       return fallback;
+    }
+  }
+
+  /** Full word objects for one ayah — the review sheet renders the real
+   *  mushaf text and highlights the flagged positions inside it. */
+  async function ayahWords(s: number, a: number): Promise<{ location: string; word: string }[]> {
+    const p = ayahPagesRef.current?.[s]?.[a];
+    if (!p) return [];
+    try {
+      const data = await loadPage(p);
+      return (data?.lines ?? [])
+        .flatMap((l) => l.words ?? [])
+        .filter((w) => w.location.startsWith(`${s}:${a}:`));
+    } catch {
+      return [];
     }
   }
 
@@ -1256,6 +1315,7 @@ export default function QuranTesterClient() {
       setListen("listening");
       setStatus("Finding your place — keep reciting");
       expectedSurahRef.current = 0;
+      expectedPassageRef.current = "";
       qtPost({ type: "expect", passage: null }); // free locate — recite from anywhere
     } else if (ev.type === "ui-mic-denied") {
       setMicDenied(true);
@@ -1435,6 +1495,13 @@ export default function QuranTesterClient() {
       // see the real branches above, never decode internals.
       if (process.env.NODE_ENV === "development" && t && !DBG_HANDLED.has(String(ev.event))) setStatus(t.slice(0, 80));
     } else if (ev.type === "word_progress") {
+      // Paused → resumed earns a nod: the face acknowledges you picking the
+      // recitation back up, like a teacher's "good, keep going".
+      if (holdingRef.current) {
+        setNod(true);
+        if (nodTimerRef.current) clearTimeout(nodTimerRef.current);
+        nodTimerRef.current = setTimeout(() => setNod(false), 1500);
+      }
       holdingRef.current = false;
       const s = ev.surah as number, a = ev.ayah as number;
       // Only actual cursor movement counts as progress — verdict batches
@@ -1721,19 +1788,6 @@ export default function QuranTesterClient() {
     return ws.length > 1 ? `words ${ws[0]}–${ws[ws.length - 1]}` : `word ${ws[0]}`;
   }
 
-  const issueLabel = (kind: string) =>
-    ({
-      possible_omission: "possible missed word",
-      possible_substitution: "possible wrong word",
-      possible_vowel: "possible vowel slip",
-      possible_repetition: "possible repetition",
-      possible_skipped_ayah: "skipped ayah",
-      similar_verse: "look-alike verse",
-      unclear_ayah: "unclear ayah",
-      manual: "marked mistake",
-      diversion: "jumped here",
-    })[kind] ?? "possible mistake";
-
   function onWordTap(s: number, a: number, w: number) {
     const key = `${s}:${a}:${w}`;
     const kind = suspects.get(key);
@@ -1842,8 +1896,11 @@ export default function QuranTesterClient() {
     dragRef.current.active = false;
     const dx = dragXRef.current; // state can lag the final pointermove batch
     setDragX(0);
-    if (dx < -60 && page < PAGE_COUNT) commitTurn(-1);
-    else if (dx > 60 && page > 1) commitTurn(1);
+    // RTL book physics: in a mushaf the unread pages stack on the LEFT —
+    // you turn forward by pulling right→left is WRONG; the leaf flips
+    // left→right, so a RIGHT swipe advances the page.
+    if (dx > 60 && page < PAGE_COUNT) commitTurn(-1);
+    else if (dx < -60 && page > 1) commitTurn(1);
     else setSnapping(true); // snap back to centre
   }
 
@@ -2303,6 +2360,7 @@ export default function QuranTesterClient() {
               level={level}
               alert={!!pending || (!!jump && !jump.silent)}
               pleased={pleased}
+              nod={nod}
               pages={pages}
               ayahPages={ayahPages}
               suspects={suspects}
@@ -2311,12 +2369,12 @@ export default function QuranTesterClient() {
               listening={listen === "listening"}
             />
             <div className="qt-pagenav flex shrink-0 items-center justify-between border-t px-4 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
-              <button type="button" onClick={() => commitTurn(1)} disabled={page <= 1 || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
-                <ChevronLeft className="h-4 w-4" /> Previous
+              <button type="button" onClick={() => commitTurn(-1)} disabled={page >= PAGE_COUNT || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
+                <ChevronLeft className="h-4 w-4" /> Next
               </button>
               <span className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>Page {page} / {PAGE_COUNT}</span>
-              <button type="button" onClick={() => commitTurn(-1)} disabled={page >= PAGE_COUNT || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
-                Next <ChevronRight className="h-4 w-4" />
+              <button type="button" onClick={() => commitTurn(1)} disabled={page <= 1 || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
+                Previous <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -2343,35 +2401,37 @@ export default function QuranTesterClient() {
             className="relative min-h-0 w-full flex-1"
             onTransitionEnd={onStripTransitionEnd}
             style={{
-              transform: turn !== 0 ? `translateX(${turn * 100}%)` : `translateX(${dragX}px)`,
+              transform: turn !== 0 ? `translateX(${-turn * 100}%)` : `translateX(${dragX}px)`,
               transition: turn !== 0 || snapping ? "transform 0.32s cubic-bezier(0.3, 0.9, 0.35, 1)" : "none",
               willChange: "transform",
             }}
           >
-            {/* prev page waits off the left edge — swiping right pulls it in */}
-            {page > 1 && (
-              <div className="absolute inset-0" style={{ transform: "translateX(-100%)" }}>
-                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
-              </div>
-            )}
-            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
-            {/* next page waits off the right edge — a left swipe drags it in,
-                so the page sliding in is always the page commitTurn lands on */}
+            {/* NEXT page waits off the LEFT edge — mushaf turns left→right,
+                so a rightward drag pulls the next page in */}
             {page < PAGE_COUNT && (
-              <div className="absolute inset-0" style={{ transform: "translateX(100%)" }}>
+              <div className="absolute inset-0" style={{ transform: "translateX(-100%)" }}>
                 <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
+            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
+            {/* PREV page waits off the RIGHT edge — a left swipe pulls the
+                page you already read back in */}
+            {page > 1 && (
+              <div className="absolute inset-0" style={{ transform: "translateX(100%)" }}>
+                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
+              </div>
+            )}
           </div>
-          {/* Visible page turns — the mushaf was swipe-only; buttons + arrow
-              keys make paging reachable without a gesture. */}
+          {/* Visible page turns — RTL order: Next sits left (forward in a
+              mushaf), Previous right. Buttons + arrow keys make paging
+              reachable without a gesture. */}
           <div className="qt-pagenav flex shrink-0 items-center justify-between border-t px-4 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
-            <button type="button" onClick={() => commitTurn(1)} disabled={page <= 1 || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
-              <ChevronLeft className="h-4 w-4" /> Previous
+            <button type="button" onClick={() => commitTurn(-1)} disabled={page >= PAGE_COUNT || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
+              <ChevronLeft className="h-4 w-4" /> Next
             </button>
             <span className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>Page {page} / {PAGE_COUNT}</span>
-            <button type="button" onClick={() => commitTurn(-1)} disabled={page >= PAGE_COUNT || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
-              Next <ChevronRight className="h-4 w-4" />
+            <button type="button" onClick={() => commitTurn(1)} disabled={page <= 1 || turn !== 0} className="flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-semibold disabled:opacity-40" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}>
+              Previous <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -2382,10 +2442,54 @@ export default function QuranTesterClient() {
       {planOpen && (
         <PlanSheet
           plan={plan}
+          engine={installed ? (
+            <div className="mt-3 rounded-2xl border px-3 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
+              <div className="flex items-center gap-2">
+                <HardDriveDownload className="h-4 w-4 shrink-0" style={{ color: "var(--color-ink-muted)" }} />
+                <p className="flex-1 text-xs font-semibold" style={{ color: "var(--color-ink)" }}>
+                  Recitation engine · {installedModel ? `${TIER_INFO[installedModel].label} · ~${TIER_INFO[installedModel].mb}MB` : `~${Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB`}
+                </p>
+                <button
+                  onClick={() => {
+                    setStorageInfo((v) => !v);
+                    navigator.storage?.estimate?.().then((e) => setStorageBytes(e.usage ?? null)).catch(() => {});
+                  }}
+                  className="rounded-full p-1.5 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+                  style={{ color: "var(--color-ink-muted)" }}
+                  aria-label="Where is the engine stored?"
+                >
+                  <FolderOpen className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => { setPlanOpen(false); void remove(); }}
+                  className="rounded-full p-1.5 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
+                  style={{ color: "var(--color-error)" }}
+                  aria-label="Remove recitation engine"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+              {storageInfo && (
+                <p className="mt-2 text-[11px] leading-snug" style={{ color: "var(--color-ink-muted)" }}>
+                  Lives in this browser&apos;s site data — Cache Storage bucket
+                  <span className="font-mono"> quran-tester-engine-v2</span>
+                  {storageBytes !== null && <> — this app is currently using ~{Math.round(storageBytes / 1e6)}MB of device storage</>}.
+                  It&apos;s not a filesystem folder — mobile browsers isolate site
+                  storage, which is also why your storage settings don&apos;t
+                  itemize it. The trash button wipes it fully (mic off,
+                  worker killed, bucket + local copies deleted).
+                </p>
+              )}
+            </div>
+          ) : undefined}
           loc={loc}
           anchorMode={anchorMode}
           onAnchorMode={(m) => {
             setAnchorMode(m);
+            anchorModeRef.current = m;
+            // Mode swap changes the expect contract — re-post next lock.
+            expectedSurahRef.current = 0;
+            if (locLiveRef.current) expectSurah(locLiveRef.current.s);
             // Hold needs a visible pin the moment it's chosen — "doesn't
             // label it" was this: the bookmark only appeared after a jump.
             // Switching to hold pins where you ARE right now.
@@ -2862,81 +2966,95 @@ export default function QuranTesterClient() {
             <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
               Confirmed mistakes and peeked words — your weak spots.
             </p>
+            <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+              Tap an āyah to see its flags · double-tap a row to clear it ·
+              double-tap a word on the page to mark/unmark it.
+            </p>
             {confirmed.size === 0 ? (
               <p className="mt-6 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>
                 Nothing yet. Recite — mistakes you confirm land here.
               </p>
             ) : (
               <div className="mt-3">
-                {groupRuns([...confirmed.values()].map((m) => ({ s: m.surah, a: m.ayah, w: m.word, kind: m.kind, m }))).map((run) => (
-                  <div
-                    key={`${run.s}:${run.a}:${run.items[0].w}-${run.items[run.items.length - 1].w}:${run.kind}`}
-                    className="flex items-center gap-3 border-b py-2.5 last:border-b-0"
-                    style={{ borderColor: "var(--color-paper-3)" }}
-                  >
-                    <button
-                      onClick={() => { goToAyah(run.s, run.a); setReviewOpen(false); }}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-                        {surahName(run.s)} {run.s}:{run.a} · {runLabel(run.items)}
-                      </p>
-                      <p className="text-[11px]" style={{ color: run.kind === "peek" ? "var(--color-accent)" : "var(--color-error)" }}>
-                        {run.kind === "peek" ? "peeked" : issueLabel(run.kind)}
-                      </p>
-                    </button>
-                    <button
-                      onClick={() => { for (const it of run.items) void deleteMistake(it.m); }}
-                      className="rounded-full p-2 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
-                      style={{ color: "var(--color-ink-muted)" }}
-                      aria-label="Remove"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
+                {(() => {
+                  // One row per āyah — the word itself is the content, not
+                  // "word 3–5" indices you can't picture.
+                  const groups = new Map<string, { s: number; a: number; items: { w: number; kind: string; m: Mistake }[] }>();
+                  for (const m of confirmed.values()) {
+                    const gk = `${m.surah}:${m.ayah}`;
+                    const g = groups.get(gk) ?? { s: m.surah, a: m.ayah, items: [] };
+                    g.items.push({ w: m.word, kind: m.kind, m });
+                    groups.set(gk, g);
+                  }
+                  return [...groups.values()].map((g) => (
+                    <ReviewAyahRow
+                      key={`${g.s}:${g.a}`}
+                      s={g.s} a={g.a} items={g.items}
+                      surahName={surahName}
+                      loadWords={ayahWords}
+                      onOpen={() => setReviewSel({ s: g.s, a: g.a })}
+                      onClear={() => { for (const it of g.items) void deleteMistake(it.m); }}
+                    />
+                  ));
+                })()}
               </div>
             )}
-            {installed && (
-              <div className="mt-4 rounded-2xl border px-3 py-2.5" style={{ borderColor: "var(--color-paper-3)" }}>
-                <div className="flex items-center gap-2">
-                  <HardDriveDownload className="h-4 w-4 shrink-0" style={{ color: "var(--color-ink-muted)" }} />
-                  <p className="flex-1 text-xs font-semibold" style={{ color: "var(--color-ink)" }}>
-                    Recitation engine · {installedModel ? `${TIER_INFO[installedModel].label} · ~${TIER_INFO[installedModel].mb}MB` : `~${Math.round(ENGINE_ASSETS.reduce((s, a) => s + a.bytes, 0) / 1e6)}MB`}
-                  </p>
-                  <button
-                    onClick={() => {
-                      setStorageInfo((v) => !v);
-                      navigator.storage?.estimate?.().then((e) => setStorageBytes(e.usage ?? null)).catch(() => {});
-                    }}
-                    className="rounded-full p-1.5 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
-                    style={{ color: "var(--color-ink-muted)" }}
-                    aria-label="Where is the engine stored?"
-                  >
-                    <FolderOpen className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => { setReviewOpen(false); void remove(); }}
-                    className="rounded-full p-1.5 transition-colors [@media(hover:hover)]:hover:bg-[var(--color-paper-2)]"
-                    style={{ color: "var(--color-error)" }}
-                    aria-label="Remove recitation engine"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-                {storageInfo && (
-                  <p className="mt-2 text-[11px] leading-snug" style={{ color: "var(--color-ink-muted)" }}>
-                    Lives in this browser&apos;s site data — Cache Storage bucket
-                    <span className="font-mono"> quran-tester-engine-v2</span>
-                    {storageBytes !== null && <> — this app is currently using ~{Math.round(storageBytes / 1e6)}MB of device storage</>}.
-                    It&apos;s not a filesystem folder — mobile browsers isolate site
-                    storage, which is also why your storage settings don&apos;t
-                    itemize it. The trash button wipes it fully (mic off,
-                    worker killed, bucket + local copies deleted).
-                  </p>
-                )}
-              </div>
-            )}
+          </div>
+        </div>
+      )}
+
+      {/* Mistake card — the tapped row expands here: the āyah with each flag
+          painted on the word it belongs to, plus the look-alike twin when
+          the engine named one. "Open on page" lands you on the mushaf;
+          "Clear" removes that āyah's marks. */}
+      {reviewSel && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end justify-center"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)" }}
+          onClick={() => setReviewSel(null)}
+        >
+          <div
+            role="dialog" aria-modal="true" aria-label="Mistake details"
+            className="qt-sheet w-full max-w-lg rounded-t-3xl border p-5"
+            style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.18s ease-out" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-sm font-bold" style={{ color: "var(--color-ink)" }}>
+                {surahName(reviewSel.s)} {reviewSel.s}:{reviewSel.a}
+              </p>
+              <button onClick={() => setReviewSel(null)} className="p-1" aria-label="Close">
+                <X className="h-4 w-4" style={{ color: "var(--color-ink-muted)" }} />
+              </button>
+            </div>
+            <MistakeAyahDetail
+              s={reviewSel.s} a={reviewSel.a}
+              flags={[...confirmed.values()].filter((m) => m.surah === reviewSel.s && m.ayah === reviewSel.a).map((m) => ({ w: m.word, kind: m.kind }))}
+              loadWords={ayahWords}
+              altInfo={[...confirmed.values()].filter((m) => m.surah === reviewSel.s && m.ayah === reviewSel.a)
+                .map((m) => suspectAltRef.current.get(`${m.surah}:${m.ayah}:${m.word}`))
+                .find((x) => x != null) ?? divZones.get(`${reviewSel.s}:${reviewSel.a}`)}
+              surahName={surahName}
+            />
+            <div className="mt-4 flex gap-2">
+              <button
+                onClick={() => { goToAyah(reviewSel.s, reviewSel.a); setReviewSel(null); setReviewOpen(false); }}
+                className="flex-1 rounded-xl py-2.5 text-sm font-semibold text-white"
+                style={{ backgroundColor: "var(--color-accent)" }}
+              >
+                Open on page
+              </button>
+              <button
+                onClick={() => {
+                  for (const m of [...confirmed.values()].filter((x) => x.surah === reviewSel.s && x.ayah === reviewSel.a)) void deleteMistake(m);
+                  setReviewSel(null);
+                }}
+                className="rounded-xl border px-4 py-2.5 text-sm font-semibold"
+                style={{ borderColor: "var(--color-paper-3)", color: "var(--color-error)" }}
+              >
+                Clear
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -3134,7 +3252,7 @@ function pct(dl: { done: number; total: number }) {
 
 /* ── Goal settings sheet ── */
 function PlanSheet({
-  plan, loc, anchorMode, onAnchorMode, onClose, onSave,
+  plan, loc, anchorMode, onAnchorMode, onClose, onSave, engine,
 }: {
   plan: Plan | null;
   loc: { surah: number; ayah: number } | null;
@@ -3142,6 +3260,7 @@ function PlanSheet({
   onAnchorMode: (m: "follow" | "hold") => void;
   onClose: () => void;
   onSave: (p: Plan | null) => void;
+  engine?: ReactNode;
 }) {
   const [kind, setKind] = useState<Plan["kind"]>(plan?.kind ?? "daily");
   const [amount, setAmount] = useState(plan?.amount ?? 2);
@@ -3358,6 +3477,8 @@ function PlanSheet({
           </p>
         </>)}
 
+        {engine}
+
         <div className="mt-3 flex gap-2">
           <button
             onClick={save}
@@ -3379,13 +3500,14 @@ function PlanSheet({
 // and beneath it the ayah before/now/after — the current one stays centered
 // and auto-scrolls as you move through the text.
 function ListenerView({
-  loc, wordIdx, level, alert, pleased, pages, ayahPages, suspects, pin, surahName, listening,
+  loc, wordIdx, level, alert, pleased, nod, pages, ayahPages, suspects, pin, surahName, listening,
 }: {
   loc: { surah: number; ayah: number } | null;
   wordIdx: number | null;
   level: number;
   alert: boolean;
   pleased: boolean;
+  nod: boolean;
   pages: Map<number, MushafPage>;
   ayahPages: AyahPages | null;
   suspects: Map<string, string>;
@@ -3465,7 +3587,13 @@ function ListenerView({
             borderColor: `color-mix(in oklab, ${aura} 45%, transparent)`,
             backgroundColor: "var(--color-paper)",
             boxShadow: alert ? "none" : `0 2px 10px color-mix(in oklab, var(--color-ink) 7%, transparent)`,
-            animation: listening ? (alert ? "qt-listener-sway 3.2s ease-in-out infinite" : "qt-listener-sway 3.2s ease-in-out infinite, qt-listener-breathe 4.2s ease-in-out infinite") : "none",
+            animation: listening
+              ? alert
+                ? "qt-listener-shake 2.8s ease-in-out infinite"
+                : nod
+                  ? "qt-listener-nod 1.4s ease-in-out"
+                  : "qt-listener-sway 3.2s ease-in-out infinite, qt-listener-breathe 4.2s ease-in-out infinite"
+              : "none",
             transition: "border-color 0.3s, box-shadow 0.3s",
           }}
         >
@@ -3636,7 +3764,146 @@ function ListenerView({
           30% { transform: translateX(1.6px); }
           65% { transform: translateX(-1.6px); }
         }
+        @keyframes qt-listener-nod {
+          0%, 100% { transform: translateY(0) rotate(0deg); }
+          30% { transform: translateY(2.5px) rotate(4deg); }
+          60% { transform: translateY(-1px) rotate(-2deg); }
+        }
+        @keyframes qt-listener-shake {
+          0%, 100% { transform: translateX(0) rotate(0deg); }
+          20% { transform: translateX(-2.5px) rotate(-4.5deg); }
+          55% { transform: translateX(2.5px) rotate(4.5deg); }
+          80% { transform: translateX(-1px) rotate(-2deg); }
+        }
       `}</style>
+    </div>
+  );
+}
+
+/** One āyah in the review sheet: the real mushaf text with its flagged
+ *  words painted on. Single tap opens the detail card; double-tap clears
+ *  the āyah's marks (mirrors double-tap-to-unmark on the page itself). */
+function ReviewAyahRow({
+  s, a, items, surahName, loadWords, onOpen, onClear,
+}: {
+  s: number; a: number;
+  items: { w: number; kind: string; m: Mistake }[];
+  surahName: (s: number) => string;
+  loadWords: (s: number, a: number) => Promise<{ location: string; word: string }[]>;
+  onOpen: () => void;
+  onClear: () => void;
+}) {
+  const [words, setWords] = useState<{ location: string; word: string }[] | null>(null);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadWords(s, a).then((w) => { if (live) setWords(w); });
+    return () => { live = false; if (tapTimer.current) clearTimeout(tapTimer.current); };
+  }, [s, a, loadWords]);
+  const flagged = new Map(items.map((it) => [it.w, it.kind]));
+  const kinds = [...new Set(items.map((it) => it.kind))];
+  return (
+    <button
+      onClick={() => {
+        if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null; onClear(); }
+        else tapTimer.current = setTimeout(() => { tapTimer.current = null; onOpen(); }, 280);
+      }}
+      className="block w-full border-b py-3 text-left last:border-b-0"
+      style={{ borderColor: "var(--color-paper-3)" }}
+    >
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-semibold" style={{ color: "var(--color-ink)" }}>
+          {surahName(s)} {s}:{a}
+        </span>
+        <span className="text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
+          {kinds.map((k) => issueLabel(k)).join(" · ")}
+        </span>
+      </span>
+      <span dir="rtl" className="mt-1 block text-[1.05rem] leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink)" }}>
+        {words === null ? "…" : words.length === 0 ? `${s}:${a}` : words.map((w) => {
+          const wi = parseInt(w.location.split(":")[2] ?? "0", 10);
+          const kind = flagged.get(wi);
+          return (
+            <span
+              key={w.location}
+              style={kind ? {
+                color: kind === "peek" ? "var(--color-accent)" : "var(--color-error)",
+                textDecoration: "underline",
+                textDecorationStyle: "wavy",
+                textDecorationColor: kind === "peek" ? "var(--color-accent)" : "var(--color-error)",
+                textUnderlineOffset: 5,
+              } : undefined}
+            >
+              {w.word}{" "}
+            </span>
+          );
+        })}
+      </span>
+    </button>
+  );
+}
+
+/** Detail card under a tapped review row: full āyah text, each flag painted
+ *  on its word + labelled, and the look-alike twin if the engine named one. */
+function MistakeAyahDetail({
+  s, a, flags, loadWords, altInfo, surahName,
+}: {
+  s: number; a: number;
+  flags: { w: number; kind: string }[];
+  loadWords: (s: number, a: number) => Promise<{ location: string; word: string }[]>;
+  altInfo?: { altS: number; altA: number; altText?: string } | { w1: number; w2: number; altS: number; altA: number } | null;
+  surahName: (s: number) => string;
+}) {
+  const [words, setWords] = useState<{ location: string; word: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadWords(s, a).then((w) => { if (live) setWords(w); });
+    return () => { live = false; };
+  }, [s, a, loadWords]);
+  const flagged = new Map(flags.map((f) => [f.w, f.kind]));
+  const alt = altInfo && "altS" in altInfo ? altInfo : null;
+  return (
+    <div>
+      <p dir="rtl" className="rounded-xl px-3 py-2.5 text-[1.2rem] leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink)", backgroundColor: "var(--color-paper-2)" }}>
+        {words === null ? "…" : words.length === 0 ? `${s}:${a}` : words.map((w) => {
+          const wi = parseInt(w.location.split(":")[2] ?? "0", 10);
+          const kind = flagged.get(wi);
+          return (
+            <span
+              key={w.location}
+              style={kind ? {
+                color: kind === "peek" ? "var(--color-accent)" : "var(--color-error)",
+                backgroundColor: `color-mix(in oklab, ${kind === "peek" ? "var(--color-accent)" : "var(--color-error)"} 14%, transparent)`,
+                borderRadius: 6,
+                padding: "0 2px",
+              } : undefined}
+            >
+              {w.word}{" "}
+            </span>
+          );
+        })}
+      </p>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        {flags.map((f) => (
+          <span
+            key={f.w}
+            className="rounded-full border px-2.5 py-1 text-[10px] font-semibold"
+            style={{
+              borderColor: "var(--color-paper-3)",
+              color: f.kind === "peek" ? "var(--color-accent)" : "var(--color-error)",
+            }}
+          >
+            {f.w === 0 ? "whole āyah" : `word ${f.w}`} — {f.kind === "peek" ? "peeked" : issueLabel(f.kind)}
+          </span>
+        ))}
+      </div>
+      {alt && (
+        <p className="mt-2.5 text-[11px] leading-snug" style={{ color: "var(--color-accent)" }}>
+          {"altText" in alt && alt.altText
+            ? <>Sounds like {surahName(alt.altS)} {alt.altS}:{alt.altA} — <span dir="rtl">{alt.altText}</span></>
+            : `Mirrors ${surahName(alt.altS)} ${alt.altS}:${alt.altA} — check you didn't swap the twin.`}
+        </p>
+      )}
     </div>
   );
 }

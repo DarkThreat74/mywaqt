@@ -3469,18 +3469,8 @@ html[data-skin="sketchbook"] [data-app-root] .qt-app > div:first-child {
     var(--color-paper-2);
 }
 
-html[data-skin="sketchbook"] [data-app-root] .qt-app > div:first-child::before,
-html[data-skin="sketchbook"] [data-app-root] .qt-app > div:first-child::after {
-  content: "❖";
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--color-ink-muted);
-  font-size: 13px;
-}
-
-html[data-skin="sketchbook"] [data-app-root] .qt-app > div:first-child::before { left: 12px; }
-html[data-skin="sketchbook"] [data-app-root] .qt-app > div:first-child::after { right: 12px; }
+/* The ❖ end-ornaments overlapped the toolbar's edge buttons on mobile —
+   removed; the border + wash band carries the framing on its own. */
 
 html[data-skin="sketchbook"] [data-app-root] .qt-app [dir="rtl"] {
   background:
