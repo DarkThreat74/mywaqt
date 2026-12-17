@@ -4,6 +4,7 @@ import { Spectral, Amiri, Amiri_Quran, Gaegu } from "next/font/google";
 import "./globals.css";
 import { UISFXProvider } from "@/components/uisfx-provider";
 import NativeShellEnhancements from "@/components/native-shell-enhancements";
+import CrashGuard from "@/components/crash-guard";
 import { SITE_URL } from "@/lib/site-config";
 import { getSiteSkin } from "@/lib/app-settings";
 
@@ -141,6 +142,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-dvh flex flex-col" style={{ fontFamily: "var(--font-spectral), Georgia, serif" }}>
         <NativeShellEnhancements />
+        <CrashGuard />
         <UISFXProvider>{children}</UISFXProvider>
       </body>
     </html>
