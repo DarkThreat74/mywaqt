@@ -66,6 +66,8 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
   const [camError, setCamError] = useState("");
   // Frozen frame preview after a successful shot — Retake/Use before commit.
   const [preview, setPreview] = useState<CaptureResult | null>(null);
+  const previewRef = useRef<CaptureResult | null>(null);
+  useEffect(() => { previewRef.current = preview; }, [preview]);
   // Escape hatch: pose model works but the score never reaches the bar — let
   // the user take the shot unguided rather than dead-end on the shutter.
   const [escapeGuide, setEscapeGuide] = useState(false);
@@ -76,6 +78,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
   const [shirtOn, setShirtOn] = useState<boolean | null>(null); // true = fabric detected
   const [aligned, setAligned] = useState(false);
   const [holdPct, setHoldPct] = useState(0); // 0..1 — ring fill before auto-capture
+  const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [voiceOn, setVoiceOn] = useState(true);
   const voiceOnRef = useRef(true);
   useEffect(() => { voiceOnRef.current = voiceOn; if (!voiceOn) try { speechSynthesis.cancel(); } catch { /* noop */ } }, [voiceOn]);
@@ -389,9 +392,11 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             const midHipF: Pt = [(k.hipL[0] + k.hipR[0]) / 2, (k.hipL[1] + k.hipR[1]) / 2];
             const midShF: Pt = [(k.shL[0] + k.shR[0]) / 2, (k.shL[1] + k.shR[1]) / 2];
             const torsoF = Math.hypot(midShF[0] - midHipF[0], midShF[1] - midHipF[1]) || 1e-4;
-            // Lateral centering — rear camera sees a person facing it with
-            // their left on image-right, so direction words mirror the
-            // person's own left/right, not the frame's.
+            // Lateral centering — words name the PERSON's own direction,
+            // which lands correctly for both cameras: rear-cam users face
+            // the lens (their left = image right); front-cam users watch a
+            // mirrored preview where screen-right = their right. Same
+            // mapping either way.
             const bodyCx = (midShF[0] + midHipF[0]) / 2;
             const lateral =
               bodyCx < 0.44 ? "a little to your left" :
@@ -417,7 +422,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             const w = s < thr ? worstJoint(scoreTarget, scoreCurrent) : null;
             const hint = frameHint ?? (w ? `check your ${w.name}` : null);
             setWorstHint((prev) => (prev === hint ? prev : hint));
-            if (hint) speak(SPEAK[hint] ?? hint);
+            if (hint && !capturing.current) speak(SPEAK[hint] ?? hint);
             if (s >= thr && !frameHint) {
               if (!alignSince.current) alignSince.current = performance.now();
               const held = performance.now() - alignSince.current;
@@ -428,7 +433,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
               if (held > 450 && !alignedRef.current) { setAligned(true); alignedRef.current = true; speak("Hold still", true); }
               // Hold the pose ~1.4s and the shutter fires itself — tapping a
               // button moves the phone and ruins the alignment it just earned.
-              if (held > 1400) { speak("Got it", true); captureRef.current(); }
+              if (held > 1400 && !capturing.current) { speak("Got it", true); captureRef.current(); }
             } else {
               alignSince.current = 0;
               setHoldPct((p) => (p !== 0 ? 0 : p));
@@ -454,7 +459,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
     };
 
     const capture = () => {
-      if (capturing.current || !video.videoWidth) return;
+      if (capturing.current || previewRef.current || !video.videoWidth) return;
       if (modelLoading) return; // never allow an unguided shot mid-load
       if (poseModelOk && !alignedRef.current && !escapeRef.current) return;
       capturing.current = true;
@@ -484,7 +489,9 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       const cropX = (x: number) => (x - sx / vw) * z;
       const cropY = (y: number) => (y - sy / vh) * z;
       try {
-        const res = landmarker?.detectForVideo(video, performance.now());
+        // MediaPipe requires strictly increasing timestamps — a shutter tap
+        // inside the same ms as the loop's last detect would throw.
+        const res = landmarker?.detectForVideo(video, Math.max(performance.now(), lastDetect + 1));
         const lm = res?.landmarks?.[0];
         const w = res?.worldLandmarks?.[0];
         if (lm?.length === 33) {
@@ -505,7 +512,10 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       let shirtless: boolean | null = null, skinRatio: number | null = null, matchScore: number | null = null;
       if (freshDetect) {
         try {
-          const sh = detectShirtless(out, out.width, out.height, freshLm);
+          // Landmarks are full-frame normalized — remap into the CROPPED
+          // photo the same way `pose` is stored, or the skin sampler reads
+          // the wrong pixels whenever zoom > 1.
+          const sh = detectShirtless(out, out.width, out.height, freshLm.map((l) => ({ x: cropX(l.x), y: cropY(l.y) })));
           if (sh) { shirtless = sh.shirtless; skinRatio = sh.skinRatio; }
         } catch { /* analysis is best-effort */ }
         const ck = freshK ?? lastK, cw = freshKw ?? lastKw;
@@ -533,7 +543,9 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       });
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+          // ideal (not exact): a laptop has no rear camera — flip degrades
+          // gracefully instead of erroring with OverconstrainedError.
+          video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false,
         });
       } catch (err) {
@@ -583,7 +595,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       // landmarker is a session-wide singleton — never close it here.
       captureRef.current = () => {};
     };
-  }, [angle]); // targetPose/onCapture/personalTarget read via refs — no restart
+  }, [angle, facing]); // targetPose/onCapture/personalTarget read via refs — no restart
 
   // Pinch-to-zoom on the live feed — the ghost stays put so the user can
   // match their framing to the previous photo.
@@ -632,8 +644,14 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
     <div className="relative overflow-hidden rounded-2xl" style={{ backgroundColor: "#111", touchAction: "none" }}
       onPointerDown={onPtrDown} onPointerMove={onPtrMove} onPointerUp={onPtrUp} onPointerCancel={onPtrUp}>
       <video ref={videoRef} playsInline muted className="block w-full"
-        style={{ aspectRatio: "3/4", objectFit: "cover", transform: `scale(${zoom})` }} />
-      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+        style={{ aspectRatio: "3/4", objectFit: "cover", transform: `scale(${zoom})${facing === "user" ? " scaleX(-1)" : ""}` }} />
+      {/* The canvas mirrors WITH the video on the front camera — landmarks
+          are image-space, so flipping only the video would leave the
+          skeleton off the body. Saved photos stay unmirrored on purpose:
+          they're stored with matching raw-space landmarks, like any photo
+          someone else would take of you. */}
+      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full"
+        style={facing === "user" ? { transform: "scaleX(-1)" } : undefined} />
       {status === "loading" && (
         <div className="absolute inset-0 grid place-items-center text-xs" style={{ color: "#e8ddc8" }}>
           Loading camera & pose model (first time only)…
@@ -683,6 +701,13 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             aria-label={voiceOn ? "Mute voice directions" : "Unmute voice directions"}
             aria-pressed={voiceOn}>
             {voiceOn ? "🔊" : "🔇"}
+          </button>
+          {/* camera flip — front camera for solo framing on a phone */}
+          <button type="button" onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))}
+            className="absolute right-3 top-[52px] flex h-8 w-8 items-center justify-center rounded-full text-sm"
+            style={{ backgroundColor: "rgba(0,0,0,0.55)", color: "#e8ddc8" }}
+            aria-label={facing === "environment" ? "Switch to front camera" : "Switch to rear camera"}>
+            🔄
           </button>
           <div className="absolute inset-x-0 bottom-0 px-4 pb-4 pt-10" style={{ background: "linear-gradient(transparent, rgba(0,0,0,0.8) 45%)" }}>
             <p className="text-center text-[12px] font-medium" style={{ color: "#e8ddc8" }}>
