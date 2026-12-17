@@ -39,7 +39,9 @@ const config: CapacitorConfig = {
       enabled: true,
     },
     SplashScreen: {
-      launchShowDuration: 2000,
+      // No forced minimum — a hard 2000ms floor added a guaranteed 2s to
+      // every cold boot even when the page was already painted.
+      launchAutoHide: true,
       backgroundColor: "#1a1815",
       showSpinner: false,
       androidScaleType: "CENTER_CROP",
