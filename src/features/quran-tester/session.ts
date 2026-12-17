@@ -604,12 +604,14 @@ export async function startQt(): Promise<void> {
       // AGC off: Chrome's default-on gain-riding pumps quiet recitation and
       // amplifies room noise during pauses — the single biggest "can't pick
       // up sound" cause. EC off: there's no monitor path, and its nonlinear
-      // stage smears consonants a 251-phoneme CTC needs. Keep browser NS —
-      // it helps against steady background noise more than it hurts.
+      // stage smears consonants a 251-phoneme CTC needs. NS off too:
+      // WebRTC suppression treats exactly the sustained/nasal phonemes this
+      // model must judge (madd elongations, ghunna) as noise to remove —
+      // it was eating the evidence the checker needs for real mistakes.
       audio: {
         channelCount: 1,
         echoCancellation: false,
-        noiseSuppression: true,
+        noiseSuppression: false,
         autoGainControl: false,
       },
     });
@@ -689,7 +691,9 @@ export async function startQt(): Promise<void> {
   const src = ctx.createMediaStreamSource(stream);
     const ringEnabled = crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
     if (ringEnabled) {
-      const capacity = Math.ceil(ctx.sampleRate * 2);
+      // 4s of ring: a >2s worker stall used to silently overwrite unread
+      // samples — audio the checker never sees can't be judged.
+      const capacity = Math.ceil(ctx.sampleRate * 4);
       const sab = new SharedArrayBuffer(8 + capacity * Float32Array.BYTES_PER_ELEMENT);
       audioRing = { sab, header: new Int32Array(sab, 0, 2), samples: new Float32Array(sab, 8), capacity };
     } else {

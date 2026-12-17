@@ -152,7 +152,12 @@ setInterval(() => {
 let feeding = false;
 let audioPending: { samples: Float32Array; rate: number }[] = [];
 let pendingCtl = 0;
-const MAX_BACKLOG_SEC = 1.0;
+// Backlog cap: on single-threaded devices (no crossOriginIsolated → 1 WASM
+// thread, the common case inside Capacitor) the decoder runs slower than
+// realtime, so a 1s cap dropped audio CONTINUOUSLY — every dropped chunk is
+// recitation the checker never heard, i.e. mistakes it can never flag.
+// 3s of trailing lag is recoverable; a hole in the evidence stream is not.
+const MAX_BACKLOG_SEC = 3.0;
 let audioRing: { header: Int32Array; samples: Float32Array; capacity: number } | null = null;
 
 // ── Session bookkeeping for this take ─────────────────────────────────
