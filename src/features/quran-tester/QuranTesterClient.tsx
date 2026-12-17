@@ -1098,7 +1098,7 @@ export default function QuranTesterClient() {
 
   /** Full word objects for one ayah — the review sheet renders the real
    *  mushaf text and highlights the flagged positions inside it. */
-  async function ayahWords(s: number, a: number): Promise<{ location: string; word: string }[]> {
+  const ayahWords = useCallback(async function ayahWords(s: number, a: number): Promise<{ location: string; word: string }[]> {
     const p = ayahPagesRef.current?.[s]?.[a];
     if (!p) return [];
     try {
@@ -1109,7 +1109,7 @@ export default function QuranTesterClient() {
     } catch {
       return [];
     }
-  }
+  }, []);
 
   /** Surah metadata — retried explicitly; a silent catch used to leave the
    *  picker on "Loading…" forever when the fetch failed. */
