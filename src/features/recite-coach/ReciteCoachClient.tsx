@@ -642,7 +642,7 @@ export default function ReciteCoachClient() {
       )}
       <ReportCard
         report={report} deep={deep} ladder={ladder} recT0={recT0} cmp={cmp}
-        maqam={maqam} words={wordEvidence} frames={takeFrames}
+        maqam={maqam} grading={grading} words={wordEvidence} frames={takeFrames}
         degrees={degrees} drills={drills}
         takePlaying={takePlaying} onPlayTake={takeAudio ? toggleTake : undefined}
         onSaveTake={takeAudio ? saveTakeAsRef : undefined}

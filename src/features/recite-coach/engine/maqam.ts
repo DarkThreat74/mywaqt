@@ -169,19 +169,9 @@ function pitchHistogram(frames: PitchFrame[], from = 0, to = 1): Float32Array {
   return sm.map((v) => v / s) as Float32Array;
 }
 
-/**
- * Tonic estimate: the strongest pitch class across the whole take, weighted
- * toward the final section — reciters resolve to the qaṛār (resting tone)
- * at cadences, so the last part's peak is the best tonic evidence.
- */
-function estimateTonic(hist: Float32Array, tailHist: Float32Array): number {
-  let best = 0, bs = -1;
-  for (let i = 0; i < PITCH_BINS; i++) {
-    const s = hist[i] + tailHist[i] * 1.5;
-    if (s > bs) { bs = s; best = i; }
-  }
-  return best;
-}
+// Tonic is no longer pre-estimated: candidates come from the top-3
+// tail-weighted peaks inside theoryScores (MaqamNet's latent-tonic idea —
+// a single brittle pick used to poison every template score).
 
 /**
  * Anchored template score: maqamat are NOT transpositions of each other,
@@ -201,16 +191,68 @@ function anchoredScore(hist: Float32Array, template: Float32Array, tonicBin: num
   return best;
 }
 
+/** Histogram mass within ±radius bins of a pitch-class bin (wrap-aware). */
+function massNear(hist: Float32Array, center: number, radius = 5): number {
+  let s = 0;
+  for (let d = -radius; d <= radius; d++) s += hist[(center + d + PITCH_BINS) % PITCH_BINS];
+  return s;
+}
+
+/**
+ * Pairwise re-rank: when the two leaders are close, the overall dot-product
+ * can't separate them — the scales share nearly every degree. Score ONLY
+ * the degrees where they differ ≥50¢: whichever scale's distinguishing
+ * positions collect more of the observed histogram wins the pair.
+ */
+function distinguishingWinner(
+  hist: Float32Array, nameA: string, tonicA: number, nameB: string, tonicB: number,
+): { winner: string; margin: number } {
+  const sA = SCALES[nameA], sB = SCALES[nameB];
+  let eA = 0, eB = 0;
+  for (let d = 0; d < Math.min(sA.length, sB.length); d++) {
+    if (Math.abs(sA[d] - sB[d]) < 50) continue;
+    eA += massNear(hist, tonicA + Math.round(sA[d] / 10));
+    eB += massNear(hist, tonicB + Math.round(sB[d] / 10));
+  }
+  return { winner: eA >= eB ? nameA : nameB, margin: Math.abs(eA - eB) / Math.max(1e-9, eA + eB) };
+}
+
 /** @internal exported for scripts/maqam-test */
 export function theoryScores(frames: PitchFrame[]): { probs: Float32Array; tonicShift: number } {
   const hist = pitchHistogram(frames);
   const tail = pitchHistogram(frames, 0.6, 1);
-  const tonicBin = estimateTonic(hist, tail);
-  const scores = MAQAM_MODEL.classes.map((name) => anchoredScore(hist, TEMPLATES[name], tonicBin));
+  // Joint (maqam × tonic) search — MaqamNet's core insight: tonic
+  // estimation is the dominant bottleneck, so don't make ONE brittle pick
+  // that poisons every template. Score each scale at the top-3 plausible
+  // tonics (tail-weighted: the qaṛār resolves at cadences) and let each
+  // maqam keep its best anchoring.
+  const weighted = Array.from(hist, (h, i) => h + tail[i] * 1.5);
+  const tonicCandidates = weighted
+    .map((w, i) => ({ w, i }))
+    .sort((a, b) => b.w - a.w)
+    .slice(0, 3)
+    .map((c) => c.i);
+  const scored = MAQAM_MODEL.classes.map((name) => {
+    let best = 0, bestTonic = tonicCandidates[0];
+    for (const t of tonicCandidates) {
+      const s = anchoredScore(hist, TEMPLATES[name], t);
+      if (s > best) { best = s; bestTonic = t; }
+    }
+    return { name, s: best, tonic: bestTonic };
+  });
+  const ranked = scored.slice().sort((a, b) => b.s - a.s);
+  // Distinguishing-degree re-rank between the two leaders when they're
+  // within reach — Bayat vs Kurd differ on exactly ONE degree; the overall
+  // template score can't see it, the pairwise test only looks at it.
+  if (ranked.length >= 2 && ranked[0].s > 0 && ranked[1].s / ranked[0].s > 0.85) {
+    const { winner, margin } = distinguishingWinner(hist, ranked[0].name, ranked[0].tonic, ranked[1].name, ranked[1].tonic);
+    if (winner === ranked[1].name && margin > 0.15) ranked[0].s = ranked[1].s * 0.92;
+  }
+  const scores = MAQAM_MODEL.classes.map((n) => scored.find((x) => x.name === n)!.s);
   const m = Math.max(...scores);
   const exps = scores.map((s) => Math.exp((s - m) * 220));
   const sum = exps.reduce((a, b) => a + b, 0) || 1;
-  return { probs: new Float32Array(exps.map((x) => x / sum)), tonicShift: tonicBin };
+  return { probs: new Float32Array(exps.map((x) => x / sum)), tonicShift: ranked[0].tonic };
 }
 
 function noteName(hz: number): string {

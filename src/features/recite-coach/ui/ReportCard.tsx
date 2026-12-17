@@ -119,9 +119,9 @@ function SpanPitch({ frames, t0, t1 }: { frames: PitchFrame[]; t0: number; t1: n
   );
 }
 
-export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, words, frames, verseText, degrees, drills, takePlaying, onPlayTake, onSaveTake }: {
+export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, grading, words, frames, verseText, degrees, drills, takePlaying, onPlayTake, onSaveTake }: {
   report: Report; deep?: DeepGrade | null; ladder?: LadderRow[] | null; recT0?: number;
-  cmp?: CompareResult | null; maqam?: MaqamResult | null; words?: WordEvidence[];
+  cmp?: CompareResult | null; maqam?: MaqamResult | null; grading?: boolean; words?: WordEvidence[];
   frames?: PitchFrame[] | null; degrees?: DegreeReport | null; drills?: Drill[];
   takePlaying?: boolean; onPlayTake?: () => void; onSaveTake?: () => void;
   verseText?: (s: number, a: number) => string | undefined;
@@ -249,7 +249,12 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
         </div>
         <div className="rc-maqam rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
           <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Maqam</p>
-          {maqam ? (
+          {grading ? (
+            <div className="mt-2 flex items-center gap-2">
+              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2" style={{ borderColor: "var(--color-paper-3)", borderTopColor: "var(--color-accent)" }} />
+              <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>Analyzing your melody…</p>
+            </div>
+          ) : maqam ? (
             <>
               <div className="mt-1 flex items-baseline justify-between">
                 <p className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>{maqam.top.name} <span style={{ color: "var(--color-ink-muted)" }}>{maqam.top.arabic}</span></p>
@@ -324,6 +329,14 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, wo
 
       {/* the recitation itself — every matched āyah, word by word. Tap a
           word for its pitch span, elongations, and what the engine heard. */}
+      {grading && (
+        <div className="mt-5 rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-paper-3)" }}>
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2" style={{ borderColor: "var(--color-paper-3)", borderTopColor: "var(--color-accent)" }} />
+            <p className="text-xs" style={{ color: "var(--color-ink-muted)" }}>Replaying your audio through the word engine — this takes a few seconds…</p>
+          </div>
+        </div>
+      )}
       {deep && ayahGroups.length > 0 && (
         <>
           <h2 className="mt-5 mb-2 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>

@@ -479,3 +479,116 @@ Setting a custom Cache-Control header can break Next.js development behavior.
  GET /tools/quran-tester 200 in 153ms (next.js: 8ms, proxy.ts: 10ms, application-code: 136ms)
  GET /tools/quran-tester 200 in 79ms (next.js: 11ms, proxy.ts: 9ms, application-code: 59ms)
  GET /tools/sirat 200 in 2.6s (next.js: 2.2s, proxy.ts: 13ms, application-code: 414ms)
+✓ Compiled in 88.7s
+✓ Compiled in 2.5s
+ GET /tools/quran-tester 200 in 218ms (next.js: 33ms, proxy.ts: 25ms, application-code: 160ms)
+✓ Compiled in 1593ms
+ GET /tools/quran-tester 200 in 106ms (next.js: 22ms, proxy.ts: 21ms, application-code: 63ms)
+✓ Compiled in 2.9s
+ GET /tools/quran-tester 200 in 127ms (next.js: 22ms, proxy.ts: 14ms, application-code: 91ms)
+✓ Compiled in 2.9s
+ GET /tools/quran-tester 200 in 337ms (next.js: 37ms, proxy.ts: 16ms, application-code: 283ms)
+✓ Compiled in 2.6s
+ GET /tools/quran-tester 200 in 115ms (next.js: 23ms, proxy.ts: 11ms, application-code: 82ms)
+[env] Missing required environment variable: TWILIO_ACCOUNT_SID — some features will not work.
+[env] Missing required environment variable: TWILIO_AUTH_TOKEN — some features will not work.
+[env] Missing required environment variable: TWILIO_FROM_NUMBER — some features will not work.
+[env] Missing required environment variable: STRIPE_SECRET_KEY — some features will not work.
+[env] Missing required environment variable: STRIPE_WEBHOOK_SECRET — some features will not work.
+[env] Missing required environment variable: VAPID_PUBLIC_KEY — some features will not work.
+[env] Missing required environment variable: VAPID_PRIVATE_KEY — some features will not work.
+[env] Missing required environment variable: TURNSTILE_SECRET_KEY — some features will not work.
+ GET /api/settings/prefs 401 in 379ms (next.js: 261ms, application-code: 118ms)
+ GET /api/settings/prefs 401 in 23ms (next.js: 12ms, application-code: 11ms)
+ GET /api/settings/prefs 401 in 35ms (next.js: 25ms, application-code: 10ms)
+ GET /api/quran-tester/bookmarks 401 in 148ms (next.js: 139ms, application-code: 9ms)
+ GET /api/quran-tester/bookmarks 401 in 159ms (next.js: 151ms, application-code: 8ms)
+ GET /api/quran-tester/mistakes 401 in 232ms (next.js: 222ms, application-code: 10ms)
+ GET /api/settings/prefs 401 in 243ms (next.js: 234ms, application-code: 8ms)
+ GET /api/quran-tester/bookmarks 401 in 16ms (next.js: 8ms, application-code: 8ms)
+ GET /api/quran-tester/bookmarks 401 in 27ms (next.js: 19ms, application-code: 8ms)
+ GET /api/quran-tester/mistakes 401 in 40ms (next.js: 30ms, application-code: 10ms)
+ GET /api/quran-tester/mistakes 401 in 52ms (next.js: 43ms, application-code: 9ms)
+ GET /api/quran-tester/mistakes 401 in 64ms (next.js: 55ms, application-code: 9ms)
+✓ Compiled in 2.5s
+ GET /tools/quran-tester 200 in 117ms (next.js: 22ms, proxy.ts: 12ms, application-code: 83ms)
+✓ Compiled in 2.8s
+ GET /tools/quran-tester 200 in 122ms (next.js: 19ms, proxy.ts: 8ms, application-code: 95ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 138ms (next.js: 25ms, proxy.ts: 9ms, application-code: 104ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 117ms (next.js: 21ms, proxy.ts: 11ms, application-code: 85ms)
+ GET /api/settings/prefs 401 in 17ms (next.js: 8ms, application-code: 9ms)
+ GET /api/settings/prefs 401 in 29ms (next.js: 21ms, application-code: 7ms)
+ GET /api/quran-tester/bookmarks 401 in 41ms (next.js: 30ms, application-code: 11ms)
+ GET /api/quran-tester/bookmarks 401 in 52ms (next.js: 44ms, application-code: 7ms)
+ GET /api/quran-tester/mistakes 401 in 62ms (next.js: 54ms, application-code: 7ms)
+ GET /api/settings/prefs 401 in 72ms (next.js: 65ms, application-code: 7ms)
+ GET /api/settings/prefs 401 in 16ms (next.js: 9ms, application-code: 8ms)
+ GET /api/quran-tester/bookmarks 401 in 26ms (next.js: 18ms, application-code: 7ms)
+ GET /api/quran-tester/bookmarks 401 in 36ms (next.js: 28ms, application-code: 7ms)
+ GET /api/quran-tester/mistakes 401 in 46ms (next.js: 38ms, application-code: 8ms)
+ GET /api/quran-tester/mistakes 401 in 57ms (next.js: 49ms, application-code: 8ms)
+ GET /api/quran-tester/mistakes 401 in 68ms (next.js: 60ms, application-code: 8ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 120ms (next.js: 19ms, proxy.ts: 11ms, application-code: 89ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 119ms (next.js: 21ms, proxy.ts: 10ms, application-code: 88ms)
+✓ Compiled in 2.6s
+ GET /tools/quran-tester 200 in 125ms (next.js: 21ms, proxy.ts: 11ms, application-code: 93ms)
+✓ Compiled in 2.8s
+ GET /tools/quran-tester 200 in 209ms (next.js: 24ms, proxy.ts: 11ms, application-code: 175ms)
+✓ Compiled in 2.5s
+ GET /tools/quran-tester 200 in 117ms (next.js: 19ms, proxy.ts: 10ms, application-code: 87ms)
+ GET /api/settings/prefs 401 in 15ms (next.js: 5ms, application-code: 10ms)
+ GET /api/settings/prefs 401 in 13ms (next.js: 5ms, application-code: 8ms)
+ GET /api/quran-tester/bookmarks 401 in 26ms (next.js: 17ms, application-code: 9ms)
+ GET /api/quran-tester/bookmarks 401 in 25ms (next.js: 17ms, application-code: 8ms)
+ GET /api/quran-tester/mistakes 401 in 12ms (next.js: 4ms, application-code: 8ms)
+ GET /api/quran-tester/mistakes 401 in 11ms (next.js: 4ms, application-code: 7ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 115ms (next.js: 20ms, proxy.ts: 9ms, application-code: 85ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 98ms (next.js: 17ms, proxy.ts: 9ms, application-code: 72ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 113ms (next.js: 23ms, proxy.ts: 12ms, application-code: 78ms)
+✓ Compiled in 2.4s
+ GET /tools/quran-tester 200 in 115ms (next.js: 22ms, proxy.ts: 11ms, application-code: 82ms)
+✓ Compiled in 2.7s
+ GET /tools/quran-tester 200 in 107ms (next.js: 22ms, proxy.ts: 11ms, application-code: 75ms)
+✓ Compiled in 4s
+ GET /tools/quran-tester 200 in 133ms (next.js: 20ms, proxy.ts: 12ms, application-code: 100ms)
+✓ Compiled in 3.9s
+✓ Compiled in 2.6s
+ GET /api/settings/prefs 401 in 21ms (next.js: 11ms, application-code: 9ms)
+ GET /api/settings/prefs 401 in 29ms (next.js: 23ms, application-code: 6ms)
+ GET /api/quran-tester/bookmarks 401 in 39ms (next.js: 32ms, application-code: 7ms)
+ GET /api/quran-tester/bookmarks 401 in 48ms (next.js: 41ms, application-code: 7ms)
+ GET /api/quran-tester/mistakes 401 in 61ms (next.js: 54ms, application-code: 7ms)
+ GET /api/settings/prefs 401 in 18ms (next.js: 10ms, application-code: 8ms)
+ GET /api/settings/prefs 401 in 25ms (next.js: 20ms, application-code: 6ms)
+ GET /api/quran-tester/bookmarks 401 in 35ms (next.js: 28ms, application-code: 7ms)
+ GET /api/quran-tester/bookmarks 401 in 42ms (next.js: 36ms, application-code: 6ms)
+ GET /api/quran-tester/mistakes 401 in 52ms (next.js: 44ms, application-code: 9ms)
+ GET /api/quran-tester/mistakes 401 in 13ms (next.js: 6ms, application-code: 7ms)
+ GET /api/quran-tester/mistakes 401 in 22ms (next.js: 15ms, application-code: 7ms)
+ GET /tools/quran-tester 200 in 338ms (next.js: 26ms, proxy.ts: 13ms, application-code: 299ms)
+✓ Compiled in 3.9s
+ GET /api/settings/prefs 401 in 17ms (next.js: 9ms, application-code: 8ms)
+ GET /api/settings/prefs 401 in 27ms (next.js: 19ms, application-code: 8ms)
+ GET /api/quran-tester/bookmarks 401 in 35ms (next.js: 29ms, application-code: 6ms)
+ GET /api/quran-tester/bookmarks 401 in 46ms (next.js: 38ms, application-code: 8ms)
+ GET /api/settings/prefs 401 in 18ms (next.js: 10ms, application-code: 7ms)
+ GET /api/quran-tester/bookmarks 401 in 25ms (next.js: 20ms, application-code: 6ms)
+ GET /api/quran-tester/mistakes 401 in 35ms (next.js: 28ms, application-code: 7ms)
+ GET /api/settings/prefs 401 in 44ms (next.js: 37ms, application-code: 7ms)
+ GET /api/quran-tester/bookmarks 401 in 53ms (next.js: 46ms, application-code: 6ms)
+ GET /api/quran-tester/mistakes 401 in 15ms (next.js: 7ms, application-code: 7ms)
+ GET /api/quran-tester/mistakes 401 in 22ms (next.js: 16ms, application-code: 6ms)
+ GET /api/quran-tester/mistakes 401 in 33ms (next.js: 25ms, application-code: 8ms)
+ GET /tools/quran-tester 200 in 249ms (next.js: 55ms, proxy.ts: 73ms, application-code: 121ms)
+ GET /tools/quran-tester 200 in 287ms (next.js: 97ms, proxy.ts: 33ms, application-code: 157ms)
+✓ Compiled in 2.9s
+ GET /tools/quran-tester 200 in 256ms (next.js: 94ms, proxy.ts: 21ms, application-code: 141ms)
+✓ Compiled in 2.3s
+ GET /tools/quran-tester 200 in 163ms (next.js: 21ms, proxy.ts: 11ms, application-code: 131ms)
