@@ -18,7 +18,7 @@ export interface CaptureResult {
 }
 
 interface Props {
-  angle: "front" | "side" | "back";
+  angle: "front" | "side" | "back" | "flexFront" | "flexBack";
   /** normalized target pose (user's prior photo or built-in stance) */
   targetPose: KeyPose;
   /** 3D world-space target from the prior photo — enables view-invariant scoring */
@@ -43,6 +43,18 @@ const HINTS: Record<Props["angle"], string> = {
   front: "Face the camera · arms relaxed at your sides · feet shoulder-width",
   side: "Turn sideways · whole body in frame · arms relaxed",
   back: "Back to the camera · same stance as the front shot",
+  flexFront: "Front double-biceps · elbows out at shoulder height · fists up",
+  flexBack: "Back double-biceps · same arm position · squeeze lats and glutes",
+};
+
+/** Spoken form of each hint — voice directions need verbs, not labels. */
+const SPEAK: Record<string, string> = {
+  "step into the frame": "Step into the frame",
+  "step closer to the camera": "Move closer to the camera",
+  "step back — fit your whole body": "Move back a little",
+  "tilt the phone up — head is cut off": "Tilt the phone up — your head is cut off",
+  "a little to your left": "Move a little to your left",
+  "a little to your right": "Move a little to your right",
 };
 
 export default function GuidedCamera({ angle, targetPose, targetWorldPose, personalTarget, ghostImage, onCapture, onCancel }: Props) {
@@ -64,6 +76,9 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
   const [shirtOn, setShirtOn] = useState<boolean | null>(null); // true = fabric detected
   const [aligned, setAligned] = useState(false);
   const [holdPct, setHoldPct] = useState(0); // 0..1 — ring fill before auto-capture
+  const [voiceOn, setVoiceOn] = useState(true);
+  const voiceOnRef = useRef(true);
+  useEffect(() => { voiceOnRef.current = voiceOn; if (!voiceOn) try { speechSynthesis.cancel(); } catch { /* noop */ } }, [voiceOn]);
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
@@ -260,6 +275,28 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
     const JOINT_KEYS = ["nose","shL","shR","elL","elR","wrL","wrR","hipL","hipR","kneeL","kneeR","ankL","ankR"] as const;
     // One filter per joint coordinate — 2D normalized coords and 3D meters
     // share similar magnitudes (~0.5), so one parameter set serves both.
+    // Voice directions — the camera is usually propped across the room with
+    // the rear lens on you, so spoken cues matter more than on-screen text.
+    // Throttled: a hint speaks on change, repeats only after 6s unchanged,
+    // and never stacks more often than every 2.4s.
+    let lastSpeakAt = 0;
+    let lastSpoke = "";
+    const speak = (text: string, force = false) => {
+      if (!voiceOnRef.current || typeof speechSynthesis === "undefined") return;
+      const now = performance.now();
+      if (!force) {
+        if (text === lastSpoke && now - lastSpeakAt < 6000) return;
+        if (now - lastSpeakAt < 2400) return;
+      }
+      lastSpeakAt = now; lastSpoke = text;
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.05; u.volume = 0.95;
+        speechSynthesis.speak(u);
+      } catch { /* no voice support */ }
+    };
+
     const euro = new Map<string, OneEuro>();
     const filt = <T extends KeyPose | KeyPose3D>(p: T, dims: number, t: number): T => {
       const out = { ...p } as T;
@@ -314,6 +351,16 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
         const { map, rect } = view();
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         drawGhost(rect);
+        // Faint center line — "keep yourself in the middle" needs a target.
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,255,255,0.14)";
+        ctx.setLineDash([6, 10]);
+        ctx.lineWidth = Math.max(1, canvas.width * 0.002);
+        ctx.beginPath();
+        ctx.moveTo(rect.x + rect.w / 2, rect.y);
+        ctx.lineTo(rect.x + rect.w / 2, rect.y + rect.h);
+        ctx.stroke();
+        ctx.restore();
         {
         const k = lastK;
         const kw = lastKw;
@@ -330,12 +377,25 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
           if (k) {
             // Person-present gate: a pose "detected" on furniture/shadows has
             // low core visibility — score only real bodies, never ghost poses.
+            // SIDE STANCES: the occluded (far-side) shoulder and hip score
+            // near zero — averaging all four gates a legit profile out.
+            // Take the better of all-four and near-side-only visibility.
             const coreVis = k.vis
-              ? ((k.vis.shL ?? 1) + (k.vis.shR ?? 1) + (k.vis.hipL ?? 1) + (k.vis.hipR ?? 1)) / 4
+              ? Math.max(
+                  ((k.vis.shL ?? 1) + (k.vis.shR ?? 1) + (k.vis.hipL ?? 1) + (k.vis.hipR ?? 1)) / 4,
+                  (Math.max(k.vis.shL ?? 1, k.vis.shR ?? 1) + Math.max(k.vis.hipL ?? 1, k.vis.hipR ?? 1)) / 2 * 0.9,
+                )
               : 1;
             const midHipF: Pt = [(k.hipL[0] + k.hipR[0]) / 2, (k.hipL[1] + k.hipR[1]) / 2];
             const midShF: Pt = [(k.shL[0] + k.shR[0]) / 2, (k.shL[1] + k.shR[1]) / 2];
             const torsoF = Math.hypot(midShF[0] - midHipF[0], midShF[1] - midHipF[1]) || 1e-4;
+            // Lateral centering — rear camera sees a person facing it with
+            // their left on image-right, so direction words mirror the
+            // person's own left/right, not the frame's.
+            const bodyCx = (midShF[0] + midHipF[0]) / 2;
+            const lateral =
+              bodyCx < 0.44 ? "a little to your left" :
+              bodyCx > 0.56 ? "a little to your right" : null;
             // Framing hints — the pose can match while the shot is unusable.
             const noseY = k.nose[1];
             const frameHint =
@@ -343,7 +403,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
               : torsoF < 0.16 ? "step closer to the camera"
               : torsoF > 0.62 ? "step back — fit your whole body"
               : noseY < 0.03 ? "tilt the phone up — head is cut off"
-              : null;
+              : lateral;
             const tp = targetRef.current;
             const tp3 = targetWorldRef.current;
             const use3D = !!(tp3 && kw);
@@ -357,6 +417,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
             const w = s < thr ? worstJoint(scoreTarget, scoreCurrent) : null;
             const hint = frameHint ?? (w ? `check your ${w.name}` : null);
             setWorstHint((prev) => (prev === hint ? prev : hint));
+            if (hint) speak(SPEAK[hint] ?? hint);
             if (s >= thr && !frameHint) {
               if (!alignSince.current) alignSince.current = performance.now();
               const held = performance.now() - alignSince.current;
@@ -364,10 +425,10 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
                 const v = Math.min(1, held / 1400);
                 return Math.abs(p - v) > 0.03 ? v : p;
               });
-              if (held > 450 && !alignedRef.current) { setAligned(true); alignedRef.current = true; }
+              if (held > 450 && !alignedRef.current) { setAligned(true); alignedRef.current = true; speak("Hold still", true); }
               // Hold the pose ~1.4s and the shutter fires itself — tapping a
               // button moves the phone and ruins the alignment it just earned.
-              if (held > 1400) captureRef.current();
+              if (held > 1400) { speak("Got it", true); captureRef.current(); }
             } else {
               alignSince.current = 0;
               setHoldPct((p) => (p !== 0 ? 0 : p));
@@ -518,6 +579,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       cancelAnimationFrame(raf);
       ro.disconnect();
       stream?.getTracks().forEach((t) => t.stop());
+      try { speechSynthesis.cancel(); } catch { /* noop */ }
       // landmarker is a session-wide singleton — never close it here.
       captureRef.current = () => {};
     };
@@ -613,6 +675,15 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
               {aligned ? "hold still" : score > 0 ? `${score}% match` : "finding you…"}
             </div>
           )}
+          {/* voice directions toggle — spoken cues are for a phone propped
+              across the room, so it defaults on */}
+          <button type="button" onClick={() => setVoiceOn((v) => !v)}
+            className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-sm"
+            style={{ backgroundColor: "rgba(0,0,0,0.55)", color: voiceOn ? "#8fce6e" : "#e8ddc8" }}
+            aria-label={voiceOn ? "Mute voice directions" : "Unmute voice directions"}
+            aria-pressed={voiceOn}>
+            {voiceOn ? "🔊" : "🔇"}
+          </button>
           <div className="absolute inset-x-0 bottom-0 px-4 pb-4 pt-10" style={{ background: "linear-gradient(transparent, rgba(0,0,0,0.8) 45%)" }}>
             <p className="text-center text-[12px] font-medium" style={{ color: "#e8ddc8" }}>
               {modelState === "loading" ? "Loading pose guide…"

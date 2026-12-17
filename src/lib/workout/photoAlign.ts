@@ -31,6 +31,11 @@ export interface AnchorSet {
   center: [number, number];
   /** subject bounding box for tone stats */
   box: { x: number; y: number; w: number; h: number };
+  /** skin-dominant region (torso trunk) for tone stats — tighter than box:
+   *  shorts, shoes and wall edges inside the bbox pollute the RGB mean;
+   *  the shoulder→hip trunk is the bare-skin area that survives across
+   *  front, side and back shots. */
+  tone: { x: number; y: number; w: number; h: number };
 }
 
 const pt = (pose: number[][], i: number): [number, number] | null =>
@@ -63,7 +68,18 @@ export function bodyAnchors(pose: number[][] | null | undefined): AnchorSet | nu
   }
   const x0 = Math.max(0, Math.min(...xs) - 0.04), x1 = Math.min(1, Math.max(...xs) + 0.04);
   const y0 = Math.max(0, Math.min(...ys) - 0.04), y1 = Math.min(1, Math.max(...ys) + 0.04);
-  return { hPair, vPair, center: mSh, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+  // Torso tone box: the trunk quad (shoulder→hip span) shrunk inward —
+  // limb landmarks wander, the trunk is the stable skin sample.
+  const sw = Math.hypot(shL[0] - shR[0], shL[1] - shR[1]) || 0.15;
+  const tx0 = Math.max(0, Math.min(shL[0], shR[0], hipL[0], hipR[0]) - sw * 0.15);
+  const tx1 = Math.min(1, Math.max(shL[0], shR[0], hipL[0], hipR[0]) + sw * 0.15);
+  const ty0 = Math.max(0, mSh[1] - sw * 0.2);
+  const ty1 = Math.min(1, mHip[1] + sw * 0.35);
+  return {
+    hPair, vPair, center: mSh,
+    box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+    tone: { x: tx0, y: ty0, w: Math.max(0.02, tx1 - tx0), h: Math.max(0.02, ty1 - ty0) },
+  };
 }
 
 /**

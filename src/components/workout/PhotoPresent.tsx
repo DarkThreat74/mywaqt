@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { LocalProgressPhoto } from "@/lib/offline/db";
 import { bodyAnchors, drawAligned, loadImage, rgbGain, subjectStats, type AnchorSet } from "@/lib/workout/photoAlign";
 
-type Angle = "front" | "side" | "back";
-const ANGLE_ORDER: Angle[] = ["front", "side", "back"];
-const ANGLE_LABEL: Record<string, string> = { front: "Front", side: "Side", back: "Back", other: "Other" };
+type Angle = "front" | "side" | "back" | "flexFront" | "flexBack";
+const ANGLE_ORDER: Angle[] = ["front", "side", "back", "flexFront", "flexBack"];
+const ANGLE_LABEL: Record<string, string> = { front: "Front", side: "Side", back: "Back", flexFront: "Front flex", flexBack: "Back flex", other: "Other" };
 
 type Scope = "all" | Angle;
 type Order = "alternate" | "grouped";
@@ -34,7 +34,8 @@ function buildSlides(photos: LocalProgressPhoto[], scope: Scope, order: Order): 
   for (const p of sorted) (byDay.get(dayKey(p.takenAt)) ?? byDay.set(dayKey(p.takenAt), []).get(dayKey(p.takenAt))!).push(p);
   const out: LocalProgressPhoto[] = [];
   for (const [, items] of byDay) {
-    items.sort((a, b) => ANGLE_ORDER.indexOf(a.angle as Angle) - ANGLE_ORDER.indexOf(b.angle as Angle) || a.takenAt.localeCompare(b.takenAt));
+    const ord = (a: string) => { const i = ANGLE_ORDER.indexOf(a as Angle); return i < 0 ? 99 : i; };
+    items.sort((a, b) => ord(a.angle) - ord(b.angle) || a.takenAt.localeCompare(b.takenAt));
     out.push(...items);
   }
   return out;
@@ -100,8 +101,8 @@ export default function PhotoPresent({ photos, onClose, onView }: {
       let gains: [number, number, number] | null = null;
       if (ref && curA) {
         const [cs, rs] = await Promise.all([
-          subjectStats(cur.photoData, curA.box),
-          subjectStats(ref.src, ref.a.box),
+          subjectStats(cur.photoData, curA.tone),
+          subjectStats(ref.src, ref.a.tone),
         ]);
         if (cs && rs) gains = rgbGain(cs, rs);
       }
@@ -160,8 +161,8 @@ export default function PhotoPresent({ photos, onClose, onView }: {
         let gains: [number, number, number] | null = null;
         if (ref && curA) {
           const [cs, rs] = await Promise.all([
-            subjectStats(p.photoData, curA.box),
-            subjectStats(ref.src, ref.a.box),
+            subjectStats(p.photoData, curA.tone),
+            subjectStats(ref.src, ref.a.tone),
           ]);
           if (cs && rs) gains = rgbGain(cs, rs);
         }

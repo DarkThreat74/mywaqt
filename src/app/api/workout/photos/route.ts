@@ -8,7 +8,7 @@ import { isValidUUID } from "@/lib/validation";
 export const dynamic = "force-dynamic";
 
 const MAX_PHOTO_CHARS = 2_000_000; // ~1.5MB binary — 1920px webp q0.9 headroom
-const ANGLES = new Set(["front", "side", "back", "other"]);
+const ANGLES = new Set(["front", "side", "back", "flexFront", "flexBack", "other"]);
 
 // GET /api/workout/photos — metadata + pose only; photoData is heavy, so the
 // list endpoint strips it. Clients fetch the full row via ?withData=1&id=…

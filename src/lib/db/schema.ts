@@ -1648,7 +1648,7 @@ export const workoutPhotos = pgTable('workout_photos', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   takenAt: timestamp('taken_at', { withTimezone: true }).defaultNow().notNull(),
-  angle: text('angle').notNull(), // front | side | back | other
+  angle: text('angle').notNull(), // front | side | back | flexFront | flexBack | other
   weightKg: numeric('weight_kg', { precision: 7, scale: 2 }),
   note: text('note'),
   photoData: text('photo_data').notNull(),

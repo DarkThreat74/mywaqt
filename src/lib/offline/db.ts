@@ -213,7 +213,7 @@ export interface LocalWorkoutSet {
 export interface LocalProgressPhoto {
   id: string;
   takenAt: string;
-  angle: "front" | "side" | "back" | "other";
+  angle: "front" | "side" | "back" | "flexFront" | "flexBack" | "other";
   weightKg?: number | null;
   note?: string | null;
   photoData: string; // data URL — downscaled ~1280px webp

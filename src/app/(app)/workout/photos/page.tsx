@@ -13,9 +13,9 @@ import PhotoPresent from "@/components/workout/PhotoPresent";
 
 const GuidedCamera = dynamic(() => import("@/components/workout/GuidedCamera"), { ssr: false });
 
-const ANGLES = ["front", "side", "back"] as const;
+const ANGLES = ["front", "side", "back", "flexFront", "flexBack"] as const;
 type Angle = (typeof ANGLES)[number];
-const ANGLE_LABEL: Record<Angle, string> = { front: "Front", side: "Side", back: "Back" };
+const ANGLE_LABEL: Record<Angle, string> = { front: "Front", side: "Side", back: "Back", flexFront: "Front flex", flexBack: "Back flex" };
 const ANGLE_GUIDE: Record<Angle, { what: string; tip: string }> = {
   front: {
     what: "Stand square to the camera, arms relaxed at your sides, feet shoulder-width.",
@@ -28,6 +28,14 @@ const ANGLE_GUIDE: Record<Angle, { what: string; tip: string }> = {
   back: {
     what: "Back to the camera, same relaxed stance as the front shot.",
     tip: "This tracks back width, the waist taper and rear delts.",
+  },
+  flexFront: {
+    what: "Face the camera — front double-biceps: elbows out to the sides at shoulder height, fists up, squeeze everything.",
+    tip: "The flexed front tracks arm peaks, lat spread and shoulder cap width — the shot where progress actually shows.",
+  },
+  flexBack: {
+    what: "Back to the camera — same double-biceps arm position, squeeze lats, rear delts and glutes.",
+    tip: "The flexed back tracks thickness and the V-taper from behind — rear delts and lat insertions only show here.",
   },
 };
 

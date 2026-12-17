@@ -399,7 +399,7 @@ export function scorePose(target: AnyPose, current: AnyPose): number {
 // Built-in targets (normalized space: mid-hip origin, torso = 1 unit,
 // y grows downward so shoulders are negative). Approximate relaxed stances —
 // a prior photo of the user's own pose always beats these.
-export const DEFAULT_POSES: Record<"front" | "side" | "back", KeyPose> = {
+export const DEFAULT_POSES: Record<"front" | "side" | "back" | "flexFront" | "flexBack", KeyPose> = {
   // NOTE: x is mirrored vs a viewer's perspective — landmark "L" joints sit
   // on image-right for a front-facing person, which is what facingness()
   // checks. Getting this wrong caps first-time users below the threshold.
@@ -420,6 +420,20 @@ export const DEFAULT_POSES: Record<"front" | "side" | "back", KeyPose> = {
   back: {
     nose: [0, -1.6], shL: [-0.45, -1.02], shR: [0.45, -1.02],
     elL: [-0.66, -0.5], elR: [0.66, -0.5], wrL: [-0.72, 0.02], wrR: [0.72, 0.02],
+    hipL: [-0.16, -0.02], hipR: [0.16, -0.02],
+    kneeL: [-0.2, 0.95], kneeR: [0.2, 0.95], ankL: [-0.24, 1.95], ankR: [0.24, 1.95],
+  },
+  // Front double-biceps: upper arms out to ~shoulder height, fists up.
+  flexFront: {
+    nose: [0, -1.62], shL: [0.45, -1.02], shR: [-0.45, -1.02],
+    elL: [0.88, -0.98], elR: [-0.88, -0.98], wrL: [0.8, -1.5], wrR: [-0.8, -1.5],
+    hipL: [0.16, -0.02], hipR: [-0.16, -0.02],
+    kneeL: [0.2, 0.95], kneeR: [-0.2, 0.95], ankL: [0.24, 1.95], ankR: [-0.24, 1.95],
+  },
+  // Back double-biceps — same arm position, back to camera (x mirrored).
+  flexBack: {
+    nose: [0, -1.6], shL: [-0.45, -1.02], shR: [0.45, -1.02],
+    elL: [-0.88, -0.98], elR: [0.88, -0.98], wrL: [-0.8, -1.5], wrR: [0.8, -1.5],
     hipL: [-0.16, -0.02], hipR: [0.16, -0.02],
     kneeL: [-0.2, 0.95], kneeR: [0.2, 0.95], ankL: [-0.24, 1.95], ankR: [0.24, 1.95],
   },
