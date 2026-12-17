@@ -86,6 +86,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
   const zoomRef = useRef(1);
   useEffect(() => { zoomRef.current = zoom; }, [zoom]);
   const alignSince = useRef(0);
+  const moveN = useRef(0);
   const capturing = useRef(false);
   const alignedRef = useRef(false);
   // Props that can change after mount (prior photo loads async) — read via refs
@@ -278,12 +279,36 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
     const JOINT_KEYS = ["nose","shL","shR","elL","elR","wrL","wrR","hipL","hipR","kneeL","kneeR","ankL","ankR"] as const;
     // One filter per joint coordinate — 2D normalized coords and 3D meters
     // share similar magnitudes (~0.5), so one parameter set serves both.
+    // Countdown timing — 450ms to declare alignment, then 3-2-1 pace, shot
+    // at 2.3s total. Longer than the old 1.4s because the countdown itself
+    // is the point: it proves the pose is actually held, not just grazed.
+    const CAPTURE_MS = 2300;
+    let cdStage = 0;
     // Voice directions — the camera is usually propped across the room with
     // the rear lens on you, so spoken cues matter more than on-screen text.
     // Throttled: a hint speaks on change, repeats only after 6s unchanged,
     // and never stacks more often than every 2.4s.
     let lastSpeakAt = 0;
     let lastSpoke = "";
+    // Pick the most natural voice the device offers — neural/natural voices
+    // first, then known-good OS defaults, then any local English voice.
+    // getVoices() is often empty on the first call; voiceschanged refills it.
+    let voice: SpeechSynthesisVoice | null = null;
+    const pickVoice = () => {
+      try {
+        const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
+        voice = vs.find((v) => /natural|neural|online/i.test(v.name))
+          ?? vs.find((v) => /google us english/i.test(v.name))
+          ?? vs.find((v) => /samantha|zira|aria|jenny/i.test(v.name))
+          ?? vs.find((v) => v.localService)
+          ?? vs[0]
+          ?? null;
+      } catch { /* keep default */ }
+    };
+    try {
+      pickVoice();
+      speechSynthesis.addEventListener?.("voiceschanged", pickVoice);
+    } catch { /* no voice support */ }
     const speak = (text: string, force = false) => {
       if (!voiceOnRef.current || typeof speechSynthesis === "undefined") return;
       const now = performance.now();
@@ -295,7 +320,8 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       try {
         speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.rate = 1.05; u.volume = 0.95;
+        if (voice) u.voice = voice;
+        u.rate = 1.0; u.pitch = 1.0; u.volume = 0.95;
         speechSynthesis.speak(u);
       } catch { /* no voice support */ }
     };
@@ -318,6 +344,9 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
 
     const loop = () => {
       if (cancelled) return;
+      // Frozen preview up — stop detecting entirely (saves CPU/battery and
+      // prevents any scoring behind the overlay) until Retake clears it.
+      if (previewRef.current) { raf = requestAnimationFrame(loop); return; }
       if (video.readyState >= 2) {
         // Autoplay can be blocked until a user gesture — keep retrying.
         if (video.paused && performance.now() - lastPlayTry > 1000) {
@@ -370,6 +399,7 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
         if (!k) {
             drawFrameGuide();
             alignSince.current = 0;
+            cdStage = 0;
             setWorstHint(null);
             setHoldPct((p) => (p !== 0 ? 0 : p));
             // Clear the readout too — a stale "60% match" over an empty frame
@@ -427,20 +457,31 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
               if (!alignSince.current) alignSince.current = performance.now();
               const held = performance.now() - alignSince.current;
               setHoldPct((p) => {
-                const v = Math.min(1, held / 1400);
+                const v = Math.min(1, held / CAPTURE_MS);
                 return Math.abs(p - v) > 0.03 ? v : p;
               });
               if (held > 450 && !alignedRef.current) { setAligned(true); alignedRef.current = true; speak("Hold still", true); }
-              // Hold the pose ~1.4s and the shutter fires itself — tapping a
-              // button moves the phone and ruins the alignment it just earned.
-              if (held > 1400 && !capturing.current) { speak("Got it", true); captureRef.current(); }
+              // Spoken countdown — "three… two… one" then the shutter fires
+              // itself. Breaking the pose mid-countdown resets it and calls
+              // the move out loud.
+              const stage = held > 1900 ? 3 : held > 1300 ? 2 : held > 700 ? 1 : 0;
+              if (stage > cdStage && alignedRef.current) {
+                cdStage = stage;
+                speak(["", "Three", "Two", "One"][stage], true);
+              }
+              if (held > CAPTURE_MS && !capturing.current) { speak("Got it", true); captureRef.current(); }
             } else {
-              alignSince.current = 0;
-              setHoldPct((p) => (p !== 0 ? 0 : p));
               // Hysteresis: "aligned" only drops 8 points below the entry
               // threshold — at the boundary the score hovers and without a
               // deadband the shutter would strobe locked/unlocked.
               const dropped = s < thr - 8 || !!frameHint;
+              if (dropped && alignedRef.current) {
+                moveN.current += 1;
+                speak(moveN.current > 1 ? "You moved again — hold the pose" : "You moved — hold the pose", true);
+              }
+              alignSince.current = 0;
+              cdStage = 0;
+              setHoldPct((p) => (p !== 0 ? 0 : p));
               if (dropped && alignedRef.current) { setAligned(false); alignedRef.current = false; }
             }
             // Both poses are torso-normalized around mid-hip, so the target
@@ -472,7 +513,22 @@ export default function GuidedCamera({ angle, targetPose, targetWorldPose, perso
       const scale = Math.min(1, 1920 / Math.max(cw, ch));
       const out = document.createElement("canvas");
       out.width = Math.round(cw * scale); out.height = Math.round(ch * scale);
-      out.getContext("2d")!.drawImage(video, sx, sy, cw, ch, 0, 0, out.width, out.height);
+      const outCtx = out.getContext("2d")!;
+      outCtx.drawImage(video, sx, sy, cw, ch, 0, 0, out.width, out.height);
+      // Timestamp burned into the saved frame — progress photos must prove
+      // their date. Subtle pill bottom-left, same as the timelapse export.
+      const stamp = new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      const fs = Math.max(14, Math.round(out.width * 0.022));
+      outCtx.font = `600 ${fs}px system-ui, sans-serif`;
+      const tw = outCtx.measureText(stamp).width;
+      const padX = fs * 0.7, padY = fs * 0.55, bx = padX * 0.7, by = out.height - padY - fs * 1.15;
+      outCtx.fillStyle = "rgba(0,0,0,0.55)";
+      outCtx.beginPath();
+      outCtx.roundRect(bx, by, tw + padX * 2, fs + padY * 2, fs * 0.4);
+      outCtx.fill();
+      outCtx.fillStyle = "#fff";
+      outCtx.textBaseline = "middle";
+      outCtx.fillText(stamp, bx + padX, by + fs / 2 + padY);
       // WebP q0.9 — ~40% smaller than JPEG at this quality; fall back if unsupported.
       const webp = out.toDataURL("image/webp", 0.9);
       const mime = webp.startsWith("data:image/webp") ? "image/webp" : "image/jpeg";

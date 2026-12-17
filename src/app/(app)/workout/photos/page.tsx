@@ -313,7 +313,9 @@ export default function PhotosPage() {
             {saving ? (
               <div className="grid aspect-[3/4] place-items-center rounded-2xl text-xs" style={{ backgroundColor: "var(--color-paper-2)", color: "var(--color-ink-muted)" }}>Saving…</div>
             ) : (
-              <GuidedCamera angle={angle} targetPose={targetPose} targetWorldPose={priorWorldPose} personalTarget={!!(priorPose || priorWorldPose)} ghostImage={ghost} onCapture={(r) => void onCapture(r)} onCancel={() => setStep(null)} />
+              // key forces a clean remount per angle — camera, preview and
+              // countdown state must never carry across shots.
+              <GuidedCamera key={angle} angle={angle} targetPose={targetPose} targetWorldPose={priorWorldPose} personalTarget={!!(priorPose || priorWorldPose)} ghostImage={ghost} onCapture={(r) => void onCapture(r)} onCancel={() => setStep(null)} />
             )}
           </div>
         </div>
