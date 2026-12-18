@@ -13,6 +13,7 @@ import {
   type AyahIndex, type LastPos, type Loc, type Plan,
 } from "./plan";
 import { pauseQt, qtBorrowed, qtOrb, qtPost, qtState, qtTake, resumeQt, startQt, stopQt, subscribeQt, teardownQt, warmQt } from "./session";
+import { tailOf, type MutashabihFamily } from "@/lib/mutashabih";
 
 /**
  * Quran Tester — recite anywhere in the Quran; the app follows you on a real
@@ -159,6 +160,7 @@ type PageDivZone = { w1: number; w2: number; altS: number; altA: number };
 const MushafPageView = memo(function MushafPageView({
   p, data, fontReady, bsmlReady, failed, interactive, cursor, suspects, confirmed,
   diversions, jump, pin, divZones, lockFx, memorize, covSnap, revealed,
+  muta, showMuta,
   onWordTap, onMarkManual, onRetry,
 }: {
   p: number;
@@ -178,6 +180,8 @@ const MushafPageView = memo(function MushafPageView({
   memorize: boolean;
   covSnap: Set<string>;
   revealed: Set<string>;
+  muta: Map<string, MutashabihFamily[]>;
+  showMuta: boolean;
   onWordTap: (s: number, a: number, w: number) => void;
   onMarkManual: (s: number, a: number, w: number) => void;
   onRetry: (p: number) => void;
@@ -203,6 +207,10 @@ const MushafPageView = memo(function MushafPageView({
     const dz = divZones.get(`${s}:${a}`);
     if (dz && w >= dz.w1 && w <= dz.w2)
       return { ...bridge, boxShadow: "inset 0 -2px 0 color-mix(in oklab, var(--color-accent) 65%, transparent)" } as const;
+    // Look-alike āyah — a quiet 1px rule under the whole verse so it reads
+    // as "this āyah exists elsewhere", never competing with wavy flags.
+    if (showMuta && muta.has(`${s}:${a}`))
+      return { ...bridge, boxShadow: "inset 0 -1px 0 color-mix(in oklab, var(--color-accent) 40%, transparent)" } as const;
     return undefined;
   };
 
@@ -247,7 +255,7 @@ const MushafPageView = memo(function MushafPageView({
               const hidden = memorize && !coveredAyah && !heard && !revealed.has(key);
               // Tappable words (flags) are real buttons — keyboard + AT need
               // an actual interactive element, not a span with a click.
-              const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`));
+              const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`) || (showMuta && muta.has(`${s}:${a}`)));
               const wordStyle: React.CSSProperties = {
                 ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
                 // Mobile scales by vw; on wide desktop columns the mushaf
@@ -312,6 +320,8 @@ const MushafPageView = memo(function MushafPageView({
     prev.memorize === next.memorize &&
     prev.covSnap === next.covSnap &&
     prev.revealed === next.revealed &&
+    prev.muta === next.muta &&
+    prev.showMuta === next.showMuta &&
     prev.onWordTap === next.onWordTap &&
     prev.onMarkManual === next.onMarkManual &&
     prev.onRetry === next.onRetry;
@@ -403,6 +413,12 @@ export default function QuranTesterClient() {
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewSel, setReviewSel] = useState<{ s: number; a: number } | null>(null); // tapped review row → detail card
+  const [reviewSurah, setReviewSurah] = useState<number | null>(null); // expanded surah in the review drill-down
+  // Look-alike overlay: families per ayah (popover content) + the on/off
+  // pref. Kept in state, not refs — the mushaf renders off these.
+  const [showMuta, setShowMuta] = useState(true);
+  const [mutaFams, setMutaFams] = useState<Map<string, MutashabihFamily[]>>(new Map());
+  const [mutaPop, setMutaPop] = useState<{ s: number; a: number } | null>(null);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [bookmarks, setBookmarks] = useState<{ id: string; page: number; label: string; t: number }[]>([]);
   const [bmLabel, setBmLabel] = useState("");
@@ -486,8 +502,9 @@ export default function QuranTesterClient() {
     try {
       localStorage.setItem("qt:anchor-mode", anchorMode);
       localStorage.setItem("qt:view-mode", viewMode);
+      localStorage.setItem("qt:show-muta", showMuta ? "1" : "0");
     } catch {}
-  }, [anchorMode, viewMode]);
+  }, [anchorMode, viewMode, showMuta]);
 
   // Escape dismisses the topmost open overlay — hand-rolled sheets with no
   // keyboard path trap keyboard users. Checked in stacking order; only one
@@ -498,6 +515,7 @@ export default function QuranTesterClient() {
       if (micHelp) setMicHelp(false);
       else if (pickerOpen) setPickerOpen(false);
       else if (verifyOpen) setVerifyOpen(false);
+      else if (mutaPop) setMutaPop(null);
       else if (reviewSel) setReviewSel(null);
       else if (reviewOpen) setReviewOpen(false);
       else if (bookmarksOpen) setBookmarksOpen(false);
@@ -507,7 +525,7 @@ export default function QuranTesterClient() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, reviewSel, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
+  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, reviewSel, reviewSurah, mutaPop, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
 
   function addBookmark() {
     const label = bmLabel.trim();
@@ -644,17 +662,22 @@ export default function QuranTesterClient() {
     fetchSurahMeta();
     // Look-alike index (shared with the Mutashabihat game) — one small JSON,
     // best-effort: tracking works without it, just less skeptically.
-    loadMutashabihat().then((raw) => (Array.isArray(raw) ? raw : [])).then((fams: { instances?: { s: number; a: number }[] }[]) => {
+    loadMutashabihat().then((raw) => (Array.isArray(raw) ? raw : [])).then((fams: MutashabihFamily[]) => {
       const m = new Map<string, Set<string>>();
+      const famMap = new Map<string, MutashabihFamily[]>();
       for (const f of Array.isArray(fams) ? fams : []) {
         const keys = (f.instances ?? []).map((i) => `${i.s}:${i.a}`);
         for (const k of keys) {
           const s = m.get(k) ?? new Set<string>();
           for (const o of keys) if (o !== k) s.add(o);
           m.set(k, s);
+          const fl = famMap.get(k) ?? [];
+          fl.push(f);
+          famMap.set(k, fl);
         }
       }
       mutaRef.current = m;
+      setMutaFams(famMap);
     }).catch(() => {});
     engineInstalled()
       .then((ok) => {
@@ -681,6 +704,7 @@ export default function QuranTesterClient() {
         setPlan(loadPlan());
         if (localStorage.getItem("qt:view-mode") === "listener") setViewMode("listener");
         if (localStorage.getItem("qt:anchor-mode") === "follow") setAnchorMode("follow");
+        if (localStorage.getItem("qt:show-muta") === "0") setShowMuta(false);
         setBookmarks(loadBookmarks());
         syncBookmarks().then(setBookmarks).catch(() => {});
       } catch { /* storage unavailable */ }
@@ -757,6 +781,28 @@ export default function QuranTesterClient() {
     const t = setTimeout(() => document.querySelector(sel)?.scrollIntoView({ block: "center" }), 350); // retry after a page swap renders
     return () => clearTimeout(t);
   }, [loc, listen]);
+
+  // Screen must not sleep mid-recitation — a dozing screen kills the mic
+  // on some devices and always loses your place. WakeLock releases itself
+  // on tab-hide, so re-acquire when the page comes back.
+  useEffect(() => {
+    if (listen !== "listening") return;
+    let lock: { release(): Promise<void> } | null = null;
+    let dead = false;
+    const acquire = () => {
+      const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock;
+      if (!wl) return;
+      wl.request("screen").then((s) => { if (dead) void s.release(); else lock = s; }).catch(() => {});
+    };
+    acquire();
+    const onVis = () => { if (document.visibilityState === "visible" && !lock) acquire(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      dead = true;
+      document.removeEventListener("visibilitychange", onVis);
+      if (lock) void lock.release().catch(() => {});
+    };
+  }, [listen]);
 
 
   const spanOrd = (l: Loc) => ixRef.current?.ord.get(keyOf(l)) ?? -1;
@@ -1805,7 +1851,9 @@ export default function QuranTesterClient() {
     // A diversion-marked ayah (jumped here this session) can be confirmed
     // into a real red mistake on tap — keep the tapped word, not w:0, or the
     // whole ayah goes red instead of the word you meant.
-    if (diversions.has(`${s}:${a}`)) setPending({ s, a, w, kind: "diversion" });
+    if (diversions.has(`${s}:${a}`)) { setPending({ s, a, w, kind: "diversion" }); return; }
+    // Look-alike āyah — single tap lists every twin and where it diverges.
+    if (showMuta && mutaFams.has(`${s}:${a}`)) setMutaPop({ s, a });
   }
 
   /** Confirm/dismiss for BOTH the live banner and the verify sheet — same
@@ -2410,15 +2458,15 @@ export default function QuranTesterClient() {
                 so a rightward drag pulls the next page in */}
             {page < PAGE_COUNT && (
               <div className="absolute inset-0" style={{ transform: "translateX(-100%)" }}>
-                <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
+                <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
-            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
+            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
             {/* PREV page waits off the RIGHT edge — a left swipe pulls the
                 page you already read back in */}
             {page > 1 && (
               <div className="absolute inset-0" style={{ transform: "translateX(100%)" }}>
-                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
+                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
           </div>
@@ -2503,6 +2551,8 @@ export default function QuranTesterClient() {
           }}
           onClose={() => setPlanOpen(false)}
           onSave={(p) => { savePlan(p); setPlan(p); setPlanOpen(false); setDayDone(isDayDone(todayKey())); }}
+          showMuta={showMuta}
+          onShowMuta={setShowMuta}
         />
       )}
 
@@ -2977,24 +3027,55 @@ export default function QuranTesterClient() {
             ) : (
               <div className="mt-3">
                 {(() => {
-                  // One row per āyah — the word itself is the content, not
-                  // "word 3–5" indices you can't picture.
-                  const groups = new Map<string, { s: number; a: number; items: { w: number; kind: string; m: Mistake }[] }>();
+                  // Surah → āyah → words: a flat list of "Al-Baqarah 2:24"
+                  // rows gets long fast; one expandable row per surah keeps
+                  // the sheet short and answers "where do I keep slipping".
+                  const byAyah = new Map<string, { s: number; a: number; items: { w: number; kind: string; m: Mistake }[] }>();
                   for (const m of confirmed.values()) {
                     const gk = `${m.surah}:${m.ayah}`;
-                    const g = groups.get(gk) ?? { s: m.surah, a: m.ayah, items: [] };
+                    const g = byAyah.get(gk) ?? { s: m.surah, a: m.ayah, items: [] };
                     g.items.push({ w: m.word, kind: m.kind, m });
-                    groups.set(gk, g);
+                    byAyah.set(gk, g);
                   }
-                  return [...groups.values()].map((g) => (
-                    <ReviewAyahRow
-                      key={`${g.s}:${g.a}`}
-                      s={g.s} a={g.a} items={g.items}
-                      surahName={surahName}
-                      loadWords={ayahWords}
-                      onOpen={() => setReviewSel({ s: g.s, a: g.a })}
-                      onClear={() => { for (const it of g.items) void deleteMistake(it.m); }}
-                    />
+                  const bySurah = new Map<number, typeof byAyah extends Map<string, infer G> ? G[] : never>();
+                  for (const g of byAyah.values()) {
+                    const list = bySurah.get(g.s) ?? [];
+                    list.push(g);
+                    bySurah.set(g.s, list);
+                  }
+                  const surahs = [...bySurah.entries()]
+                    .map(([s, gs]) => ({ s, gs: gs.sort((x, y) => x.a - y.a), n: gs.reduce((acc, g) => acc + g.items.length, 0) }))
+                    .sort((x, y) => y.n - x.n || x.s - y.s);
+                  return surahs.map(({ s, gs, n }) => (
+                    <div key={s}>
+                      <button
+                        onClick={() => setReviewSurah((cur) => (cur === s ? null : s))}
+                        className="flex w-full items-baseline justify-between gap-2 border-b py-3 text-left"
+                        style={{ borderColor: "var(--color-paper-3)" }}
+                        aria-expanded={reviewSurah === s}
+                      >
+                        <span className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+                          {s}. {surahName(s)}
+                        </span>
+                        <span className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
+                          {n} mark{n === 1 ? "" : "s"} · {gs.length} āyah{gs.length === 1 ? "" : "s"} {reviewSurah === s ? "▲" : "▼"}
+                        </span>
+                      </button>
+                      {reviewSurah === s && (
+                        <div className="border-b pl-3" style={{ borderColor: "var(--color-paper-3)" }}>
+                          {gs.map((g) => (
+                            <ReviewAyahRow
+                              key={`${g.s}:${g.a}`}
+                              s={g.s} a={g.a} items={g.items}
+                              surahName={surahName}
+                              loadWords={ayahWords}
+                              onOpen={() => setReviewSel({ s: g.s, a: g.a })}
+                              onClear={() => { for (const it of g.items) void deleteMistake(it.m); }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   ));
                 })()}
               </div>
@@ -3054,6 +3135,71 @@ export default function QuranTesterClient() {
               >
                 Clear
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Look-alike sheet — every twin of the tapped āyah: the shared
+          fragment, then one row per twin with its divergent tail so you see
+          whether it keeps the same ending or breaks away. */}
+      {mutaPop && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)" }}
+          onClick={() => setMutaPop(null)}
+        >
+          <div
+            role="dialog" aria-modal="true" aria-label="Look-alike verses"
+            className="qt-sheet max-h-[70dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5"
+            style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full" style={{ backgroundColor: "var(--color-paper-3)" }} />
+            <h2 className="text-base font-bold" style={{ color: "var(--color-ink)" }}>
+              Look-alikes of {surahName(mutaPop.s)} {mutaPop.s}:{mutaPop.a}
+            </h2>
+            <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+              This wording shows up elsewhere — tap a twin to open it on the page.
+            </p>
+            <div className="mt-3 space-y-4">
+              {(mutaFams.get(`${mutaPop.s}:${mutaPop.a}`) ?? []).map((fam, fi) => (
+                <div key={fi}>
+                  <p dir="rtl" className="text-[1.05rem] leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>
+                    {fam.frag}
+                  </p>
+                  <div className="mt-1.5 border-t" style={{ borderColor: "var(--color-paper-3)" }}>
+                    {fam.instances
+                      .filter((inst) => !(inst.s === mutaPop.s && inst.a === mutaPop.a))
+                      .map((inst) => {
+                        const tail = tailOf(inst);
+                        const sameEnding = tail === "—end of the ayah—";
+                        return (
+                          <button
+                            key={`${inst.s}:${inst.a}`}
+                            onClick={() => { goToAyah(inst.s, inst.a); setMutaPop(null); }}
+                            className="block w-full border-b py-2.5 text-left last:border-b-0"
+                            style={{ borderColor: "var(--color-paper-3)" }}
+                          >
+                            <span className="flex items-baseline justify-between gap-2">
+                              <span className="text-xs font-semibold" style={{ color: "var(--color-ink)" }}>
+                                {surahName(inst.s)} {inst.s}:{inst.a}
+                              </span>
+                              <span className="text-[10px]" style={{ color: sameEnding ? "var(--color-accent)" : "var(--color-ink-muted)" }}>
+                                {sameEnding ? "same ending" : "different ending"}
+                              </span>
+                            </span>
+                            {!sameEnding && (
+                              <span dir="rtl" className="mt-0.5 block truncate text-sm" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink-muted)" }}>
+                                …{tail}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -3252,7 +3398,7 @@ function pct(dl: { done: number; total: number }) {
 
 /* ── Goal settings sheet ── */
 function PlanSheet({
-  plan, loc, anchorMode, onAnchorMode, onClose, onSave, engine,
+  plan, loc, anchorMode, onAnchorMode, onClose, onSave, engine, showMuta, onShowMuta,
 }: {
   plan: Plan | null;
   loc: { surah: number; ayah: number } | null;
@@ -3261,6 +3407,8 @@ function PlanSheet({
   onClose: () => void;
   onSave: (p: Plan | null) => void;
   engine?: ReactNode;
+  showMuta: boolean;
+  onShowMuta: (v: boolean) => void;
 }) {
   const [kind, setKind] = useState<Plan["kind"]>(plan?.kind ?? "daily");
   const [amount, setAmount] = useState(plan?.amount ?? 2);
@@ -3353,6 +3501,27 @@ function PlanSheet({
           {anchorMode === "hold"
             ? "If you switch passages, the app keeps your place pinned and alerts you until you recite back or tap “Continue here” — strict testing, no silent wandering."
             : "The app follows wherever you recite. Switching passages chimes once, then that spot becomes your new track."}
+        </p>
+
+        <div className={row}>
+          <span className={label} style={{ color: "var(--color-ink)" }}>Look-alike verses</span>
+          <button
+            onClick={() => onShowMuta(!showMuta)}
+            className="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+            style={{ backgroundColor: showMuta ? "var(--color-accent)" : "var(--color-paper-3)" }}
+            aria-label="Toggle look-alike verse markings"
+            aria-pressed={showMuta}
+          >
+            <span
+              className="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform"
+              style={{ left: showMuta ? "18px" : "2px" }}
+            />
+          </button>
+        </div>
+        <p className="-mt-1 pb-1 text-[10px] leading-snug" style={{ color: "var(--color-ink-muted)" }}>
+          {showMuta
+            ? "Āyāt whose wording appears elsewhere get a thin underline — tap one to see every twin and whether it keeps the same ending."
+            : "Look-alike markings are hidden."}
         </p>
 
         <div className={row}>
