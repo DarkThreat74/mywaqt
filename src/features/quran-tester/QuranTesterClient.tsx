@@ -787,12 +787,16 @@ export default function QuranTesterClient() {
   // on tab-hide, so re-acquire when the page comes back.
   useEffect(() => {
     if (listen !== "listening") return;
-    let lock: { release(): Promise<void> } | null = null;
+    let lock: { release(): Promise<void>; onrelease: (() => void) | null } | null = null;
     let dead = false;
     const acquire = () => {
-      const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock;
+      const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void>; onrelease: (() => void) | null }> } }).wakeLock;
       if (!wl) return;
-      wl.request("screen").then((s) => { if (dead) void s.release(); else lock = s; }).catch(() => {});
+      wl.request("screen").then((s) => {
+        if (dead) { void s.release(); return; }
+        s.onrelease = () => { lock = null; };
+        lock = s;
+      }).catch(() => {});
     };
     acquire();
     const onVis = () => { if (document.visibilityState === "visible" && !lock) acquire(); };
@@ -800,7 +804,7 @@ export default function QuranTesterClient() {
     return () => {
       dead = true;
       document.removeEventListener("visibilitychange", onVis);
-      if (lock) void lock.release().catch(() => {});
+      if (lock) { lock.onrelease = null; void lock.release().catch(() => {}); }
     };
   }, [listen]);
 
@@ -3017,8 +3021,8 @@ export default function QuranTesterClient() {
               Confirmed mistakes and peeked words — your weak spots.
             </p>
             <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
-              Tap an āyah to see its flags · double-tap a row to clear it ·
-              double-tap a word on the page to mark/unmark it.
+              Tap a surah to expand its āyāt · tap an āyah for its flags ·
+              double-tap an āyah row to clear it · double-tap a word on the page to mark/unmark it.
             </p>
             {confirmed.size === 0 ? (
               <p className="mt-6 text-center text-sm" style={{ color: "var(--color-ink-muted)" }}>
