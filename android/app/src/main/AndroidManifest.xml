@@ -57,6 +57,15 @@
                 android:resource="@xml/salah_shield_config" />
         </service>
 
+        <!-- Quran Tester background listening: mic-type FGS keeps the
+             WebView's capture alive when the app is backgrounded (Android
+             12+ kills it otherwise) and owns the floating "listening" chip
+             drawn with TYPE_APPLICATION_OVERLAY. -->
+        <service
+            android:name=".ReciteOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -92,6 +101,12 @@
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Floating "listening" chip over other apps — user grants via
+         Settings → Display over other apps; the service degrades to
+         notification-only without it. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Salah Shield: per-app usage stats (screen-time insights). Signature-level —

@@ -435,6 +435,7 @@ export default function QuranTesterClient() {
   // until you return or accept the new spot. Persisted — works with no goal.
   const [anchorMode, setAnchorMode] = useState<"follow" | "hold">("hold");
   const anchorModeRef = useRef(anchorMode);
+  const viewModeRef = useRef(viewMode);
   const [dayDone, setDayDone] = useState(false);
   const ixRef = useRef<AyahIndex | null>(null);
   const covRef = useRef<Set<string>>(new Set());
@@ -493,6 +494,7 @@ export default function QuranTesterClient() {
     suspectsRef.current = suspects;
     pinRef.current = pin;
     anchorModeRef.current = anchorMode;
+    viewModeRef.current = viewMode;
   });
 
   // Persisted prefs — was inside the unconditional sync effect, so two sync
@@ -1614,9 +1616,12 @@ export default function QuranTesterClient() {
       const wDisp = (ev.word_index as number) + 1;
       wordIdxRef.current = wDisp;
       paintLiveWord(s, a, wDisp);
-      // React only needs the word when the ayah changes; the fast path above
-      // paints movement without rerendering the surrounding Quran UI.
-      if (ayahChanged) setWordIdx(wDisp);
+      // In mushaf view the fast DOM paint above moves the highlight and
+      // React only re-renders on ayah change. The listener strip renders the
+      // current word from state, though — there is no DOM shortcut, so in
+      // listener mode wordIdx must advance per word or the face view's
+      // highlight stays frozen at the ayah's first word.
+      if (ayahChanged || viewModeRef.current === "listener") setWordIdx(wDisp);
       noteHeard(s, a, wDisp, ev.total_words as number);
       // Divergent zone cleared once the cursor is past it — the heads-up
       // was about THAT decision point, not the whole ayah.
@@ -3423,6 +3428,17 @@ function PlanSheet({
   const [startSA, setStartSA] = useState(`${plan?.start.s ?? 1}:${plan?.start.a ?? 1}`);
   const [goalOn, setGoalOn] = useState(plan != null);
   const [layoutMsg, setLayoutMsg] = useState<string | null>(null);
+  // Android-only: the floating "listening" chip needs the display-over-apps
+  // grant; the row hides itself on web where the API doesn't exist.
+  const [overlayPerm, setOverlayPerm] = useState<{ available: boolean; granted: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import("@/lib/recite-overlay-native")
+      .then((m) => m.reciteOverlayPermission())
+      .then((r) => { if (live) setOverlayPerm(r); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   const row = "flex items-center justify-between gap-3 py-2";
   const label = "text-xs font-semibold";
@@ -3527,6 +3543,35 @@ function PlanSheet({
             ? "Āyāt whose wording appears elsewhere get a thin underline — tap one to see every twin and whether it keeps the same ending."
             : "Look-alike markings are hidden."}
         </p>
+
+        {overlayPerm?.available && (
+          <div className={row}>
+            <span className={label} style={{ color: "var(--color-ink)" }}>Floating chip</span>
+            <button
+              onClick={() => {
+                if (!overlayPerm.granted) {
+                  void import("@/lib/recite-overlay-native").then((m) =>
+                    m.requestReciteOverlayPermission().then(() =>
+                      m.reciteOverlayPermission().then((r) => setOverlayPerm(r)).catch(() => {}),
+                    ).catch(() => {}),
+                  );
+                }
+              }}
+              className="rounded-full border px-3 py-1 text-[10px] font-semibold"
+              style={{
+                borderColor: overlayPerm.granted ? "var(--color-paper-3)" : "var(--color-accent)",
+                color: overlayPerm.granted ? "var(--color-ink-muted)" : "var(--color-accent)",
+              }}
+            >
+              {overlayPerm.granted ? "On" : "Allow"}
+            </button>
+          </div>
+        )}
+        {overlayPerm?.available && (
+          <p className="-mt-1 pb-1 text-[10px] leading-snug" style={{ color: "var(--color-ink-muted)" }}>
+            Shows the live “Listening — 2:255” chip over other apps while you recite in the background.
+          </p>
+        )}
 
         <div className={row}>
           <span className={label} style={{ color: "var(--color-ink)" }}>Set a goal</span>

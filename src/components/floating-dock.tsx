@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { BookOpen, Mic, Play, Volume2, X } from "lucide-react";
@@ -61,11 +61,45 @@ export default function FloatingDock() {
   // instead of floating separately (GlobalReciteToast keeps error alerts).
   const qtListen = useSyncExternalStore(subscribeQt, qtState, qtState);
   const [qtFlash, setQtFlash] = useState(false);
+  const [qtLevel, setQtLevel] = useState(0);
+  const [qtLoc, setQtLoc] = useState<{ s: number; a: number } | null>(null);
+  const [qtSnippet, setQtSnippet] = useState<string | null>(null);
+  // Full Quran text for the "what am I on" line — lazy, one fetch for the
+  // app's life, same file the recite coach already caches offline.
+  const quranRef = useRef<Promise<Map<string, string>> | null>(null);
+  const loadQuran = () => {
+    quranRef.current ??= fetch("/data/quran.json")
+      .then((r) => r.json())
+      .then((surs: { s: number; verses: [number, string, string][] }[]) => {
+        const m = new Map<string, string>();
+        for (const su of surs) for (const v of su.verses) m.set(`${su.s}:${v[0]}`, v[1]);
+        return m;
+      });
+    return quranRef.current;
+  };
   useEffect(() => {
+    let levelAt = 0;
     const unsub = subscribeQt((ev) => {
       if (ev.type === "correction" || ev.type === "correction_note") {
         setQtFlash(true);
         setTimeout(() => setQtFlash(false), 2400);
+      } else if (ev.type === "ui-level") {
+        // ~5Hz source throttle downstream too — dock repaints are cheap but
+        // this still fires off React renders during a whole session.
+        const now = Date.now();
+        if (now - levelAt >= 200) { levelAt = now; setQtLevel(Number(ev.value) || 0); }
+      } else if (ev.type === "word_progress") {
+        const s = ev.surah as number, a = ev.ayah as number;
+        setQtLoc((cur) => {
+          if (cur?.s === s && cur?.a === a) return cur;
+          void loadQuran().then((m) => {
+            const t = m.get(`${s}:${a}`);
+            setQtSnippet(t ? t.split(/\s+/).slice(0, 6).join(" ") + " …" : null);
+          }).catch(() => setQtSnippet(null));
+          return { s, a };
+        });
+      } else if (ev.type === "ui-listen" && ev.state === "idle") {
+        setQtLoc(null); setQtSnippet(null); setQtLevel(0);
       }
     });
     return unsub;
@@ -152,19 +186,45 @@ export default function FloatingDock() {
           </button>
         )}
 
-        {/* Quran recitation — tap to return to the tester, × stops */}
+        {/* Quran recitation — live mic-level bars + where it's following;
+            tap returns to the tester, × stops */}
         {showRecite && (
           <>
             <Link
               href="/quran-tester"
-              className={seg}
+              className={`${seg} flex-col !items-start !gap-0.5 py-1`}
               style={{ color: qtFlash ? "#c9a227" : "var(--color-accent)", minHeight: 32 }}
               aria-label={qtFlash ? "Possible mistake — open Quran Tester" : "Reciting — open Quran Tester"}
             >
-              <Mic className={qtListen === "paused" ? "h-3.5 w-3.5" : "h-3.5 w-3.5 animate-pulse"} />
-              <span className="max-w-[5rem] truncate">
-                {qtFlash ? "Mistake?" : qtListen === "paused" ? "Paused" : "Reciting"}
+              <span className="flex items-center gap-1.5">
+                <Mic className={qtListen === "paused" ? "h-3.5 w-3.5" : "h-3.5 w-3.5 animate-pulse"} />
+                {qtListen === "listening" && (
+                  <span className="flex items-end gap-[2px]" aria-hidden>
+                    {[0.25, 0.45, 0.65, 0.85].map((th, i) => (
+                      <span
+                        key={i}
+                        className="w-[3px] rounded-full transition-all duration-150"
+                        style={{
+                          height: qtLevel > th ? 4 + i * 2.5 : 3,
+                          backgroundColor: qtFlash ? "#c9a227" : qtLevel > th ? "var(--color-accent)" : "var(--color-paper-4)",
+                        }}
+                      />
+                    ))}
+                  </span>
+                )}
+                <span className="max-w-[6rem] truncate">
+                  {qtFlash ? "Mistake?" : qtListen === "paused" ? "Paused" : qtLoc ? `${qtLoc.s}:${qtLoc.a}` : "Reciting"}
+                </span>
               </span>
+              {qtSnippet && qtListen === "listening" && (
+                <span
+                  dir="rtl"
+                  className="max-w-[10rem] truncate text-[9px] font-normal leading-tight"
+                  style={{ color: "var(--color-ink-muted)", fontFamily: "var(--font-arabic, serif)" }}
+                >
+                  {qtSnippet}
+                </span>
+              )}
             </Link>
             <button
               onClick={() => void stopQt()}

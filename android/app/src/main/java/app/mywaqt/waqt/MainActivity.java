@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SalahShieldPlugin.class);
         registerPlugin(QiblaSensorPlugin.class);
+        registerPlugin(ReciteOverlayPlugin.class);
         // super.onCreate instantiates the WebView — while Play Store is
         // mid-update of the WebView package that throws
         // MissingWebViewPackageException, and nothing downstream can catch

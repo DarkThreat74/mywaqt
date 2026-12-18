@@ -6,6 +6,10 @@
  */
 
 import { engineAsset, chosenTier } from "./engine";
+import {
+  reciteOverlayAlert, reciteOverlayLoc, reciteOverlayPaused,
+  reciteOverlayStart, reciteOverlayStop,
+} from "@/lib/recite-overlay-native";
 
 export type QtListen = "idle" | "warming" | "listening" | "paused";
 
@@ -400,6 +404,13 @@ function spawnWorker(src: string): Worker {
         if (listen === "warming") {
           listen = "listening";
           armKeepAlive();
+          // native: keep process + show chip (no-op on web). If the overlay
+          // grant is missing the service still runs — say so once.
+          void reciteOverlayStart().then((granted) => {
+            if (granted === false) {
+              emit({ type: "ui-status", message: "Listening continues in background — allow “display over other apps” for the floating chip." });
+            }
+          });
           emit({ type: "ui-status", message: "Listening — recite anywhere in the Quran" });
         }
       } else if (ev.type === "loading_status") {
@@ -465,11 +476,14 @@ function spawnWorker(src: string): Worker {
         if (deferTimer) clearTimeout(deferTimer);
         const outcome = (ev.state as { outcome?: string | null } | undefined)?.outcome;
         if (!outcome) {
+          reciteOverlayAlert(); // chip goes red while a flag is open
           deferTimer = setTimeout(() => {
             deferTimer = null;
             qtPost({ type: "correction-act", action: "review_later" });
           }, 14000);
         }
+      } else if (ev.type === "word_progress") {
+        reciteOverlayLoc(ev.surah as number, ev.ayah as number);
       } else if (ev.type === "stopped" || ev.type === "heard") {
         if (deferTimer) { clearTimeout(deferTimer); deferTimer = null; }
         // Drain finished — safe to retire the worker now (a fixed 3s timer
@@ -810,6 +824,7 @@ if (typeof window !== "undefined") {
 export async function stopQt(): Promise<void> {
   const wasActive = listen !== "idle";
   disarmKeepAlive();
+  void reciteOverlayStop();
   if (!isBorrowed()) {
     // Flush the batched-but-unsent tail (up to ~100ms — the end of the last
     // word) BEFORE stop, else the last syllable is never judged. Borrowed
@@ -873,6 +888,7 @@ export async function pauseQt(): Promise<void> {
     } catch {}
   }
   emit({ type: "ui-listen", state: "paused" });
+  reciteOverlayPaused(true);
 }
 
 export async function resumeQt(): Promise<void> {
@@ -880,6 +896,7 @@ export async function resumeQt(): Promise<void> {
   try { await audio.ctx.resume(); } catch {}
   listen = "listening";
   armKeepAlive(); // re-request the wake lock — paused released it
+  reciteOverlayPaused(false);
   emit({ type: "ui-listen", state: "listening" });
 }
 
