@@ -16,7 +16,7 @@ import { isNativeApp, getPlatform } from "./native-bridge";
 
 interface ReciteOverlayHandle {
   start(): Promise<{ started: boolean; overlay: boolean }>;
-  update(o: { text?: string; sub?: string; state?: string }): Promise<unknown>;
+  update(o: { text?: string; sub?: string; state?: string; level?: number }): Promise<unknown>;
   stop(): Promise<unknown>;
   hasOverlayPermission(): Promise<{ granted: boolean }>;
   requestOverlayPermission(): Promise<unknown>;
@@ -30,6 +30,7 @@ let locText = "";
 let lastSub = "";
 let lastState = "ok";
 let lastPushAt = 0;
+let lastLevelPushAt = 0;
 
 async function getPlugin(): Promise<ReciteOverlayHandle | null> {
   if (!isNativeApp() || getPlatform() !== "android") return null;
@@ -44,15 +45,29 @@ async function getPlugin(): Promise<ReciteOverlayHandle | null> {
   return plugin;
 }
 
+// quran.json is deliberately not an engine asset (install size) — but once
+// fetched online we stash it in its own bucket so the chip/dock snippet works
+// on later offline sessions. Failure still degrades to "no snippet".
+const QURAN_CACHE = "waqt-quran-data-v1";
 let quranP: Promise<Map<string, string>> | null = null;
 function loadQuran(): Promise<Map<string, string>> {
-  quranP ??= fetch("/data/quran.json")
-    .then((r) => r.json())
-    .then((surs: { s: number; verses: [number, string, string][] }[]) => {
-      const m = new Map<string, string>();
-      for (const su of surs) for (const v of su.verses) m.set(`${su.s}:${v[0]}`, v[1]);
-      return m;
-    });
+  quranP ??= (async () => {
+    try {
+      const hit = await caches.open(QURAN_CACHE).then((c) => c.match("/data/quran.json"));
+      if (hit) return hit.json();
+    } catch {}
+    const r = await fetch("/data/quran.json");
+    if (!r.ok) throw new Error(`quran.json ${r.status}`);
+    const clone = r.clone();
+    void caches.open(QURAN_CACHE)
+      .then((c) => c.put("/data/quran.json", clone))
+      .catch(() => {});
+    return r.json();
+  })().then((surs: { s: number; verses: [number, string, string][] }[]) => {
+    const m = new Map<string, string>();
+    for (const su of surs) for (const v of su.verses) m.set(`${su.s}:${v[0]}`, v[1]);
+    return m;
+  });
   return quranP;
 }
 
@@ -103,6 +118,24 @@ export function reciteOverlayAlert(): void {
   if (!running) return;
   lastState = "alert";
   push(true);
+}
+
+/** The open flag resolved (corrected/deferred) — back to green immediately
+ *  instead of waiting for the next word progress. */
+export function reciteOverlayResolved(): void {
+  if (!running || lastState !== "alert") return;
+  lastState = paused ? "paused" : "ok";
+  push(true);
+}
+
+/** Mic level 0–1 for the chip's breathing dot. Throttled ~4Hz — the ui-level
+ *  stream fires per audio frame and the binder shouldn't see most of them. */
+export function reciteOverlayLevel(v: number): void {
+  if (!running || paused) return;
+  const now = Date.now();
+  if (now - lastLevelPushAt < 250) return;
+  lastLevelPushAt = now;
+  void getPlugin().then((p) => p?.update({ level: v }).catch(() => {}));
 }
 
 export function reciteOverlayPaused(isPaused: boolean): void {

@@ -7,7 +7,8 @@
 
 import { engineAsset, chosenTier } from "./engine";
 import {
-  reciteOverlayAlert, reciteOverlayLoc, reciteOverlayPaused,
+  reciteOverlayAlert, reciteOverlayLevel, reciteOverlayLoc, reciteOverlayPaused,
+  reciteOverlayResolved,
   reciteOverlayStart, reciteOverlayStop,
 } from "@/lib/recite-overlay-native";
 
@@ -496,6 +497,8 @@ function spawnWorker(src: string): Worker {
             deferTimer = null;
             qtPost({ type: "correction-act", action: "review_later" });
           }, 14000);
+        } else {
+          reciteOverlayResolved();
         }
       } else if (ev.type === "word_progress") {
         reciteOverlayLoc(ev.surah as number, ev.ayah as number);
@@ -755,7 +758,9 @@ export async function startQt(): Promise<void> {
         let sum = 0;
         for (let i = 0; i < chunk.length; i += 8) sum += chunk[i] * chunk[i];
         const rms = Math.sqrt(sum / (chunk.length / 8));
-        emit({ type: "ui-level", value: Math.min(1, rms * 6) });
+        const lvl = Math.min(1, rms * 6);
+        emit({ type: "ui-level", value: lvl });
+        reciteOverlayLevel(lvl);
       }
       const out = drainMicChunks();
       if (out) worker?.postMessage({ type: "audio", samples: out }, [out.buffer]);

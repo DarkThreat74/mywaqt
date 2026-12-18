@@ -49,6 +49,8 @@ public class ReciteOverlayPlugin extends Plugin {
         if (call.getString("text") != null) i.putExtra("text", call.getString("text"));
         if (call.getString("sub") != null) i.putExtra("sub", call.getString("sub"));
         if (call.getString("state") != null) i.putExtra("state", call.getString("state"));
+        Double level = call.getDouble("level");
+        if (level != null) i.putExtra("level", level.floatValue());
         try { getContext().startService(i); } catch (Throwable ignored) {}
         call.resolve(new JSObject());
     }

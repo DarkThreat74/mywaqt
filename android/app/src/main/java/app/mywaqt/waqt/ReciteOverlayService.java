@@ -60,6 +60,7 @@ public class ReciteOverlayService extends Service {
     private String lastText = "Listening";
     private String lastSub = "";
     private String lastState = "ok";
+    private float lastLevel = 0f;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -85,6 +86,7 @@ public class ReciteOverlayService extends Service {
                 lastText = intent.getStringExtra("text") != null ? intent.getStringExtra("text") : lastText;
                 lastSub = intent.getStringExtra("sub") != null ? intent.getStringExtra("sub") : lastSub;
                 lastState = intent.getStringExtra("state") != null ? intent.getStringExtra("state") : lastState;
+                if (intent.hasExtra("level")) lastLevel = intent.getFloatExtra("level", 0f);
                 paint();
                 return START_STICKY;
             }
@@ -259,6 +261,12 @@ public class ReciteOverlayService extends Service {
                 d.setShape(GradientDrawable.OVAL);
                 d.setColor(color);
                 dot.setBackground(d);
+                // Voice-reactive: the dot breathes with the mic level while
+                // listening; alert/paused hold steady so state stays legible.
+                float scale = "ok".equals(lastState) ? 1f + 0.55f * Math.min(1f, lastLevel) : 1f;
+                dot.setScaleX(scale);
+                dot.setScaleY(scale);
+                dot.setAlpha("ok".equals(lastState) ? 0.75f + 0.25f * Math.min(1f, lastLevel) : 1f);
             } catch (Throwable ignored) {}
         });
     }
