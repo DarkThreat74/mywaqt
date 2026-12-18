@@ -103,6 +103,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Partial wake lock held by ReciteOverlayService so multi-hour
+         background listening survives doze. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Floating "listening" chip over other apps — user grants via
          Settings → Display over other apps; the service degrades to
          notification-only without it. -->
