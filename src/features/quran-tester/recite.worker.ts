@@ -469,7 +469,9 @@ function drainAudioRing(): Float32Array | null {
  *  the take must be judged too, never silently dropped). */
 async function drainAudio() {
   const ringTail = drainAudioRing();
-  if (ringTail) await session?.pushAudio(ringTail, OUT_RATE);
+  // Ring samples are native-rate mic PCM — they need the same resample every
+  // other path applies, or the take's tail decodes at the wrong speed.
+  if (ringTail) await session?.pushAudio(resample(ringTail, sourceRate), OUT_RATE);
   while (audioPending.length && session) {
     const chunks = audioPending.splice(0);
     const parts = chunks.map((c) => resample(c.samples, c.rate));
@@ -740,6 +742,9 @@ self.onmessage = (e: MessageEvent) => {
         // init on a cold/replacement worker would otherwise leave takeId
         // stale and the page would drop every event of the new session.
         audioPending = [];
+        // Stale ring bytes are the previous take's audio — snap the read
+        // pointer to the write pointer so they can't leak into the new one.
+        if (audioRing) Atomics.store(audioRing.header, 0, Atomics.load(audioRing.header, 1));
         if (typeof m.take === "number") takeId = m.take;
         mutaSeen.clear(); // fresh take — divergent regions may ding again
         pendingExpect = null;

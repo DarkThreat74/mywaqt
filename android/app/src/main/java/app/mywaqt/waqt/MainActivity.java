@@ -80,10 +80,23 @@ public class MainActivity extends BridgeActivity {
         // Android 13+ requires a runtime grant for POST_NOTIFICATIONS — the
         // manifest entry alone does nothing, which is why the permission
         // silently stayed "not granted". Ask once on launch.
-        if (android.os.Build.VERSION.SDK_INT >= 33
-            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4211);
+        // Android 13+ requires a runtime grant for POST_NOTIFICATIONS — the
+        // manifest entry alone does nothing. RECORD_AUDIO likewise: without
+        // it the WebView silently denies getUserMedia and a
+        // microphone-type foreground service cannot start on Android 14+.
+        // Ask for both once on launch (either can be missing independently).
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            java.util.ArrayList<String> needs = new java.util.ArrayList<>();
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                needs.add(android.Manifest.permission.RECORD_AUDIO);
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                needs.add(android.Manifest.permission.POST_NOTIFICATIONS);
+            }
+            if (!needs.isEmpty()) requestPermissions(needs.toArray(new String[0]), 4211);
         }
 
         // A cold start from an App Link / notification tap carries a waqt.app

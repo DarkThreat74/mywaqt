@@ -25,7 +25,8 @@ interface ReciteOverlayHandle {
 let plugin: ReciteOverlayHandle | null = null;
 let tried = false;
 let running = false;
-let lastText = "";
+let paused = false;
+let locText = "";
 let lastSub = "";
 let lastState = "ok";
 let lastPushAt = 0;
@@ -63,7 +64,8 @@ export async function reciteOverlayStart(): Promise<boolean | undefined> {
   try {
     const r = await p.start();
     running = true;
-    lastText = "Listening — recite anywhere";
+    paused = false;
+    locText = "Listening — recite anywhere";
     lastSub = "";
     lastState = "ok";
     push(true);
@@ -85,8 +87,8 @@ export async function reciteOverlayStop(): Promise<void> {
  *  progress fires per word; the binder doesn't need every one. */
 export function reciteOverlayLoc(s: number, a: number): void {
   if (!running) return;
-  lastText = `Listening — ${s}:${a}`;
-  lastState = "ok";
+  locText = `Listening — ${s}:${a}`;
+  if (!paused) lastState = "ok";
   void loadQuran()
     .then((m) => {
       const t = m.get(`${s}:${a}`);
@@ -103,10 +105,10 @@ export function reciteOverlayAlert(): void {
   push(true);
 }
 
-export function reciteOverlayPaused(paused: boolean): void {
+export function reciteOverlayPaused(isPaused: boolean): void {
   if (!running) return;
-  lastState = paused ? "paused" : "ok";
-  lastText = paused ? "Paused" : lastText;
+  paused = isPaused;
+  lastState = isPaused ? "paused" : "ok";
   push(true);
 }
 
@@ -116,7 +118,7 @@ function push(force = false): void {
   lastPushAt = now;
   void getPlugin().then((p) => {
     if (!p) return;
-    p.update({ text: lastText, sub: lastSub, state: lastState }).catch(() => {});
+    p.update({ text: paused ? "Paused" : locText, sub: paused ? "" : lastSub, state: lastState }).catch(() => {});
   });
 }
 

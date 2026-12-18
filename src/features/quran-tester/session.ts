@@ -134,7 +134,25 @@ export function releaseQtEngine() {
 // <audio> element playing >5s, so a looping silent WAV is played for the
 // session's life and the mediaSession metadata carries a generated orb —
 // green while tracking is clean, red when a suspect/jump flags.
-let wakeLock: { release(): Promise<void> } | null = null;
+// WakeLockSentinel: the OS releases it on tab-hide but the JS object stays
+// non-null — tracking `released` via onrelease is the only reliable signal.
+let wakeLock: { release(): Promise<void>; onrelease: (() => void) | null } | null = null;
+function acquireScreenLock() {
+  const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void>; onrelease: (() => void) | null }> } }).wakeLock;
+  if (!wl || wakeLock) return;
+  wl.request("screen").then((l) => {
+    if (listen !== "listening") { void l.release(); return; }
+    l.onrelease = () => { wakeLock = null; };
+    wakeLock = l;
+  }).catch(() => {});
+}
+function releaseScreenLock() {
+  if (!wakeLock) return;
+  const l = wakeLock;
+  l.onrelease = null;
+  wakeLock = null;
+  void l.release().catch(() => {});
+}
 let silentEl: HTMLAudioElement | null = null;
 let flashTimer: ReturnType<typeof setInterval> | null = null;
 const orbUrls: Partial<Record<"ok" | "alert" | "alert-hi", string>> = {};
@@ -235,9 +253,7 @@ export function qtOrb(state: "ok" | "alert", detail?: string) {
 }
 
 function armKeepAlive() {
-  if (typeof navigator !== "undefined" && "wakeLock" in navigator) {
-    navigator.wakeLock.request("screen").then((l) => { wakeLock = l; }).catch(() => {});
-  }
+  acquireScreenLock();
   try {
     if (!silentEl) {
       silentEl = new Audio(silentWav());
@@ -262,8 +278,7 @@ function armKeepAlive() {
 }
 
 function disarmKeepAlive() {
-  void wakeLock?.release().catch(() => {});
-  wakeLock = null;
+  releaseScreenLock();
   if (flashTimer) { clearInterval(flashTimer); flashTimer = null; }
   try { silentEl?.pause(); } catch {}
   if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
@@ -796,9 +811,7 @@ export async function startQt(): Promise<void> {
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     // The browser drops the wake lock while hidden — reclaim on return.
-    if (!document.hidden && listen === "listening" && !wakeLock && "wakeLock" in navigator) {
-      navigator.wakeLock.request("screen").then((l) => { wakeLock = l; }).catch(() => {});
-    }
+    if (!document.hidden && listen === "listening") acquireScreenLock();
     // If a browser did suspend the AudioContext in the background, resume
     // it on return — the mic stream is still live, so a resume revives the
     // worklet without a new session.
@@ -872,8 +885,7 @@ export async function pauseQt(): Promise<void> {
   if (listen !== "listening" || !audio) return;
   try { await audio.ctx.suspend(); } catch {}
   listen = "paused";
-  void wakeLock?.release().catch(() => {});
-  wakeLock = null;
+  releaseScreenLock();
   // Silent track + notification reflect the pause; the element itself
   // stays loaded so resume is instant.
   try { silentEl?.pause(); } catch {}
