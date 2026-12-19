@@ -176,9 +176,10 @@ function normMutaWord(w: string): string {
 
 /** Mushaf word keys ("s:a:w") covered by this ayah's look-alike fragments —
  *  computed per page by aligning each family's normalized span onto the
- *  page's normalized word stream. */
-function mutaWordSet(data: MushafPage, muta: Map<string, MutashabihFamily[]>): Set<string> {
-  const out = new Set<string>();
+ *  page's normalized word stream. Maps each word key to its family index in
+ *  the ayah's family list so a tap opens exactly the grouping tapped. */
+function mutaWordMap(data: MushafPage, muta: Map<string, MutashabihFamily[]>): Map<string, number> {
+  const out = new Map<string, number>();
   const byAyah = new Map<string, { wiN: number; t: string }[]>();
   for (const line of data.lines) {
     for (const w of line.words ?? []) {
@@ -195,16 +196,21 @@ function mutaWordSet(data: MushafPage, muta: Map<string, MutashabihFamily[]>): S
     const offs: number[] = [];
     let joined = "";
     for (const w of words) { offs.push(joined.length); joined += w.t; }
-    for (const fam of fams) {
-      const inst = fam.instances.find((i) => i.s === Number(key.split(":")[0]) && i.a === Number(key.split(":")[1]));
+    for (let fi = 0; fi < fams.length; fi++) {
+      const inst = fams[fi].instances.find((i) => i.s === Number(key.split(":")[0]) && i.a === Number(key.split(":")[1]));
       if (!inst) continue;
       const frag = inst.ar.split(/\s+/).filter(Boolean).slice(inst.i0, inst.i1).map(normMutaWord).join("");
       if (!frag) continue;
       const at = joined.indexOf(frag);
       if (at < 0) continue; // tokenizations disagree — mark nothing rather than paint wrong words
+      // Phantom-section guard: the match must land on word boundaries. A
+      // short normalized fragment can otherwise collide mid-word (inside a
+      // longer word's letters) and paint a section that has no real twin.
+      const end = at + frag.length;
+      if (!offs.includes(at) || !offs.includes(end) && end !== joined.length) continue;
       for (let i = 0; i < words.length; i++) {
         const w0 = offs[i], w1 = w0 + words[i].t.length;
-        if (w1 > at && w0 < at + frag.length) out.add(`${key}:${words[i].wiN}`);
+        if (w1 > at && w0 < end) out.set(`${key}:${words[i].wiN}`, fi);
       }
     }
   }
@@ -246,7 +252,7 @@ const MushafPageView = memo(function MushafPageView({
   // Word-level look-alike marks — highlight exactly the words the fragment
   // shares with its twins, never the whole āyah.
   const mutaWords = useMemo(
-    () => (data && showMuta ? mutaWordSet(data, muta) : new Set<string>()),
+    () => (data && showMuta ? mutaWordMap(data, muta) : new Map<string, number>()),
     [data, muta, showMuta],
   );
   // Marks carry a family tag so adjacent same-family words can bridge the
@@ -284,7 +290,7 @@ const MushafPageView = memo(function MushafPageView({
     // Look-alike fragment words — a light orchid wash over ONLY the shared
     // span; the run bridges continuously below.
     if (mutaWords.has(key))
-      return { fam: "muta", style: { backgroundColor: "color-mix(in oklab, var(--color-orchid) 16%, transparent)" } };
+      return { fam: "muta", style: { backgroundColor: "color-mix(in oklab, var(--color-sky) 30%, transparent)" } };
     return null;
   };
   const wordMark = (s: number, a: number, w: number) => markKind(s, a, w)?.style;
@@ -319,68 +325,99 @@ const MushafPageView = memo(function MushafPageView({
           return <p key={li} className="flex flex-1 items-center justify-center text-center leading-none" style={{ color: "var(--color-ink)", fontFamily: bsmlReady && bsml ? "QPC2BSML" : "var(--font-arabic, serif)", fontSize: "clamp(1rem, min(6cqw, 4.6cqh), 2.2rem)" }}>{bsmlReady && bsml ? bsml : "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"}</p>;
         }
         const centered = sparse || endOfSurah;
+        // Group adjacent same-family marks into painted runs — the container
+        // carries the fill so there's one unbroken band and zero overlap.
+        const info = (line.words ?? []).map((w) => {
+          const [s, a, wiN] = w.location.split(":").map(Number);
+          return { w, s, a, wiN, mark: markKind(s, a, wiN) };
+        });
+        const renderWord = (it: (typeof info)[number], wi: number, inRun: boolean) => {
+          const { w, s, a, wiN, mark } = it;
+          const key = `${s}:${a}:${wiN}`;
+          const isSuspect = suspects.has(key) || suspects.has(`${s}:${a}:0`);
+          const isConfirmed = confirmed.has(key) || confirmed.has(`${s}:${a}:0`);
+          const heard = cursor?.s === s && cursor.a === a && cursor.w !== null && wiN <= cursor.w;
+          const coveredAyah = covSnap.has(`${s}:${a}`);
+          const hidden = memorize && !coveredAyah && !heard && !revealed.has(key);
+          // Tappable words (flags) are real buttons — keyboard + AT need
+          // an actual interactive element, not a span with a click.
+          const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`) || mutaWords.has(key));
+          // Inside a painted run the container already fills the box —
+          // repainting the word would double the alpha and stripe the band.
+          // The jump-target's shared fragment stays painted on purpose: a
+          // deeper shade layered over the light band = the darker middle.
+          const darkerInRun = inRun && mark?.fam === "tgt" && mutaWords.has(key);
+          const wordStyle: React.CSSProperties = {
+            ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
+            fontSize: "clamp(0.9rem, min(5.4cqw, 4.2cqh), 2.4rem)",
+            lineHeight: 1.6, // Arabic diacritics clip below ~1.5
+            color: hidden ? "transparent" : "var(--color-ink)",
+            ...(hidden
+              ? { backgroundColor: "color-mix(in oklab, var(--color-ink) 10%, transparent)" }
+              : inRun && !darkerInRun
+                ? (mark?.style && "boxShadow" in mark.style ? { boxShadow: mark.style.boxShadow } : undefined)
+                : mark?.style),
+          };
+          const glyph = fontReady && w.qpcV2 ? w.qpcV2 : w.word;
+          if (tappable) {
+            return (
+              <button
+                key={wi}
+                type="button"
+                data-loc={w.location}
+                onDoubleClick={(e) => { e.preventDefault(); onMarkManual(s, a, wiN); }}
+                onClick={() => onWordTap(s, a, wiN)}
+                className="shrink-0 cursor-pointer rounded px-px transition-colors duration-150"
+                style={wordStyle}
+              >
+                {glyph}
+              </button>
+            );
+          }
+          return (
+            <span
+              key={wi}
+              data-loc={w.location}
+              onDoubleClick={interactive ? (e) => { e.preventDefault(); onMarkManual(s, a, wiN); } : undefined}
+              className="shrink-0 rounded px-px transition-colors duration-150"
+              style={wordStyle}
+            >
+              {glyph}
+            </span>
+          );
+        };
         return (
           <div key={li} className={`flex flex-1 flex-nowrap items-center ${centered ? "justify-center" : "justify-between"} gap-x-1 lg:gap-x-3`}>
-            {(line.words ?? []).map((w, wi, arr) => {
-              const [s, a, wiN] = w.location.split(":").map(Number);
-              const key = `${s}:${a}:${wiN}`;
-              const mark = markKind(s, a, wiN);
-              // Continuous highlighting: when the next word carries the same
-              // mark family, pad this word into the gap and pull the next one
-              // under the paint — one unbroken band across the run.
-              const nextW = arr[wi + 1];
-              const [ns, na, nw] = nextW ? nextW.location.split(":").map(Number) : [0, 0, -1];
-              const nextMark = nextW ? markKind(ns, na, nw) : null;
-              const contiguous = !!mark && !!nextMark && mark.fam === nextMark.fam;
-              const isSuspect = suspects.has(key) || suspects.has(`${s}:${a}:0`);
-              const isConfirmed = confirmed.has(key) || confirmed.has(`${s}:${a}:0`);
-              const heard = cursor?.s === s && cursor.a === a && cursor.w !== null && wiN <= cursor.w;
-              const coveredAyah = covSnap.has(`${s}:${a}`);
-              const hidden = memorize && !coveredAyah && !heard && !revealed.has(key);
-              // Tappable words (flags) are real buttons — keyboard + AT need
-              // an actual interactive element, not a span with a click.
-              const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`) || mutaWords.has(key));
-              const wordStyle: React.CSSProperties = {
-                ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
-                // Scale off the card on BOTH axes: 5.4cqw tracks the page
-                // width; ~4.2cqh ≈ 63% of a 15-line line-height so a short
-                // card (landscape, tall chrome) shrinks text instead of
-                // stacking diacritics.
-                fontSize: "clamp(0.9rem, min(5.4cqw, 4.2cqh), 2.4rem)",
-                lineHeight: 1.6, // Arabic diacritics clip below ~1.5
-                color: hidden ? "transparent" : "var(--color-ink)",
-                ...(hidden ? { backgroundColor: "color-mix(in oklab, var(--color-ink) 10%, transparent)" } : mark?.style),
-                // -0.5em margin pulls the next word under the paint; the
-                // matching pad keeps its glyph clear — covers gap-x-3 too.
-                ...(contiguous ? { paddingInlineEnd: "0.55em", marginInlineEnd: "-0.55em" } : null),
-              };
-              if (tappable) {
-                return (
-                  <button
-                    key={wi}
-                    type="button"
-                    data-loc={w.location}
-                    onDoubleClick={(e) => { e.preventDefault(); onMarkManual(s, a, wiN); }}
-                    onClick={() => onWordTap(s, a, wiN)}
-                    className="shrink-0 cursor-pointer rounded px-px transition-colors duration-150"
-                    style={wordStyle}
-                  >
-                    {fontReady && w.qpcV2 ? w.qpcV2 : w.word}
-                  </button>
-                );
+            {(() => {
+              const out: React.ReactNode[] = [];
+              let i = 0;
+              while (i < info.length) {
+                const m = info[i].mark;
+                let j = i + 1;
+                while (j < info.length && m && info[j].mark?.fam === m.fam) j++;
+                // Paint the run as one container — no double-painted edges.
+                // Skip fams with no fill of their own (lock's animation is
+                // per-word; a wrapper would kill the stagger).
+                const wrappable = j - i > 1 && m && m.fam !== "lock"
+                  && ("backgroundColor" in m.style || "boxShadow" in m.style);
+                if (wrappable) {
+                  // Jump-target runs always bridge with the light shade —
+                  // the run can start mid-fragment and look dark through.
+                  const ws = m.fam === "tgt"
+                    ? { ...m.style, backgroundColor: "color-mix(in oklab, var(--color-orchid) 10%, transparent)" }
+                    : m.style;
+                  out.push(
+                    <span key={i} className="inline-flex items-center gap-x-1 rounded lg:gap-x-3" style={ws}>
+                      {info.slice(i, j).map((it, k) => renderWord(it, i + k, true))}
+                    </span>,
+                  );
+                } else {
+                  out.push(...info.slice(i, j).map((it, k) => renderWord(it, i + k, false)));
+                }
+                i = j;
               }
-              return (
-                <span
-                  key={wi}
-                  data-loc={w.location}
-                  onDoubleClick={interactive ? (e) => { e.preventDefault(); onMarkManual(s, a, wiN); } : undefined}
-                  className="shrink-0 rounded px-px transition-colors duration-150"
-                  style={wordStyle}
-                >
-                  {fontReady && w.qpcV2 ? w.qpcV2 : w.word}
-                </span>
-              );
-            })}
+              return out;
+            })()}
           </div>
         );
       })}
@@ -507,7 +544,7 @@ export default function QuranTesterClient() {
   // pref. Kept in state, not refs — the mushaf renders off these.
   const [showMuta, setShowMuta] = useState(true);
   const [mutaFams, setMutaFams] = useState<Map<string, MutashabihFamily[]>>(new Map());
-  const [mutaPop, setMutaPop] = useState<{ s: number; a: number } | null>(null);
+  const [mutaPop, setMutaPop] = useState<{ s: number; a: number; fi: number } | null>(null);
   // Second-level sheet: peeking at one twin's neighborhood before jumping.
   const [mutaPeek, setMutaPeek] = useState<{ s: number; a: number } | null>(null);
   // Ayah the user jumped to from a peek — stays painted until replaced.
@@ -1975,7 +2012,11 @@ export default function QuranTesterClient() {
     // whole ayah goes red instead of the word you meant.
     if (diversions.has(`${s}:${a}`)) { setPending({ s, a, w, kind: "diversion" }); return; }
     // Look-alike āyah — single tap lists every twin and where it diverges.
-    if (showMuta && mutaFams.has(`${s}:${a}`)) setMutaPop({ s, a });
+    if (showMuta && mutaFams.has(`${s}:${a}`)) {
+      const d = pages.get(page);
+      const fi = (d ? mutaWordMap(d, mutaFams) : new Map<string, number>()).get(`${s}:${a}:${w}`) ?? 0;
+      setMutaPop({ s, a, fi });
+    }
   }
 
   /** Confirm/dismiss for BOTH the live banner and the verify sheet — same
@@ -3295,7 +3336,7 @@ export default function QuranTesterClient() {
               This wording shows up elsewhere — tap a twin to open it on the page.
             </p>
             <div className="mt-3 space-y-4">
-              {(mutaFams.get(`${mutaPop.s}:${mutaPop.a}`) ?? []).map((fam, fi) => (
+              {(mutaFams.get(`${mutaPop.s}:${mutaPop.a}`) ?? []).slice(mutaPop.fi, mutaPop.fi + 1).map((fam, fi) => (
                 <div key={fi}>
                   <p dir="rtl" className="text-[1.05rem] leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>
                     {fam.frag}
@@ -3352,10 +3393,8 @@ export default function QuranTesterClient() {
           you jump. One ayah before, two after; page + surah on top, then a
           Go-here button that paints the target ayah on the mushaf. */}
       {mutaPeek && (() => {
-        const inst = [...(mutaFams.get(`${mutaPop?.s}:${mutaPop?.a}`) ?? []),
-                      ...(mutaFams.get(`${mutaPeek.s}:${mutaPeek.a}`) ?? [])]
-          .flatMap((f) => f.instances)
-          .find((i) => i.s === mutaPeek.s && i.a === mutaPeek.a);
+        const inst = (mutaFams.get(`${mutaPop?.s}:${mutaPop?.a}`) ?? [])[mutaPop?.fi ?? 0]
+          ?.instances.find((i) => i.s === mutaPeek.s && i.a === mutaPeek.a);
         const words = (inst?.ar ?? ayahText.get(`${mutaPeek.s}:${mutaPeek.a}`) ?? "").split(/\s+/).filter(Boolean);
         const peekPage = ayahPages?.[mutaPeek.s]?.[mutaPeek.a] ?? null;
         const ctx = [mutaPeek.a - 1, mutaPeek.a + 1, mutaPeek.a + 2].map((a) => ({ a, t: ayahText.get(`${mutaPeek.s}:${a}`) }));
@@ -3378,7 +3417,7 @@ export default function QuranTesterClient() {
                     {surahName(mutaPeek.s)} {mutaPeek.s}:{mutaPeek.a}
                   </h2>
                   <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
-                    {peekPage ? `Page ${peekPage}` : ""}{peekPage ? " · " : ""}the twin lives here
+                    {peekPage ? `Page ${peekPage} · ` : ""}This is the mutashabih
                   </p>
                 </div>
                 <button onClick={() => setMutaPeek(null)} className="shrink-0 rounded-full p-1.5" aria-label="Close" style={{ color: "var(--color-ink-muted)" }}>
@@ -3395,11 +3434,11 @@ export default function QuranTesterClient() {
                     {ctx[0].t}
                   </p>
                 )}
-                <p className="rounded-lg px-2 py-1.5 text-base leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink)", backgroundColor: "var(--color-orchid-faint)" }}>
-                  <span className="text-[10px] font-bold" dir="ltr" style={{ fontFamily: "inherit", color: "var(--color-orchid)" }}>{mutaPeek.a} </span>
+                <p className="rounded-lg px-2 py-1.5 text-base leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink)", backgroundColor: "var(--color-sky-faint)" }}>
+                  <span className="text-[10px] font-bold" dir="ltr" style={{ fontFamily: "inherit", color: "var(--color-sky)" }}>{mutaPeek.a} </span>
                   {words.map((w, wi) => (
                     <span key={wi} style={inst && wi >= inst.i0 && wi < inst.i1
-                      ? { backgroundColor: "color-mix(in oklab, var(--color-orchid) 28%, transparent)", borderRadius: 4, paddingInline: 2 }
+                      ? { backgroundColor: "color-mix(in oklab, var(--color-sky) 40%, transparent)", borderRadius: 4, paddingInline: 2 }
                       : undefined}>
                       {w}{" "}
                     </span>

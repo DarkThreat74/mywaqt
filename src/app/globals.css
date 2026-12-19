@@ -36,6 +36,8 @@
      reads as "attention" without fighting the ink or accent. */
   --color-orchid: oklch(0.55 0.10 305);
   --color-orchid-faint: oklch(0.93 0.03 305);
+  --color-sky: oklch(0.62 0.10 235);
+  --color-sky-faint: oklch(0.94 0.03 235);
 
   /* Semantic */
   --color-error: oklch(0.55 0.18 25);
