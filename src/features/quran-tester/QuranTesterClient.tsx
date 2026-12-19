@@ -69,6 +69,58 @@ function bmTombs(): Set<string> {
 function saveBmTombs(s: Set<string>) {
   try { localStorage.setItem(BM_TOMB_KEY, JSON.stringify([...s])); } catch { /* ignore */ }
 }
+
+/* ── "Left off" trail — same contract as bookmarks: localStorage is the
+   offline cache, /api/quran-tester/leftoff is the roaming copy. The trail
+   is ONE document (≤3 stops) so sync is whole-document last-writer-wins —
+   no tombstones needed. ── */
+interface LeftOffEntry { s: number; a: number; w: number; at: number }
+const LO_KEY = "qt:leftoff";
+function loadLeftOff(): LeftOffEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LO_KEY) ?? "[]");
+    return Array.isArray(raw)
+      ? raw.filter((e): e is LeftOffEntry => Number.isInteger(e?.s) && Number.isInteger(e?.a) && Number.isInteger(e?.w) && typeof e?.at === "number")
+      : [];
+  } catch { return []; }
+}
+function saveLeftOff(list: LeftOffEntry[]) {
+  try { localStorage.setItem(LO_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+  void fetch("/api/quran-tester/leftoff", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entries: list }),
+  }).catch(() => {});
+}
+/** Newest document wins: a stop recorded on another device (or before the
+ *  local write could flush) lands here; a newer local trail pushes up. */
+async function syncLeftOff(): Promise<LeftOffEntry[] | null> {
+  const local = loadLeftOff();
+  if (typeof navigator !== "undefined" && !navigator.onLine) return null;
+  try {
+    const res = await fetch("/api/quran-tester/leftoff", { cache: "no-store" });
+    if (!res.ok) return null;
+    const body = await res.json() as { entries?: LeftOffEntry[]; updatedAt?: string | null };
+    const remote = Array.isArray(body?.entries) ? body.entries : [];
+    const remoteT = Date.parse(body?.updatedAt ?? "") || 0;
+    const localT = local[0]?.at ?? 0; // entries are newest-first
+    if (remoteT > localT) {
+      saveLeftOffLocal(remote);
+      return remote;
+    }
+    if (local.length && localT > remoteT) {
+      void fetch("/api/quran-tester/leftoff", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entries: local }),
+      }).catch(() => {});
+    }
+    return null; // local already current
+  } catch { return null; }
+}
+function saveLeftOffLocal(list: LeftOffEntry[]) {
+  try { localStorage.setItem(LO_KEY, JSON.stringify(list)); } catch { /* ignore */ }
+}
 function pushBookmark(b: PageBookmark) {
   void fetch("/api/quran-tester/bookmarks", {
     method: "POST",
@@ -611,9 +663,7 @@ export default function QuranTesterClient() {
   const [lockFx, setLockFx] = useState<{ s: number; a: number; n: number } | null>(null); // first-lock wave
   // "Left off" trail — last word heard at each of the last three reading
   // stops, newest first. Survives reloads like the suspects do.
-  const [leftOff, setLeftOff] = useState<{ s: number; a: number; w: number; at: number }[]>(() => {
-    try { return JSON.parse(localStorage.getItem("qt:leftoff") ?? "[]"); } catch { return []; }
-  });
+  const [leftOff, setLeftOff] = useState<LeftOffEntry[]>(loadLeftOff);
   const lockFxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const planRef = useRef(plan);
   const prefsHydrated = useRef(false);
@@ -636,10 +686,18 @@ export default function QuranTesterClient() {
   const pageRef = useRef(page);
   const handlerRef = useRef<(ev: Record<string, unknown>) => void>(() => {});
   const ayahPagesRef = useRef(ayahPages);
+  // Bookmark re-point prompt: landing on a bookmarked page starts a watch;
+  // stopping somewhere else asks "update this bookmark?" once.
+  const bmWatchRef = useRef<{ id: string; label: string; page: number } | null>(null);
+  const [bmPrompt, setBmPrompt] = useState<{ id: string; label: string; toPage: number } | null>(null);
 
   useEffect(() => {
     pageRef.current = page;
     ayahPagesRef.current = ayahPages;
+    // Landing on a bookmarked page starts the watch — a session or browse
+    // that began here may end somewhere else and want the mark moved.
+    const bm = bookmarks.find((b) => b.page === page);
+    if (bm) bmWatchRef.current = bm;
     planRef.current = plan;
     suspectsRef.current = suspects;
     pinRef.current = pin;
@@ -682,6 +740,7 @@ export default function QuranTesterClient() {
       else if (mutaPop) setMutaPop(null);
       else if (reviewSel) setReviewSel(null);
       else if (reviewOpen) setReviewOpen(false);
+      else if (bmPrompt) setBmPrompt(null);
       else if (bookmarksOpen) setBookmarksOpen(false);
       else if (statsSheet) setStatsSheet(null);
       else if (planOpen) setPlanOpen(false);
@@ -689,7 +748,7 @@ export default function QuranTesterClient() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, reviewSel, reviewSurah, mutaPop, mutaPeek, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
+  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, reviewSel, reviewSurah, mutaPop, mutaPeek, bmPrompt, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
 
   function addBookmark() {
     const label = bmLabel.trim();
@@ -704,10 +763,18 @@ export default function QuranTesterClient() {
     setBmLabel("");
   }
 
+  /** A watched bookmark + a stop somewhere else → ask once whether to
+   *  move it. Landing back on a bookmarked page re-arms the watch. */
+  function maybePromptBm(stopPage: number | null) {
+    const w = bmWatchRef.current;
+    bmWatchRef.current = null;
+    if (w && stopPage && stopPage !== w.page) setBmPrompt({ id: w.id, label: w.label, toPage: stopPage });
+  }
+
   /** Re-point a bookmark at the page currently on screen — the
    *  "this is where I left off now" update the button exists for. */
-  function updateBookmark(id: string) {
-    const next = bookmarks.map((b) => (b.id === id ? { ...b, page, t: nowMs() } : b));
+  function updateBookmark(id: string, toPage = page) {
+    const next = bookmarks.map((b) => (b.id === id ? { ...b, page: toPage, t: nowMs() } : b));
     saveBookmarks(next);
     setBookmarks(next);
     const bm = next.find((b) => b.id === id);
@@ -1475,6 +1542,8 @@ export default function QuranTesterClient() {
     if (h.loc && heardEnough(h.loc, h.max, h.total)) coverLoc(h.loc);
     heardRef.current = { loc: null, max: 0, total: 0 };
     flushCoverage(covRef.current);
+    const lw = lastWordRef.current;
+    maybePromptBm(lw ? ayahPage(lw.s, lw.a) : pageRef.current);
     dismissJump();
     if (candTimerRef.current) { clearTimeout(candTimerRef.current); candTimerRef.current = null; }
     candRef.current = null;
@@ -1509,6 +1578,10 @@ export default function QuranTesterClient() {
           saveLastPos(lastWordRef.current);
           setLastPos({ ...lastWordRef.current });
           pushQuranPosition();
+          const lw = lastWordRef.current;
+          maybePromptBm(ayahPage(lw.s, lw.a));
+        } else {
+          maybePromptBm(pageRef.current);
         }
         setLoc(null);
         setWordIdx(null);
@@ -2024,7 +2097,7 @@ export default function QuranTesterClient() {
   const markLeftOff = useCallback((pt: { s: number; a: number; w: number }) => {
     setLeftOff((prev) => {
       const next = [{ ...pt, at: Date.now() }, ...prev.filter((e) => !(e.s === pt.s && e.a === pt.a))].slice(0, 3);
-      try { localStorage.setItem("qt:leftoff", JSON.stringify(next)); } catch {}
+      saveLeftOff(next);
       return next;
     });
   }, []);
@@ -2034,7 +2107,14 @@ export default function QuranTesterClient() {
   const markLeftOffRef = useRef(markLeftOff);
   useEffect(() => { markLeftOffRef.current = markLeftOff; }, [markLeftOff]);
   useEffect(() => {
-    const record = () => { const h = lastHeardRef.current; if (h) markLeftOffRef.current(h); };
+    void syncLeftOff().then((remote) => { if (remote) setLeftOff(remote); });
+  }, []);
+  useEffect(() => {
+    const record = () => {
+      const h = lastHeardRef.current;
+      if (h) markLeftOffRef.current(h);
+      maybePromptBm(h ? ayahPage(h.s, h.a) : pageRef.current);
+    };
     const onHide = () => { if (document.visibilityState === "hidden") record(); };
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", record);
@@ -3523,6 +3603,55 @@ export default function QuranTesterClient() {
           </div>
         );
       })()}
+
+      {/* Bookmark re-point — started reading on a marked page, stopped
+          somewhere else. Ask once: move the mark or keep it. */}
+      {bmPrompt && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-6"
+          style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 45%, transparent)" }}
+          onClick={() => setBmPrompt(null)}
+        >
+          <div
+            role="dialog" aria-modal="true" aria-label="Update bookmark"
+            className="qt-sheet relative w-full max-w-sm rounded-3xl border p-5"
+            style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setBmPrompt(null)}
+              className="absolute right-3 top-3 rounded-full p-1.5"
+              aria-label="Keep bookmark where it is"
+              style={{ color: "var(--color-ink-muted)" }}
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--color-accent)" }}>Bookmark</p>
+            <h2 className="mt-1 text-base font-bold" style={{ color: "var(--color-ink)" }}>
+              Update &ldquo;{bmPrompt.label}&rdquo; to page {bmPrompt.toPage}?
+            </h2>
+            <p className="mt-1 text-xs" style={{ color: "var(--color-ink-muted)" }}>
+              You stopped reading on page {bmPrompt.toPage}.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                onClick={() => { updateBookmark(bmPrompt.id, bmPrompt.toPage); setBmPrompt(null); }}
+                className="flex-1 rounded-full px-5 py-2.5 text-sm font-bold transition-opacity [@media(hover:hover)]:hover:opacity-80"
+                style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
+              >
+                Update
+              </button>
+              <button
+                onClick={() => setBmPrompt(null)}
+                className="rounded-full border px-5 py-2.5 text-sm font-semibold"
+                style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink)" }}
+              >
+                Keep it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bookmarks sheet — labeled "I left off here" markers. Tap a row to
           jump to it; the refresh button re-points it at the open page. */}

@@ -1579,6 +1579,17 @@ export const quranTesterBookmarks = pgTable('quran_tester_bookmarks', {
 
 export type QuranTesterBookmark = typeof quranTesterBookmarks.$inferSelect;
 
+// ─── Quran Tester — "left off" trail. One row per user holding the ≤3 most
+// recent stop points as JSONB — whole-document last-writer-wins, no per-row
+// tombstones like bookmarks need (the list IS the document).
+export const quranTesterLeftoff = pgTable('quran_tester_leftoff', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  entries: jsonb('entries').$type<{ s: number; a: number; w: number; at: number }[]>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type QuranTesterLeftoff = typeof quranTesterLeftoff.$inferSelect;
+
 // ── Workout planner ──
 export const workoutDays = pgTable('workout_days', {
   id: uuid('id').primaryKey().defaultRandom(),
