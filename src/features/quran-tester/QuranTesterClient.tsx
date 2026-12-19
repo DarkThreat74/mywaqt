@@ -554,6 +554,9 @@ export default function QuranTesterClient() {
     pinRef.current = pin;
     anchorModeRef.current = anchorMode;
     viewModeRef.current = viewMode;
+    // Unconfirmed flags survive a killed tab — losing a whole session's
+    // suspect list to a crash forced re-marking everything.
+    try { localStorage.setItem("qt:suspects", JSON.stringify([...suspects])); } catch {}
   });
 
   // Persisted prefs — was inside the unconditional sync effect, so two sync
@@ -695,6 +698,12 @@ export default function QuranTesterClient() {
     takeRef.current = qtTake();
     covRef.current = loadCoverage();
     setCovSnap(covRef.current);
+    // Unconfirmed flags from the last run — confirm/dismiss still applies;
+    // they're restored as suspects, never auto-promoted.
+    try {
+      const saved = JSON.parse(localStorage.getItem("qt:suspects") ?? "[]") as [string, string][];
+      if (Array.isArray(saved) && saved.length) setSuspects(new Map(saved));
+    } catch {}
     loadAyahPages().then((ap) => {
       setAyahPages(ap); ixRef.current = buildIndex(ap); refreshSpan();
       applyResumePos(ap);

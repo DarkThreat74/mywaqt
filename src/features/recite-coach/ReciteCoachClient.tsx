@@ -159,6 +159,12 @@ export default function ReciteCoachClient() {
   }, [stream]);
   useEffect(() => () => {
     streamRef.current?.stop();
+    // Unmount mid-take: finish the live grade so the borrowed engine's
+    // drain runs and the borrow releases instead of holding to TTL.
+    if (liveGradeRef.current) {
+      void liveGradeRef.current.finish().catch(() => {});
+      liveGradeRef.current = null;
+    }
     playRef.current?.stop();
     previewRef.current?.pause();
     if (spinRef.current) clearInterval(spinRef.current);
