@@ -294,16 +294,16 @@ const MushafPageView = memo(function MushafPageView({
         const endOfSurah = nextType === "surah-header" || nextType === "basmala";
         if (line.type === "surah-header") return (
           <div key={li} className="flex flex-1 items-center justify-center rounded-full border" style={{ borderColor: "var(--color-accent-faint)", backgroundColor: "var(--color-paper-2)" }}>
-            <p className="text-base font-bold" style={{ color: "var(--color-accent)", fontFamily: "var(--font-arabic, serif)" }}>{line.text}</p>
+            <p className="font-bold" style={{ color: "var(--color-accent)", fontFamily: "var(--font-arabic, serif)", fontSize: "clamp(0.85rem, min(4.6cqw, 3.6cqh), 1.9rem)" }}>{line.text}</p>
           </div>
         );
         if (line.type === "basmala") {
           const bsml = (line as { qpcV2?: string }).qpcV2;
-          return <p key={li} className="flex flex-1 items-center justify-center text-center text-xl leading-none" style={{ color: "var(--color-ink)", fontFamily: bsmlReady && bsml ? "QPC2BSML" : "var(--font-arabic, serif)" }}>{bsmlReady && bsml ? bsml : "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"}</p>;
+          return <p key={li} className="flex flex-1 items-center justify-center text-center leading-none" style={{ color: "var(--color-ink)", fontFamily: bsmlReady && bsml ? "QPC2BSML" : "var(--font-arabic, serif)", fontSize: "clamp(1rem, min(6cqw, 4.6cqh), 2.2rem)" }}>{bsmlReady && bsml ? bsml : "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"}</p>;
         }
         const centered = sparse || endOfSurah;
         return (
-          <div key={li} className={`flex flex-1 flex-nowrap items-center overflow-x-hidden ${centered ? "justify-center" : "justify-between"} gap-x-1 lg:gap-x-3`}>
+          <div key={li} className={`flex flex-1 flex-nowrap items-center ${centered ? "justify-center" : "justify-between"} gap-x-1 lg:gap-x-3`}>
             {(line.words ?? []).map((w, wi) => {
               const [s, a, wiN] = w.location.split(":").map(Number);
               const key = `${s}:${a}:${wiN}`;
@@ -317,10 +317,11 @@ const MushafPageView = memo(function MushafPageView({
               const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`) || mutaWords.has(key));
               const wordStyle: React.CSSProperties = {
                 ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
-                // Scale off the page card's own width (cqw), not the
-                // viewport — the card is aspect-capped on desktop so vw
-                // would overshoot. 15 lines/page drives the cqw figure.
-                fontSize: "clamp(0.9rem, 5.4cqw, 2.4rem)",
+                // Scale off the card on BOTH axes: 5.4cqw tracks the page
+                // width; ~4.2cqh ≈ 63% of a 15-line line-height so a short
+                // card (landscape, tall chrome) shrinks text instead of
+                // stacking diacritics.
+                fontSize: "clamp(0.9rem, min(5.4cqw, 4.2cqh), 2.4rem)",
                 lineHeight: 1.6, // Arabic diacritics clip below ~1.5
                 color: hidden ? "transparent" : "var(--color-ink)",
                 ...(hidden ? { backgroundColor: "color-mix(in oklab, var(--color-ink) 10%, transparent)" } : wordMark(s, a, wiN)),
@@ -2507,8 +2508,9 @@ export default function QuranTesterClient() {
         <div
           className="qt-mushaf relative mt-2 flex min-h-0 flex-1 flex-col touch-manipulation overflow-hidden rounded-lg border"
           style={{
-            // Words size off this container, not the viewport — see cqw below.
-            containerType: "inline-size",
+            // Words size off this container in BOTH axes (cqw + cqh) — see
+            // the font-size rule in MushafPageView.
+            containerType: "size",
             borderColor: "var(--color-paper-3)",
             backgroundColor: "var(--color-paper-2)",
             boxShadow: "inset 0 0 0 6px var(--color-paper-2), inset 0 0 0 7px var(--color-paper-3), inset 0 0 0 12px var(--color-paper-2)",
