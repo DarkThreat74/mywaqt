@@ -10,7 +10,7 @@ import ContourCanvas from "./ui/ContourCanvas";
 import ReportCard from "./ui/ReportCard";
 import { startPitchStream, hzToNote, type PitchStream, type PitchFrame } from "./live/pitch";
 import { analyze, type Report } from "./engine/analyze";
-import { gradeAudio, type DeepGrade } from "./engine/deepGrade";
+import { gradeAudio, beginLiveGrade, type DeepGrade, type LiveGrade } from "./engine/deepGrade";
 import { saveSession, listSessions, clearSessions, saveRef, listRefs, deleteRef, type RefRow, type SessionRow } from "./engine/store";
 import { ladderRows, nextRungs, type LadderRow } from "./engine/ladder";
 import { extractContour } from "./engine/contour";
@@ -144,7 +144,19 @@ export default function ReciteCoachClient() {
   // Live resources must die with the component — a mounted-out MediaStream
   // keeps the mic indicator on and the device held after navigation.
   const streamRef = useRef<PitchStream | null>(null);
+  const liveGradeRef = useRef<LiveGrade | null>(null);
   useEffect(() => { streamRef.current = stream; }, [stream]);
+  // Live "you seem to be elsewhere": a locked live-grade decode that
+  // relocates outside the picked passage surfaces while you're still
+  // recording, instead of ambushing you in the report.
+  useEffect(() => {
+    if (!stream) return;
+    const t = setInterval(() => {
+      const d = liveGradeRef.current?.drifted();
+      if (d) setNotice(`Sounds like you're at ${d.surah}:${d.ayah} — I'll grade what you actually recited.`);
+    }, 900);
+    return () => clearInterval(t);
+  }, [stream]);
   useEffect(() => () => {
     streamRef.current?.stop();
     playRef.current?.stop();
@@ -441,9 +453,25 @@ export default function ReciteCoachClient() {
       framesRef.current = () => [];
       setReadout(null);
     }
+    // An abandoned live grade still holds the borrowed engine — finish it
+    // so the drain runs, the grade lands, and the borrow is released.
+    if (liveGradeRef.current) {
+      void liveGradeRef.current.finish().catch(() => {});
+      liveGradeRef.current = null;
+    }
     if (k === "assess" && !ayah) { setErr("Pick or spin an āyah first."); return; }
     try {
       const s = await startPitchStream();
+      // Live deep-grade: borrow the warm engine and decode WHILE the take
+      // runs — the post-stop "Analyzing…" wait collapses to draining a tail.
+      // Null (engine busy/not installed) → toggle() falls back to replay.
+      liveGradeRef.current = k === "recref" ? null : await beginLiveGrade(
+        s.sampleRate,
+        k === "assess" && ayah
+          ? { surah: ayah.surah, ayah: ayah.ayah, ayahEnd: ayah.ayah }
+          : k === "practice" ? refExpected : null,
+      ).catch(() => null);
+      if (liveGradeRef.current) s.attachPcm((c) => liveGradeRef.current!.feed(c));
       s.startRecording();
       setKind(k);
       setStream(s);
@@ -511,23 +539,26 @@ export default function ReciteCoachClient() {
       const expected = k === "assess" && ayah
         ? { surah: ayah.surah, ayah: ayah.ayah, ayahEnd: ayah.ayah }
         : k === "practice" ? refExpected : null;
+      const lg = liveGradeRef.current;
+      liveGradeRef.current = null;
       const [deepResult, maqamDetected] = await Promise.all([
-        gradeAudio(pcm, rate, expected).catch(() => null),
+        (lg ? lg.finish() : gradeAudio(pcm, rate, expected)).catch(() => null),
         detectMaqam(pcm, rate, hist).catch(() => null),
       ]);
       d = deepResult ?? undefined;
       maqamResult = maqamDetected;
-      // wrong-āyah rescue: a locked decode that flags most words means you
-      // recited something else — re-grade FREE so the report shows what you
+      // wrong-āyah rescue: a live decode that relocated outside the locked
+      // passage (or a replay whose verdicts flag most words) means you
+      // recited something else — grade FREE so the report shows what you
       // actually recited instead of a wall of false "wrong word" verdicts.
-      if (expected && d?.wordVerdicts.length) {
+      if (expected && d && (lg?.drifted() || (() => {
         const flagged = d.wordVerdicts.filter((w) =>
           w.slip || (w.vowelErrors?.length ?? 0) > 0 ||
           (w.state && w.state !== "heard" && w.state !== "ok")).length;
-        if (flagged / d.wordVerdicts.length > 0.6) {
-          const free = await gradeAudio(pcm, rate, null).catch(() => null);
-          if (free?.wordVerdicts.length) { d = free; setMismatch(true); }
-        }
+        return d.wordVerdicts.length > 0 && flagged / d.wordVerdicts.length > 0.6;
+      })())) {
+        const free = await gradeAudio(pcm, rate, null).catch(() => null);
+        if (free?.wordVerdicts.length) { d = free; setMismatch(true); }
       }
     } catch { /* style tier still shown */ }
     setDeep(d);

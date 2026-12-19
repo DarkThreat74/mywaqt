@@ -105,6 +105,169 @@ export function measureRuns(chars: { ch: string; frame: number; margin: number }
   return { madds, ghunnahs };
 }
 
+type RawWord = { surah: number; ayah: number; word: number; wordIndex: number; chars: { ch: string; frame: number; margin: number }[] };
+// Worker events are heterogeneous — one loose-but-typed bag covers them all.
+type EngineMsg = {
+  type: string;
+  message?: string;
+  issue?: { surah: number; ayah: number; wordIndex?: number; word?: number; kind: string };
+  surah?: number;
+  ayah?: number;
+  word?: number;
+  kind?: string;
+  state?: string;
+  conf?: number;
+  changes?: { wordIndex?: number; surah: number; ayah: number; word: number; state: string; gop: number; vowelErrors?: string[]; slip?: boolean }[];
+  matched_indices?: number[];
+  words_heard?: number;
+  chars?: { ch: string; frame: number; margin: number }[];
+  words?: RawWord[];
+  framesDecoded?: number;
+  to?: { surah: number; ayah: number; word: number };
+};
+
+interface GradeBag {
+  issues: DeepIssue[];
+  wordVerdicts: WordVerdict[];
+  verses: string[];
+  rawWords: RawWord[];
+  wordsHeard: number;
+  heard: { ch: string; frame: number; margin: number }[];
+  framesDecoded: number;
+  /** A relocation landed outside the locked passage — "recited elsewhere". */
+  drift: { surah: number; ayah: number } | null;
+}
+
+export interface LiveGrade {
+  /** Feed recorded PCM as it arrives — chunks are queued and decode keeps
+   *  pace with the take, so finish() only waits for the tail. */
+  feed(samples: Float32Array): void;
+  /** Set when the engine relocated outside the locked passage — "you seem
+   *  to be somewhere else". Caller can surface it live. */
+  drifted(): { surah: number; ayah: number } | null;
+  /** Posts stop, waits for the drain, builds the grade. */
+  finish(): Promise<DeepGrade>;
+}
+
+/**
+ * Open a grading decode on the shared warm worker (borrowed) or a dedicated
+ * one. Chunks feed at the caller's sampleRate — the worker resamples each
+ * message (m.rate overrides its session rate, so a borrowed engine inited
+ * at a different ctx rate still decodes correctly).
+ */
+async function openGrade(
+  sampleRate: number,
+  expected: { surah: number; ayah: number; ayahEnd?: number } | null | undefined,
+  dedicated: boolean,
+): Promise<LiveGrade | null> {
+  const borrowed = dedicated ? null : borrowQtEngine(sampleRate);
+  // engineWorkerSource: a blob: of the bucket-pinned script — the /qt/ URL
+  // alone dies offline wherever no service worker controls the page.
+  const worker = borrowed ?? (dedicated ? new Worker(await engineWorkerSource()) : null);
+  if (!worker) return null;
+
+  const bag: GradeBag = {
+    issues: [], wordVerdicts: [], verses: [], rawWords: [],
+    wordsHeard: 0, heard: [], framesDecoded: 0, drift: null,
+  };
+  const handlers = new Set<(m: EngineMsg) => void>();
+  let unsub: (() => void) | null = null;
+  if (borrowed) {
+    unsub = subscribeQt((ev) => { for (const h of handlers) h(ev as EngineMsg); });
+  } else {
+    worker.onmessage = (ev: MessageEvent) => { for (const h of handlers) h(ev.data); };
+    worker.onerror = () => { for (const h of handlers) h({ type: "engine-dead" }); };
+  }
+  const post = (msg: Record<string, unknown>) =>
+    borrowed ? qtPost(msg) : worker.postMessage(msg);
+
+  const inPassage = (s: number, a: number) =>
+    !expected || (s === expected.surah && a >= expected.ayah && a <= (expected.ayahEnd ?? expected.ayah));
+
+  // Collector lives for the whole grade — issues land as they happen.
+  handlers.add((m: EngineMsg) => {
+    // The correction controller PARKS the tracker in `retrying` until an act
+    // arrives — act immediately so a flag can't freeze the rest of the take.
+    if (m.type === "correction") post({ type: "correction-act", action: "continue" });
+    else if (m.type === "correction_note" && m.issue) {
+      // issue.word is 0-BASED in-ayah; wordIndex is GLOBAL. Display is
+      // 1-based; ayah-level kinds carry no word at all (0).
+      const ayahLevel = m.issue.kind === "possible_skipped_ayah" || m.issue.kind === "unclear_ayah";
+      bag.issues.push({
+        surah: m.issue.surah, ayah: m.issue.ayah,
+        word: ayahLevel ? 0 : (m.issue.word ?? 0) + 1, kind: m.issue.kind,
+      });
+    } else if (m.type === "relocated" && m.to && !inPassage(m.to.surah, m.to.ayah)) {
+      // Locked decode wandered outside the expected passage — the reciter
+      // is somewhere else; finish() still reports it and the caller can
+      // swap to a free re-grade.
+      bag.drift = { surah: m.to.surah, ayah: m.to.ayah };
+    } else if (m.type === "verse_match" && m.surah) {
+      const v = `${m.surah}:${m.ayah}`;
+      if (!bag.verses.includes(v)) bag.verses.push(v);
+    } else if (m.type === "verdicts" && Array.isArray(m.changes)) {
+      for (const c of m.changes) {
+        bag.wordVerdicts.push({
+          wordIndex: c.wordIndex ?? 0,
+          surah: c.surah, ayah: c.ayah, word: c.word + 1, // 0-based in-ayah → 1-based display
+          state: c.state, gop: c.gop,
+          vowelErrors: c.vowelErrors, slip: c.slip,
+        });
+      }
+    } else if (m.type === "tajweed_note" && m.state === "confirmed") {
+      if (typeof m.surah === "number" && typeof m.ayah === "number") {
+        bag.issues.push({
+          surah: m.surah, ayah: m.ayah, word: m.word ?? 0, kind: m.kind ?? "tajweed",
+        });
+      }
+    } else if (m.type === "word_progress") {
+      bag.wordsHeard = Math.max(bag.wordsHeard, (m.matched_indices?.length ?? m.words_heard ?? 0));
+    } else if (m.type === "heard") {
+      bag.heard = m.chars ?? [];
+      bag.rawWords = m.words ?? [];
+      bag.framesDecoded = m.framesDecoded ?? 0;
+    }
+  });
+
+  if (!borrowed) worker.postMessage({ type: "init", sampleRate, tier: chosenTier() });
+  // Free-decode when no reference: a wrong read must stay wrong. When an
+  // analyzed clip is loaded, lock to its passage for real per-word verdicts.
+  // Queued behind init on a dedicated worker — ordering is guaranteed.
+  post({ type: "expect", passage: expected ?? null });
+
+  let fed = 0;
+  const dispose = () => {
+    unsub?.();
+    if (borrowed) {
+      post({ type: "reset" });
+      releaseQtEngine();
+    } else {
+      worker.terminate();
+    }
+  };
+
+  return {
+    feed(samples) {
+      fed += samples.length;
+      post({ type: "audio-sync", samples, rate: sampleRate });
+    },
+    drifted: () => bag.drift,
+    finish: () =>
+      new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => { handlers.delete(h); reject(new Error("engine decode timed out")); }, 300_000);
+        const h = (m: EngineMsg) => {
+          if (m.type === "stopped") { clearTimeout(timer); handlers.delete(h); resolve(); }
+          else if (m.type === "error" || m.type === "engine-dead") {
+            clearTimeout(timer); handlers.delete(h);
+            reject(new Error(m.message ?? "engine error"));
+          }
+        };
+        handlers.add(h);
+        post({ type: "stop" });
+      }).then(() => buildGrade(bag, fed, sampleRate)).finally(dispose),
+  };
+}
+
 export async function gradeAudio(
   pcm: Float32Array,
   sampleRate: number,
@@ -114,157 +277,38 @@ export async function gradeAudio(
   expected?: { surah: number; ayah: number; ayahEnd?: number } | null,
 ): Promise<DeepGrade | null> {
   if (!(await engineInstalled())) return null;
-
   // Borrow the warm singleton when it's free — a fresh worker pays the
-  // ~68MB model load every take (the ~5s stall before verdicts arrive).
-  const borrowed = borrowQtEngine(sampleRate);
-  // engineWorkerSource: a blob: of the bucket-pinned script — the /qt/ URL
-  // alone dies offline wherever no service worker controls the page.
-  const worker = borrowed ?? new Worker(await engineWorkerSource());
-  const issues: DeepIssue[] = [];
-  const wordVerdicts: WordVerdict[] = [];
-  const verses: string[] = [];
-  type RawWord = { surah: number; ayah: number; word: number; wordIndex: number; chars: { ch: string; frame: number; margin: number }[] };
-  // Worker events are heterogeneous — one loose-but-typed bag covers them all.
-  type EngineMsg = {
-    type: string;
-    message?: string;
-    issue?: { surah: number; ayah: number; wordIndex?: number; word?: number; kind: string };
-    surah?: number;
-    ayah?: number;
-    word?: number;
-    kind?: string;
-    state?: string;
-    conf?: number;
-    changes?: { wordIndex?: number; surah: number; ayah: number; word: number; state: string; gop: number; vowelErrors?: string[]; slip?: boolean }[];
-    matched_indices?: number[];
-    words_heard?: number;
-    chars?: { ch: string; frame: number; margin: number }[];
-    words?: RawWord[];
-    framesDecoded?: number;
-  };
-  let rawWords: RawWord[] = [];
-  let wordsHeard = 0;
-  let heard: { ch: string; frame: number; margin: number }[] = [];
-  let framesDecoded = 0;
-
-  // Event channel differs by worker kind: the shared session worker
-  // broadcasts through subscribeQt; a dedicated one uses onmessage.
-  const handlers = new Set<(m: EngineMsg) => void>();
-  let unsub: (() => void) | null = null;
-  if (borrowed) {
-    unsub = subscribeQt((ev) => { for (const h of handlers) h(ev as EngineMsg); });
-  } else {
-    worker.onmessage = (ev: MessageEvent) => { for (const h of handlers) h(ev.data); };
-    // A dedicated worker has no session.ts babysitter — a script-load or
-    // runtime failure never posts "error"; surface it as engine-dead so the
-    // pending phase (init or decode) rejects instead of timing out.
-    worker.onerror = () => { for (const h of handlers) h({ type: "engine-dead" }); };
-  }
-  const post = (msg: Record<string, unknown>) =>
-    borrowed ? qtPost(msg) : worker.postMessage(msg);
-
+  // ~68MB model load every take.
+  const grade = (await openGrade(sampleRate, expected, false)) ?? (await openGrade(sampleRate, expected, true));
+  if (!grade) return null;
+  const CHUNK = 16384;
+  for (let i = 0; i < pcm.length; i += CHUNK) grade.feed(pcm.slice(i, i + CHUNK));
   try {
-    if (!borrowed) {
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => { handlers.delete(h); reject(new Error("engine init timed out")); }, 120_000);
-        const h = (m: EngineMsg) => {
-          if (m.type === "ready") { clearTimeout(timer); handlers.delete(h); resolve(); }
-          else if (m.type === "error" || m.type === "engine-dead") { clearTimeout(timer); handlers.delete(h); reject(new Error(m.message ?? "engine worker failed")); }
-        };
-        handlers.add(h);
-        worker.postMessage({ type: "init", sampleRate, tier: chosenTier() });
-      });
-    }
-
-    // Correction notes + positions arrive on the shared onEvent channel —
-    // swap handlers to collect, then feed the whole clip and stop.
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { handlers.delete(h); reject(new Error("engine decode timed out")); }, 300_000);
-      const h = (m: EngineMsg) => {
-        // The correction controller PARKS the tracker in `retrying` until an
-        // act arrives — with no page mounted to resolve it, every flag would
-        // freeze detection for the rest of the clip. Act immediately: keep
-        // grading (correction_note still records the issue).
-        if (m.type === "correction") {
-          post({ type: "correction-act", action: "continue" });
-        } else if (m.type === "engine-dead") {
-          // Shared worker died mid-grade (session broadcast) — fail fast
-          // instead of spinning until the decode timer.
-          clearTimeout(timer);
-          handlers.delete(h);
-          reject(new Error("engine worker died"));
-        } else if (m.type === "correction_note" && m.issue) {
-          // issue.word is 0-BASED in-ayah; wordIndex is GLOBAL — using the
-          // global index here rendered as "word 4523". Display space is
-          // 1-based; ayah-level kinds carry no word at all (0).
-          const ayahLevel = m.issue.kind === "possible_skipped_ayah" || m.issue.kind === "unclear_ayah";
-          issues.push({
-            surah: m.issue.surah, ayah: m.issue.ayah,
-            word: ayahLevel ? 0 : (m.issue.word ?? 0) + 1, kind: m.issue.kind,
-          });
-        } else if (m.type === "verse_match" && m.surah) {
-          const v = `${m.surah}:${m.ayah}`;
-          if (!verses.includes(v)) verses.push(v);
-        } else if (m.type === "verdicts" && Array.isArray(m.changes)) {
-          for (const c of m.changes) {
-            wordVerdicts.push({
-              wordIndex: c.wordIndex ?? 0,
-              surah: c.surah, ayah: c.ayah, word: c.word + 1, // 0-based in-ayah → 1-based display
-              state: c.state, gop: c.gop,
-              vowelErrors: c.vowelErrors, slip: c.slip,
-            });
-          }
-        } else if (m.type === "tajweed_note" && m.state === "confirmed") {
-          // Pronunciation Mode verdict (madd/ghunna/qalqalah/makhraj/shadda…)
-          // — recorded as an issue alongside memorization mistakes.
-          if (typeof m.surah === "number" && typeof m.ayah === "number") {
-            issues.push({
-              surah: m.surah, ayah: m.ayah, word: m.word ?? 0, kind: m.kind ?? "tajweed",
-            });
-          }
-        } else if (m.type === "word_progress") {
-          wordsHeard = Math.max(wordsHeard, (m.matched_indices?.length ?? m.words_heard ?? 0));
-        } else if (m.type === "heard") {
-          heard = m.chars ?? [];
-          rawWords = m.words ?? [];
-          framesDecoded = m.framesDecoded ?? 0;
-        } else if (m.type === "stopped") {
-          clearTimeout(timer);
-          handlers.delete(h);
-          resolve();
-        } else if (m.type === "error") {
-          clearTimeout(timer);
-          handlers.delete(h);
-          reject(new Error(m.message ?? "engine error"));
-        }
-      };
-      handlers.add(h);
-      // Free-decode when no reference: a wrong read must stay wrong. When an
-      // analyzed clip is loaded, lock to its passage for real per-word verdicts.
-      post({ type: "expect", passage: expected ?? null });
-      const CHUNK = 16384;
-      for (let i = 0; i < pcm.length; i += CHUNK) {
-        post({ type: "audio-sync", samples: pcm.slice(i, i + CHUNK) });
-      }
-      post({ type: "stop" });
-    });
-  } finally {
-    unsub?.();
-    if (borrowed) {
-      // Leave the shared engine clean for the next live take — and RELEASE
-      // it; without this `borrowed` stays true forever (no future borrows,
-      // stall watchdog + recycles skipped).
-      post({ type: "reset" });
-      releaseQtEngine();
-    } else {
-      worker.terminate();
-    }
+    return await grade.finish();
+  } catch {
+    return null;
   }
+}
 
+/**
+ * Live grade: decodes WHILE the reciter is still recording — the ~1×-realtime
+ * replay wait disappears entirely; finish() only drains the tail. Returns
+ * null when the shared engine can't be borrowed (busy/not installed) — the
+ * caller then falls back to gradeAudio's post-hoc replay.
+ */
+export async function beginLiveGrade(
+  sampleRate: number,
+  expected: { surah: number; ayah: number; ayahEnd?: number } | null | undefined,
+): Promise<LiveGrade | null> {
+  if (!(await engineInstalled())) return null;
+  return openGrade(sampleRate, expected, false);
+}
+
+function buildGrade(bag: GradeBag, fedSamples: number, sampleRate: number): DeepGrade {
+  const { issues, wordVerdicts, verses, rawWords, wordsHeard, heard, framesDecoded } = bag;
   // framesDecoded vs actual audio length self-calibrates ms/frame — no need
   // to know the model's subsampling factor.
-  const audioMs = (pcm.length / sampleRate) * 1000;
+  const audioMs = (fedSamples / sampleRate) * 1000;
   const msPerFrame = framesDecoded > 0 ? audioMs / framesDecoded : 40;
   const { madds, ghunnahs } = measureRuns(heard, msPerFrame);
 

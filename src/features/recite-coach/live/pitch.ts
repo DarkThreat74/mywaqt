@@ -31,6 +31,9 @@ export interface PitchStream {
   /** Stop capture; resolves with the session PCM plus t0 — the AudioContext
    * time of PCM sample 0, so frame-time events map onto audio positions. */
   stopRecording(): Promise<{ pcm: Float32Array; t0: number }>;
+  /** Tap recorded PCM live — lets a deep-grade decode WHILE the take is
+   *  still running instead of replaying it after. */
+  attachPcm(fn: (samples: Float32Array) => void): void;
   sampleRate: number;
 }
 
@@ -79,6 +82,7 @@ export async function startPitchStream(): Promise<PitchStream> {
   const pcmChunks: Float32Array[] = [];
   let pcmDone: (() => void) | null = null;
   let pcmT0 = 0;
+  let pcmSink: ((samples: Float32Array) => void) | null = null;
 
   node.port.onmessage = (ev: MessageEvent) => {
     const d = ev.data;
@@ -86,6 +90,7 @@ export async function startPitchStream(): Promise<PitchStream> {
       const cap = MAX_PCM_SEC * ctx.sampleRate;
       const held = pcmChunks.reduce((s, c) => s + c.length, 0);
       if (held < cap) pcmChunks.push(d.samples);
+      pcmSink?.(d.samples);
       return;
     }
     if (d.kind === "pcm-start") { pcmT0 = d.t; return; }
@@ -149,6 +154,7 @@ export async function startPitchStream(): Promise<PitchStream> {
     frames: () => frames,
     history: () => history,
     startRecording() { pcmChunks.length = 0; node.port.postMessage("record-start"); },
+    attachPcm(fn) { pcmSink = fn; },
     stopRecording() {
       return new Promise<{ pcm: Float32Array; t0: number }>((resolve) => {
         const finish = () => {

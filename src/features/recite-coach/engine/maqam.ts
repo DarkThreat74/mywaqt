@@ -39,6 +39,9 @@ export interface MaqamResult {
   scaleCents: number[];
   evidence: string;
   segments?: MaqamSegment[];
+  /** The detected lower+upper tetrachords — the explainable "why" behind
+   *  the scale verdict (e.g. Bayat = Bayati on tonic + Nahawand on 5th). */
+  ajnas?: { low: string; lowArabic: string; up: string; upArabic: string };
 }
 
 const ARABIC: Record<string, string> = {
@@ -58,6 +61,46 @@ const SCALES: Record<string, number[]> = {
   Saba: [0, 150, 300, 400, 700, 800, 1000],
   Seka: [0, 150, 350, 550, 700, 850, 1050],
 };
+
+// ── Ajnās (tetrachords) — the structural layer a flat scale can't see ──
+// A maqam is lower jins + upper jins anchored on a degree (the ghammaz),
+// not a free 7-note list — and modulations are almost always a tetrachord
+// swap, not a whole-scale swap. Scoring the two ajnās separately means two
+// maqamat that share five degrees but stack DIFFERENT ajnās no longer tie:
+// the upper jins's distinguishing degrees carry their own evidence.
+// This mirrors the jins-first analysis of Oriental-Maqam-Analyzer and the
+// tetrachord priors in maqam-music theory (MaqamWorld/DiArMaqAr).
+const JINS: Record<string, number[]> = {
+  nahawand: [0, 200, 300, 500],
+  hijaz:    [0, 100, 500, 700],
+  kurd:     [0, 100, 300, 500],
+  rast:     [0, 200, 350, 500],
+  bayati:   [0, 150, 300, 500],
+  ajam:     [0, 200, 400, 500],
+  saba:     [0, 150, 300, 400],
+  sikah:    [0, 150, 300, 350],
+};
+const JINS_AR: Record<string, string> = {
+  nahawand: "نهاوند", hijaz: "حجاز", kurd: "كرد", rast: "رست",
+  bayati: "بياتي", ajam: "عجم", saba: "صبا", sikah: "سيكا",
+};
+const AJNAS: Record<string, { low: string; up: string; upBase: number }> = {
+  Ajam:     { low: "ajam",     up: "ajam",     upBase: 700 },
+  Bayat:    { low: "bayati",   up: "nahawand", upBase: 700 },
+  Hijaz:    { low: "hijaz",    up: "nahawand", upBase: 700 },
+  Kurd:     { low: "kurd",     up: "kurd",     upBase: 500 },
+  Nahawand: { low: "nahawand", up: "hijaz",    upBase: 700 },
+  Rast:     { low: "rast",     up: "rast",     upBase: 700 },
+  Saba:     { low: "saba",     up: "hijaz",    upBase: 400 },
+  Seka:     { low: "sikah",    up: "hijaz",    upBase: 350 },
+};
+
+/** Fraction of a jins's degrees the histogram actually visits (±50¢). */
+function jinsFit(hist: Float32Array, degrees: number[], tonicBin: number): number {
+  let s = 0;
+  for (const d of degrees) s += Math.min(1, massNear(hist, tonicBin + Math.round(d / 10), 5) * 3);
+  return s / degrees.length;
+}
 
 const N_FFT = 2048;
 const HOP = 512;
@@ -248,6 +291,15 @@ export function theoryScores(frames: PitchFrame[]): { probs: Float32Array; tonic
       const s = anchoredScore(hist, TEMPLATES[name], t);
       if (s > best) { best = s; bestTonic = t; }
     }
+    // Jins prior: the scale score gets boosted/discounted by whether the
+    // histogram actually carries BOTH ajnās at that tonic. Multiplicative —
+    // a wrong jins can't be rescued by the shared degrees.
+    const aj = AJNAS[name];
+    if (aj) {
+      const low = jinsFit(hist, JINS[aj.low], bestTonic);
+      const up = jinsFit(hist, JINS[aj.up], bestTonic + Math.round(aj.upBase / 10));
+      best *= 0.62 + 0.38 * (0.6 * low + 0.4 * up);
+    }
     return { name, s: best, tonic: bestTonic };
   });
   const ranked = scored.slice().sort((a, b) => b.s - a.s);
@@ -369,6 +421,9 @@ export async function detectMaqam(pcm: Float32Array, sampleRate: number, frames:
     tonicNote: noteName(tonicHz),
     scaleCents: SCALES[top.name],
     segments: detectMaqamSegments(frames),
+    ajnas: AJNAS[top.name]
+      ? { low: AJNAS[top.name].low, lowArabic: JINS_AR[AJNAS[top.name].low], up: AJNAS[top.name].up, upArabic: JINS_AR[AJNAS[top.name].up] }
+      : undefined,
     evidence: `ANN ${MAQAM_MODEL.classes[modelArgmax]} ${(model[modelArgmax] * 100).toFixed(0)}% · scale ${SCALES[top.name].join("/")}¢${topIndex >= 0 ? "" : ""}`,
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BookOpen, BookOpenCheck, Bookmark, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, HardDriveDownload, Home, ListChecks, Loader2, Mic, MicOff, Pause, Play, RefreshCw, Settings, Square, Trash2, User2, X } from "lucide-react";
 import { ENGINE_ASSETS, TIER_INFO, downloadEngine, engineInstalled, installedTier, preferredTier, wipeQuranTesterData, type EngineTier } from "./engine";
@@ -157,6 +157,59 @@ type SurahMeta = SurahMetaEntry;
 type PageCursor = { s: number; a: number; w: number | null } | null;
 type PageDivZone = { w1: number; w2: number; altS: number; altA: number };
 
+// Same normalization as scripts/build-muta-index.mjs — lets the family's
+// quran.json-tokenized word span land on the page's QPC mushaf words by
+// text, not by index (the two tokenizations don't provably align).
+const MUTA_MARK_RE = /[ً-ٰٟـۖ-ۭ࣠-ࣿ]/g;
+function normMutaWord(w: string): string {
+  let s = w
+    .replace(MUTA_MARK_RE, "")
+    .replace(/[ٱأإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي");
+  if (s.length > 3 && /^[وفبل]/.test(s)) s = s.slice(1);
+  return s;
+}
+
+/** Mushaf word keys ("s:a:w") covered by this ayah's look-alike fragments —
+ *  computed per page by aligning each family's normalized span onto the
+ *  page's normalized word stream. */
+function mutaWordSet(data: MushafPage, muta: Map<string, MutashabihFamily[]>): Set<string> {
+  const out = new Set<string>();
+  const byAyah = new Map<string, { wiN: number; t: string }[]>();
+  for (const line of data.lines) {
+    for (const w of line.words ?? []) {
+      const [s, a, wiN] = w.location.split(":").map(Number);
+      const k = `${s}:${a}`;
+      const list = byAyah.get(k) ?? [];
+      if (!list.length) byAyah.set(k, list);
+      list.push({ wiN, t: normMutaWord(w.word) });
+    }
+  }
+  for (const [key, words] of byAyah) {
+    const fams = muta.get(key);
+    if (!fams?.length) continue;
+    const offs: number[] = [];
+    let joined = "";
+    for (const w of words) { offs.push(joined.length); joined += w.t; }
+    for (const fam of fams) {
+      const inst = fam.instances.find((i) => i.s === Number(key.split(":")[0]) && i.a === Number(key.split(":")[1]));
+      if (!inst) continue;
+      const frag = inst.ar.split(/\s+/).filter(Boolean).slice(inst.i0, inst.i1).map(normMutaWord).join("");
+      if (!frag) continue;
+      const at = joined.indexOf(frag);
+      if (at < 0) continue; // tokenizations disagree — mark nothing rather than paint wrong words
+      for (let i = 0; i < words.length; i++) {
+        const w0 = offs[i], w1 = w0 + words[i].t.length;
+        if (w1 > at && w0 < at + frag.length) out.add(`${key}:${words[i].wiN}`);
+      }
+    }
+  }
+  return out;
+}
+
 const MushafPageView = memo(function MushafPageView({
   p, data, fontReady, bsmlReady, failed, interactive, cursor, suspects, confirmed,
   diversions, jump, pin, divZones, lockFx, memorize, covSnap, revealed,
@@ -187,6 +240,12 @@ const MushafPageView = memo(function MushafPageView({
   onRetry: (p: number) => void;
 }) {
   const bridge = { paddingRight: 4, marginRight: -4 } as const;
+  // Word-level look-alike marks — highlight exactly the words the fragment
+  // shares with its twins, never the whole āyah.
+  const mutaWords = useMemo(
+    () => (data && showMuta ? mutaWordSet(data, muta) : new Set<string>()),
+    [data, muta, showMuta],
+  );
   const wordMark = (s: number, a: number, w: number) => {
     if (lockFx && lockFx.s === s && lockFx.a === a)
       return { animation: "qt-word-lock 1.5s cubic-bezier(.22,1,.36,1) both", animationDelay: `${Math.min(w, 14) * 55}ms` } as const;
@@ -207,10 +266,10 @@ const MushafPageView = memo(function MushafPageView({
     const dz = divZones.get(`${s}:${a}`);
     if (dz && w >= dz.w1 && w <= dz.w2)
       return { ...bridge, boxShadow: "inset 0 -2px 0 color-mix(in oklab, var(--color-accent) 65%, transparent)" } as const;
-    // Look-alike āyah — a quiet 1px rule under the whole verse so it reads
-    // as "this āyah exists elsewhere", never competing with wavy flags.
-    if (showMuta && muta.has(`${s}:${a}`))
-      return { ...bridge, boxShadow: "inset 0 -1px 0 color-mix(in oklab, var(--color-accent) 40%, transparent)" } as const;
+    // Look-alike words — a soft accent wash over ONLY the shared fragment's
+    // words; adjacent marked words bridge into one continuous highlight.
+    if (mutaWords.has(key))
+      return { ...bridge, backgroundColor: "color-mix(in oklab, var(--color-accent) 14%, transparent)", borderRadius: 5 } as const;
     return undefined;
   };
 
@@ -255,7 +314,7 @@ const MushafPageView = memo(function MushafPageView({
               const hidden = memorize && !coveredAyah && !heard && !revealed.has(key);
               // Tappable words (flags) are real buttons — keyboard + AT need
               // an actual interactive element, not a span with a click.
-              const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`) || (showMuta && muta.has(`${s}:${a}`)));
+              const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`) || mutaWords.has(key));
               const wordStyle: React.CSSProperties = {
                 ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
                 // Mobile scales by vw; on wide desktop columns the mushaf
@@ -4102,18 +4161,28 @@ function MistakeAyahDetail({
         })}
       </p>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {flags.map((f) => (
-          <span
-            key={f.w}
-            className="rounded-full border px-2.5 py-1 text-[10px] font-semibold"
-            style={{
-              borderColor: "var(--color-paper-3)",
-              color: f.kind === "peek" ? "var(--color-accent)" : "var(--color-error)",
-            }}
-          >
-            {f.w === 0 ? "whole āyah" : `word ${f.w}`} — {f.kind === "peek" ? "peeked" : issueLabel(f.kind)}
-          </span>
-        ))}
+        {(() => {
+          // Consecutive flagged words sharing a kind are ONE mistake — read
+          // "words 4–6" not three separate chips.
+          const runs: { from: number; to: number; kind: string }[] = [];
+          for (const f of [...flags].sort((a, b) => a.w - b.w)) {
+            const last = runs[runs.length - 1];
+            if (last && last.kind === f.kind && f.w === last.to + 1) last.to = f.w;
+            else runs.push({ from: f.w, to: f.w, kind: f.kind });
+          }
+          return runs.map((r) => (
+            <span
+              key={`${r.from}-${r.to}-${r.kind}`}
+              className="rounded-full border px-2.5 py-1 text-[10px] font-semibold"
+              style={{
+                borderColor: "var(--color-paper-3)",
+                color: r.kind === "peek" ? "var(--color-accent)" : "var(--color-error)",
+              }}
+            >
+              {r.from === 0 ? "whole āyah" : r.from === r.to ? `word ${r.from}` : `words ${r.from}–${r.to}`} — {r.kind === "peek" ? "peeked" : issueLabel(r.kind)}
+            </span>
+          ));
+        })()}
       </div>
       {alt && (
         <p className="mt-2.5 text-[11px] leading-snug" style={{ color: "var(--color-accent)" }}>

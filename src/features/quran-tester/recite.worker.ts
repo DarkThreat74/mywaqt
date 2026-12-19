@@ -677,7 +677,9 @@ self.onmessage = (e: MessageEvent) => {
         // the realtime pump drops backlog, which corrupts the heard stream
         // and breaks frame→ms calibration. Serialized in the queue; slower
         // than realtime is fine, there is no live cursor to keep up with.
-        await session.pushAudio(resample(m.samples, sourceRate), OUT_RATE);
+        // m.rate overrides sourceRate — a borrowed worker was inited with the
+        // LISTEN session's ctx rate, which can differ from the coach's stream.
+        await session.pushAudio(resample(m.samples, (m.rate as number) || sourceRate), OUT_RATE);
       } else if (m.type === "expect" && tilawa) {
         // Two shapes arrive: {surah, fromAyah, toAyah} (memorization) and
         // deepGrade's {surah, ayah, ayahEnd} — normalize both.

@@ -13,6 +13,7 @@
 // update throttling so a word_progress burst can't flood the binder.
 
 import { isNativeApp, getPlatform } from "./native-bridge";
+import { loadAyahText } from "./quran-ayahs";
 
 interface ReciteOverlayHandle {
   start(): Promise<{ started: boolean; overlay: boolean }>;
@@ -43,32 +44,6 @@ async function getPlugin(): Promise<ReciteOverlayHandle | null> {
     plugin = null;
   }
   return plugin;
-}
-
-// quran.json is deliberately not an engine asset (install size) — but once
-// fetched online we stash it in its own bucket so the chip/dock snippet works
-// on later offline sessions. Failure still degrades to "no snippet".
-const QURAN_CACHE = "waqt-quran-data-v1";
-let quranP: Promise<Map<string, string>> | null = null;
-function loadQuran(): Promise<Map<string, string>> {
-  quranP ??= (async () => {
-    try {
-      const hit = await caches.open(QURAN_CACHE).then((c) => c.match("/data/quran.json"));
-      if (hit) return hit.json();
-    } catch {}
-    const r = await fetch("/data/quran.json");
-    if (!r.ok) throw new Error(`quran.json ${r.status}`);
-    const clone = r.clone();
-    void caches.open(QURAN_CACHE)
-      .then((c) => c.put("/data/quran.json", clone))
-      .catch(() => {});
-    return r.json();
-  })().then((surs: { s: number; verses: [number, string, string][] }[]) => {
-    const m = new Map<string, string>();
-    for (const su of surs) for (const v of su.verses) m.set(`${su.s}:${v[0]}`, v[1]);
-    return m;
-  });
-  return quranP;
 }
 
 /** Called when the session transitions to listening/warming (tap gesture
@@ -104,7 +79,7 @@ export function reciteOverlayLoc(s: number, a: number): void {
   if (!running) return;
   locText = `Listening — ${s}:${a}`;
   if (!paused) lastState = "ok";
-  void loadQuran()
+  void loadAyahText()
     .then((m) => {
       const t = m.get(`${s}:${a}`);
       lastSub = t ? t.split(/\s+/).slice(0, 7).join(" ") + " …" : "";

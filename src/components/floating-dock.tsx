@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { BookOpen, Mic, Play, Volume2, X } from "lucide-react";
@@ -9,6 +9,7 @@ import { useSoundscape, SOUNDSCAPES } from "@/components/soundscape-context";
 import { SoundscapePanel } from "@/components/soundscape-indicator";
 import { useAudioPlayer } from "@/components/audio-player-context";
 import { qtState, stopQt, subscribeQt } from "@/features/quran-tester/session";
+import { loadAyahText } from "@/lib/quran-ayahs";
 
 function fmtClock(sec: number) {
   const m = Math.floor(sec / 60);
@@ -64,19 +65,9 @@ export default function FloatingDock() {
   const [qtLevel, setQtLevel] = useState(0);
   const [qtLoc, setQtLoc] = useState<{ s: number; a: number } | null>(null);
   const [qtSnippet, setQtSnippet] = useState<string | null>(null);
-  // Full Quran text for the "what am I on" line — lazy, one fetch for the
-  // app's life, same file the recite coach already caches offline.
-  const quranRef = useRef<Promise<Map<string, string>> | null>(null);
-  const loadQuran = () => {
-    quranRef.current ??= fetch("/data/quran.json")
-      .then((r) => r.json())
-      .then((surs: { s: number; verses: [number, string, string][] }[]) => {
-        const m = new Map<string, string>();
-        for (const su of surs) for (const v of su.verses) m.set(`${su.s}:${v[0]}`, v[1]);
-        return m;
-      });
-    return quranRef.current;
-  };
+  // Ayah text for the "what am I on" line — shared loader prefers the
+  // engine's cached ref-v3 (already local, zero bytes), falls back to
+  // quran.json + its own offline bucket.
   useEffect(() => {
     let levelAt = 0;
     const unsub = subscribeQt((ev) => {
@@ -92,7 +83,7 @@ export default function FloatingDock() {
         const s = ev.surah as number, a = ev.ayah as number;
         setQtLoc((cur) => {
           if (cur?.s === s && cur?.a === a) return cur;
-          void loadQuran().then((m) => {
+          void loadAyahText().then((m) => {
             const t = m.get(`${s}:${a}`);
             setQtSnippet(t ? t.split(/\s+/).slice(0, 6).join(" ") + " …" : null);
           }).catch(() => setQtSnippet(null));
