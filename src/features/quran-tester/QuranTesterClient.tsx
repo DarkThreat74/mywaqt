@@ -317,10 +317,10 @@ const MushafPageView = memo(function MushafPageView({
               const tappable = interactive && (isSuspect || isConfirmed || diversions.has(`${s}:${a}`) || mutaWords.has(key));
               const wordStyle: React.CSSProperties = {
                 ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
-                // Mobile scales by vw; on wide desktop columns the mushaf
-                // widens (lg:max-w-5xl) so the cap must grow with it —
-                // 2rem on a 1024px column read as squished small text.
-                fontSize: "clamp(0.9rem, min(3.9vw, 6dvh), 2.6rem)",
+                // Scale off the page card's own width (cqw), not the
+                // viewport — the card is aspect-capped on desktop so vw
+                // would overshoot. 15 lines/page drives the cqw figure.
+                fontSize: "clamp(0.9rem, 5.4cqw, 2.4rem)",
                 lineHeight: 1.6, // Arabic diacritics clip below ~1.5
                 color: hidden ? "transparent" : "var(--color-ink)",
                 ...(hidden ? { backgroundColor: "color-mix(in oklab, var(--color-ink) 10%, transparent)" } : wordMark(s, a, wiN)),
@@ -2507,6 +2507,8 @@ export default function QuranTesterClient() {
         <div
           className="qt-mushaf relative mt-2 flex min-h-0 flex-1 flex-col touch-manipulation overflow-hidden rounded-lg border"
           style={{
+            // Words size off this container, not the viewport — see cqw below.
+            containerType: "inline-size",
             borderColor: "var(--color-paper-3)",
             backgroundColor: "var(--color-paper-2)",
             boxShadow: "inset 0 0 0 6px var(--color-paper-2), inset 0 0 0 7px var(--color-paper-3), inset 0 0 0 12px var(--color-paper-2)",
