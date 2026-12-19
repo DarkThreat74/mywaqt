@@ -438,7 +438,14 @@ public class SalahShieldPlugin extends Plugin {
                 int n;
                 while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
                 in.close();
-                c.put("photo", "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP));
+                // openContactPhotoInputStream returns whatever the provider
+                // stored — often PNG. Sniff the magic bytes so the data URI's
+                // mime isn't a lie.
+                byte[] photo = bos.toByteArray();
+                String mime = (photo.length > 8
+                        && photo[0] == (byte) 0x89 && photo[1] == 0x50 && photo[2] == 0x4E && photo[3] == 0x47)
+                        ? "image/png" : "image/jpeg";
+                c.put("photo", "data:" + mime + ";base64," + Base64.encodeToString(photo, Base64.NO_WRAP));
             }
             } catch (Exception ignored) {}
         }

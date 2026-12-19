@@ -43,6 +43,14 @@ public class MediaPickerPlugin extends Plugin {
     public void pickImage(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_PICK,
                 android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        // Same OEM gap as the contacts picker — MediaStore ACTION_PICK isn't
+        // guaranteed on every ROM; GET_CONTENT with an image mime is the
+        // universally-resolved fallback.
+        if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+            intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("image/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+        }
         try {
             startActivityForResult(call, intent, "handleImagePicked");
         } catch (Exception e) {
