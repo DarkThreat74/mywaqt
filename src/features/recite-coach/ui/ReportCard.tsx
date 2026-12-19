@@ -5,7 +5,7 @@ import type { Report } from "../engine/analyze";
 import type { DeepGrade, WordSpan, WordVerdict } from "../engine/deepGrade";
 import { nextRungs, type LadderRow } from "../engine/ladder";
 import type { CompareResult } from "../engine/align";
-import type { MaqamResult } from "../engine/maqam";
+import { AJNAS, type MaqamResult } from "../engine/maqam";
 import { DEGREE_NAMES, type DegreeReport } from "../engine/degreeCoach";
 import type { Drill } from "../engine/drills";
 import type { WordEvidence } from "../engine/wordCoach";
@@ -276,6 +276,9 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, gr
                       <p key={i} className="text-[10px] tabular-nums" style={{ color: "var(--color-ink-muted)" }}>
                         <span style={{ color: "var(--color-ink)" }}>{s.name} <span dir="rtl">{s.arabic}</span></span>
                         {" "}{fmt(s.startSec)}–{fmt(s.endSec)} · {s.tonicNote} · {Math.round(s.conf * 100)}%
+                        {s.upJins && s.upJins !== AJNAS[s.name]?.up && (
+                          <span> · ends like <span dir="rtl">{s.upJinsArabic}</span></span>
+                        )}
                       </p>
                     );
                   })}

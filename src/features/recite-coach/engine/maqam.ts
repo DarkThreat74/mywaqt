@@ -27,6 +27,10 @@ export interface MaqamSegment {
   arabic: string;
   conf: number;
   tonicNote: string;
+  /** Best upper tetrachord heard in this window — a mid-āyah modulation that
+   *  swaps only the upper jins still splits the segment. */
+  upJins?: string;
+  upJinsArabic?: string;
 }
 
 export interface MaqamResult {
@@ -84,7 +88,8 @@ const JINS_AR: Record<string, string> = {
   nahawand: "نهاوند", hijaz: "حجاز", kurd: "كرد", rast: "رست",
   bayati: "بياتي", ajam: "عجم", saba: "صبا", sikah: "سيكا",
 };
-const AJNAS: Record<string, { low: string; up: string; upBase: number }> = {
+/** @internal exported so the report can flag a non-standard upper jins. */
+export const AJNAS: Record<string, { low: string; up: string; upBase: number }> = {
   Ajam:     { low: "ajam",     up: "ajam",     upBase: 700 },
   Bayat:    { low: "bayati",   up: "nahawand", upBase: 700 },
   Hijaz:    { low: "hijaz",    up: "nahawand", upBase: 700 },
@@ -317,40 +322,67 @@ export function theoryScores(frames: PitchFrame[]): { probs: Float32Array; tonic
   return { probs: new Float32Array(exps.map((x) => x / sum)), tonicShift: ranked[0].tonic };
 }
 
+/** Ghammaz candidates for the upper jins — 4th (500), 5th (700), and the
+ *  lower anchor Saba-family modulations use (~400). */
+const UP_BASES = [400, 500, 700];
+
+/** The upper tetrachord a window actually sounds like — best jins over the
+ *  plausible anchors, not just the declared one. Null when nothing fits
+ *  (too sparse to call). */
+function upperJinsOf(hist: Float32Array, tonicBin: number): string | null {
+  let bestName: string | null = null, bestScore = 0;
+  for (const [n, deg] of Object.entries(JINS)) {
+    for (const b of UP_BASES) {
+      const s = jinsFit(hist, deg, tonicBin + Math.round(b / 10));
+      if (s > bestScore) { bestScore = s; bestName = n; }
+    }
+  }
+  return bestScore > 0.45 ? bestName : null;
+}
+
 /**
  * Modulation tracking: a recitation isn't one maqam — reciters modulate
  * mid-āyah. Sliding windows (5s, 2.5s hop) each get a full joint
- * (maqam × tonic) decision; a single-window label that disagrees with both
- * neighbors is noise and gets smoothed; consecutive same-label windows
- * merge into a timestamped segment. This mirrors how the literature
- * segments taqāsīm — boundaries land where the mode actually changes,
- * not on fixed āyah lines.
+ * (maqam × tonic) decision PLUS the best upper jins heard — so a partial
+ * modulation that swaps only the upper tetrachord (the common case) still
+ * splits the segment instead of being absorbed into the surrounding scale.
+ * A single-window label or jins that disagrees with both neighbors is
+ * noise and gets smoothed; consecutive same-(maqam, jins) windows merge
+ * into a timestamped segment. Boundaries land where the mode actually
+ * changes, not on fixed āyah lines.
  */
 export function detectMaqamSegments(frames: PitchFrame[]): MaqamSegment[] {
   const voiced = frames.filter((f) => f.voiced && f.hz >= 60 && f.hz <= 800 && f.clarity >= 0.55);
   if (voiced.length < 80) return [];
   const t0 = voiced[0].t, tEnd = voiced[voiced.length - 1].t;
   const WIN = 5, HOP = 2.5;
-  interface Win { t0: number; t1: number; idx: number; conf: number; tonic: number }
+  interface Win { t0: number; t1: number; idx: number; conf: number; tonic: number; upJins: string | null }
   const wins: Win[] = [];
   for (let s = t0; s + WIN * 0.5 <= tEnd; s += HOP) {
     const seg = voiced.filter((f) => f.t >= s && f.t < s + WIN);
     if (seg.length < 20) continue;
     const { probs, tonicShift } = theoryScores(seg);
     const idx = probs.indexOf(Math.max(...probs));
-    wins.push({ t0: s, t1: s + WIN, idx, conf: probs[idx], tonic: tonicShift });
+    wins.push({ t0: s, t1: s + WIN, idx, conf: probs[idx], tonic: tonicShift, upJins: upperJinsOf(pitchHistogram(seg), tonicShift) });
   }
   if (!wins.length) return [];
   for (let i = 1; i < wins.length - 1; i++) {
     if (wins[i].idx !== wins[i - 1].idx && wins[i].idx !== wins[i + 1].idx && wins[i - 1].idx === wins[i + 1].idx) {
       wins[i].idx = wins[i - 1].idx;
     }
+    // Same for the jins label within a stable-maqam run — a lone upper-jins
+    // flip between identical neighbors is a vibrato artifact, not a
+    // modulation.
+    if (wins[i].idx === wins[i - 1].idx && wins[i].idx === wins[i + 1].idx &&
+        wins[i].upJins !== wins[i - 1].upJins && wins[i - 1].upJins === wins[i + 1].upJins) {
+      wins[i].upJins = wins[i - 1].upJins;
+    }
   }
   const segs: MaqamSegment[] = [];
   for (const w of wins) {
     const name = MAQAM_MODEL.classes[w.idx];
     const last = segs[segs.length - 1];
-    if (last && last.name === name) {
+    if (last && last.name === name && last.upJins === (w.upJins ?? undefined)) {
       last.endSec = w.t1;
       last.conf = (last.conf + w.conf) / 2;
     } else {
@@ -358,6 +390,8 @@ export function detectMaqamSegments(frames: PitchFrame[]): MaqamSegment[] {
         startSec: w.t0, endSec: w.t1, name,
         arabic: ARABIC[name] ?? name, conf: w.conf,
         tonicNote: noteName(110 * Math.pow(2, (w.tonic * (1200 / PITCH_BINS)) / 1200)),
+        upJins: w.upJins ?? undefined,
+        upJinsArabic: w.upJins ? JINS_AR[w.upJins] : undefined,
       });
     }
   }
