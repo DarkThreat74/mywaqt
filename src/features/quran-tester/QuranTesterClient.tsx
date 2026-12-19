@@ -220,7 +220,7 @@ function mutaWordMap(data: MushafPage, muta: Map<string, MutashabihFamily[]>): M
 const MushafPageView = memo(function MushafPageView({
   p, data, fontReady, bsmlReady, failed, interactive, cursor, suspects, confirmed,
   diversions, jump, pin, divZones, lockFx, memorize, covSnap, revealed,
-  muta, showMuta, mutaTarget,
+  muta, showMuta, mutaTarget, leftOff,
   onWordTap, onMarkManual, onRetry,
 }: {
   p: number;
@@ -245,6 +245,9 @@ const MushafPageView = memo(function MushafPageView({
   /** Ayah jumped to from a look-alike peek — paints light orchid, its
    *  shared-fragment words darker. */
   mutaTarget: { s: number; a: number } | null;
+  /** "I left off here" trail — last word heard at the last few stops,
+   *  underlined in ink so it stays readable under any highlight. */
+  leftOff: { s: number; a: number; w: number }[];
   onWordTap: (s: number, a: number, w: number) => void;
   onMarkManual: (s: number, a: number, w: number) => void;
   onRetry: (p: number) => void;
@@ -260,7 +263,7 @@ const MushafPageView = memo(function MushafPageView({
   // as a single marked span, not beads. wordMark keeps the style; markKind
   // is what the line loop consults for adjacency.
   type Mark = { style: React.CSSProperties; fam: string };
-  const markKind = (s: number, a: number, w: number): Mark | null => {
+  const baseKind = (s: number, a: number, w: number): Mark | null => {
     if (lockFx && lockFx.s === s && lockFx.a === a)
       return { fam: "lock", style: { animation: "qt-word-lock 1.5s cubic-bezier(.22,1,.36,1) both", animationDelay: `${Math.min(w, 14) * 55}ms` } };
     const key = `${s}:${a}:${w}`;
@@ -293,8 +296,17 @@ const MushafPageView = memo(function MushafPageView({
       return { fam: "muta", style: { backgroundColor: "color-mix(in oklab, var(--color-sky) 30%, transparent)" } };
     return null;
   };
-  const wordMark = (s: number, a: number, w: number) => markKind(s, a, w)?.style;
-  void wordMark;
+  // A left-off stop underlines the word in ink ON TOP of whatever mark it
+  // already carries — a flagged word still shows its flag, plus the line.
+  const markKind = (s: number, a: number, w: number): Mark | null => {
+    const base = baseKind(s, a, w);
+    const off = leftOff.some((e) => e.s === s && e.a === a && e.w === w);
+    if (!off) return base;
+    return {
+      fam: base?.fam ?? "off",
+      style: { ...(base?.style ?? {}), boxShadow: "inset 0 -2.5px 0 var(--color-ink)" },
+    };
+  };
 
   if (!data) {
     if (!interactive) return <div className="h-full" />;
@@ -448,6 +460,7 @@ const MushafPageView = memo(function MushafPageView({
     prev.muta === next.muta &&
     prev.showMuta === next.showMuta &&
     prev.mutaTarget === next.mutaTarget &&
+    prev.leftOff === next.leftOff &&
     prev.onWordTap === next.onWordTap &&
     prev.onMarkManual === next.onMarkManual &&
     prev.onRetry === next.onRetry;
@@ -596,6 +609,11 @@ export default function QuranTesterClient() {
   const locLiveRef = useRef<{ s: number; a: number } | null>(null);
   const locShownRef = useRef<{ s: number; a: number } | null>(null); // displayed loc — dedupes per-word setLoc renders
   const [lockFx, setLockFx] = useState<{ s: number; a: number; n: number } | null>(null); // first-lock wave
+  // "Left off" trail — last word heard at each of the last three reading
+  // stops, newest first. Survives reloads like the suspects do.
+  const [leftOff, setLeftOff] = useState<{ s: number; a: number; w: number; at: number }[]>(() => {
+    try { return JSON.parse(localStorage.getItem("qt:leftoff") ?? "[]"); } catch { return []; }
+  });
   const lockFxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const planRef = useRef(plan);
   const prefsHydrated = useRef(false);
@@ -1213,6 +1231,8 @@ export default function QuranTesterClient() {
     // moment it hears the next word, so it's safe while listening).
     setLoc({ surah: s, ayah: a });
     locShownRef.current = { s, a };
+    const h = lastHeardRef.current;
+    if (h && (h.s !== s || h.a !== a)) markLeftOff(h);
   }
 
   const resumeAppliedRef = useRef(false);
@@ -1993,6 +2013,38 @@ export default function QuranTesterClient() {
     return ws.length > 1 ? `words ${ws[0]}–${ws[ws.length - 1]}` : `word ${ws[0]}`;
   }
 
+  // Furthest word heard this mount — the "leave off" point when we go.
+  const lastHeardRef = useRef<{ s: number; a: number; w: number } | null>(null);
+  useEffect(() => {
+    if (loc && wordIdx != null) lastHeardRef.current = { s: loc.surah, a: loc.ayah, w: wordIdx };
+  }, [loc, wordIdx]);
+
+  /** Push a stop onto the trail — same ayah replaces its old mark (the line
+   *  always shows where you LAST left that ayah), cap at three places. */
+  const markLeftOff = useCallback((pt: { s: number; a: number; w: number }) => {
+    setLeftOff((prev) => {
+      const next = [{ ...pt, at: Date.now() }, ...prev.filter((e) => !(e.s === pt.s && e.a === pt.a))].slice(0, 3);
+      try { localStorage.setItem("qt:leftoff", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  // Leaving the page or the app = "I left off here". Refs so the cleanup
+  // closures always see the freshest heard word and callback.
+  const markLeftOffRef = useRef(markLeftOff);
+  useEffect(() => { markLeftOffRef.current = markLeftOff; }, [markLeftOff]);
+  useEffect(() => {
+    const record = () => { const h = lastHeardRef.current; if (h) markLeftOffRef.current(h); };
+    const onHide = () => { if (document.visibilityState === "hidden") record(); };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", record);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", record);
+      record(); // unmount = leaving
+    };
+  }, []);
+
   function onWordTap(s: number, a: number, w: number) {
     const key = `${s}:${a}:${w}`;
     const kind = suspects.get(key);
@@ -2631,15 +2683,15 @@ export default function QuranTesterClient() {
                 so a rightward drag pulls the next page in */}
             {page < PAGE_COUNT && (
               <div className="absolute inset-0" style={{ transform: "translateX(-100%)" }}>
-                <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
+                <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} leftOff={leftOff} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
-            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
+            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} leftOff={leftOff} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
             {/* PREV page waits off the RIGHT edge — a left swipe pulls the
                 page you already read back in */}
             {page > 1 && (
               <div className="absolute inset-0" style={{ transform: "translateX(100%)" }}>
-                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
+                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} leftOff={leftOff} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
           </div>
