@@ -40,7 +40,6 @@ type HeadingRefs = {
   dropped: React.MutableRefObject<number>;
   warmup: React.MutableRefObject<number[]>;
   window: React.MutableRefObject<number[]>;   // last raw readings, for the median prefilter
-  rate: React.MutableRefObject<number | null>; // EWMA of accepted turn speed, deg/sample
 };
 
 // The first heading is the most suspicious — an uncalibrated magnetometer
@@ -65,13 +64,14 @@ function circularSpread(samples: number[], center: number): number {
   return samples.reduce((m, s) => Math.max(m, Math.abs(angleDelta(center, s))), 0);
 }
 
-// Turn-rate EWMA → adaptive gain. A compass held still deserves heavy
-// smoothing (the magnetometer's jitter is pure noise); a compass actually
-// turning must keep up. Mapping still→responsive beats any fixed alpha.
-const RATE_STILL = 0.6;   // deg/sample at ~15 Hz → gains below
-const RATE_TURN = 5;
-const ALPHA_STILL = 0.08;
-const ALPHA_TURN = 0.55;
+// One smoothing stage only. The fused rotation vector is already filtered
+// by the OS; an event-rate EWMA here stacked on the per-frame ease was two
+// filters in series — ~150-200ms of lag and a feel that depended on the
+// sensor's delivery rate (the exact stutter class fixed in the wild by
+// deleting one of them). This stage VALIDATES — warmup, median-of-3,
+// spike-drop, tilt/interference gates — and writes the accepted TARGET.
+// The rAF loop OWNS damping with a time constant, so feel is frame-rate
+// independent.
 
 function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null, tiltDeg?: number | null, fieldUt?: number | null, accuracy?: number | null): boolean {
   refs.lastReading.current = Date.now();
@@ -81,11 +81,9 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null,
   // half the gain it otherwise would.
   const tilt = typeof tiltDeg === "number" && Number.isFinite(tiltDeg) ? tiltDeg : 0;
   if (tilt > 55) return true;
-  const tiltScale = tilt > 35 ? 0.5 : 1;
   // Earth's field is ~25-65µT. Way outside that band means a magnet or a
-  // metal mass is bending the local field — damp hard rather than follow
-  // a confidently-wrong needle.
-  const interference = typeof fieldUt === "number" && fieldUt > 0 && (fieldUt > 90 || fieldUt < 15);
+  // metal mass is bending the local field — the warning banner carries it.
+  void fieldUt;
 
   // Median-of-3 prefilter — single-sample spikes never reach the gain stage.
   const win = refs.window.current;
@@ -105,7 +103,6 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null,
     refs.filtered.current = seed;
     refs.current.current = seed;
     refs.dropped.current = 0;
-    refs.rate.current = null;
     return true;
   }
 
@@ -119,17 +116,7 @@ function updateHeading(refs: HeadingRefs, rawIn: number, errDeg?: number | null,
   }
   refs.dropped.current = 0;
 
-  const turn = Math.abs(jump);
-  refs.rate.current = refs.rate.current === null ? turn : refs.rate.current * 0.7 + turn * 0.3;
-  const t = Math.min(Math.max((refs.rate.current - RATE_STILL) / (RATE_TURN - RATE_STILL), 0), 1);
-  let alpha = (ALPHA_STILL + (ALPHA_TURN - ALPHA_STILL) * t) * tiltScale;
-  // The fused sensor's own 95%-confidence error is the honest noise signal —
-  // a wide error cone tightens the gain further instead of trusting noise.
-  if (typeof errDeg === "number" && Number.isFinite(errDeg) && errDeg > 0) {
-    alpha = Math.min(alpha, 0.5 / (1 + errDeg / 12));
-  }
-  if (interference) alpha *= 0.25;
-  refs.filtered.current = (prev + jump * alpha + 360) % 360;
+  refs.filtered.current = raw;
   return true;
 }
 
@@ -184,10 +171,8 @@ export default function QiblaCompassClient() {
   const filteredHeadingRef = useRef<number | null>(null);
   const warmupRef = useRef<number[]>([]);
   const rawWindowRef = useRef<number[]>([]);
-  const rateRef = useRef<number | null>(null);
   const nativeEmittedRef = useRef(false);
   const currentHeadingRef = useRef(0);
-  const velRef = useRef(0);
   const dialRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
   const bearingRef = useRef(0);
@@ -198,6 +183,7 @@ export default function QiblaCompassClient() {
   const sawAnyEventRef = useRef(false);
   const [iosGranted, setIosGranted] = useState(false);
   const alignedRef = useRef(false);
+  const headingErrRef = useRef<number | null>(null);
   const lastReadoutRef = useRef(-1);
   const lastReadingRef = useRef(0);
   const droppedRef = useRef(0);
@@ -297,37 +283,45 @@ export default function QiblaCompassClient() {
     dropped: droppedRef,
     warmup: warmupRef,
     window: rawWindowRef,
-    rate: rateRef,
   }).current;
 
-  // ── rAF render loop ──
-  const RAF_ALPHA = 0.14;
-  const DEADZONE = 0.25;
+  // ── rAF render loop — the ONLY smoother ──
+  // Exponential chase with a real time constant: tau shrinks as the dial's
+  // error grows, so a still needle is calm (~140ms) and a deliberate turn
+  // keeps up (~45ms). dt-based so 120Hz and 60Hz displays feel identical —
+  // a fixed per-frame alpha damps twice as fast on a 120Hz panel.
+  const TAU_SLOW_MS = 140;
+  const TAU_FAST_MS = 45;
+  const TAU_RAMP_DEG = 15;
+  const DEADZONE = 0.12;
   useEffect(() => {
     reduceMotionRef.current =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-    const tick = () => {
+    let lastT = 0;
+    const tick = (now: number) => {
+      const dtMs = lastT === 0 ? 16.7 : Math.min(now - lastT, 100);
+      lastT = now;
       const filtered = filteredHeadingRef.current;
       if (filtered !== null) {
-        const dh = angleDelta(currentHeadingRef.current, filtered);
-        // Velocity lead: an EWMA chase lags a steady turn by (1-α)/α frames
-        // (~6 frames at 0.14). Track the chase rate and aim that far ahead —
-        // cancels the lag while a still needle still sees velocity ≈ 0.
-        velRef.current = velRef.current * 0.85 + dh * 0.15;
-        const lead = Math.min(Math.max(velRef.current * ((1 - RAF_ALPHA) / RAF_ALPHA), -8), 8);
-        const target = reduceMotionRef.current ? filtered : (filtered + lead + 360) % 360;
-        const dt = angleDelta(currentHeadingRef.current, target);
-        if (Math.abs(dt) > DEADZONE) {
-          currentHeadingRef.current = reduceMotionRef.current
-            ? target
-            : (currentHeadingRef.current + dt * RAF_ALPHA + 360) % 360;
+        const dt = angleDelta(currentHeadingRef.current, filtered);
+        const err = Math.abs(dt);
+        const t = Math.min(err / TAU_RAMP_DEG, 1);
+        const tau = TAU_SLOW_MS + (TAU_FAST_MS - TAU_SLOW_MS) * t;
+        const alpha = reduceMotionRef.current ? 1 : 1 - Math.exp(-dtMs / tau);
+        if (err > DEADZONE) {
+          currentHeadingRef.current = (currentHeadingRef.current + dt * alpha + 360) % 360;
         }
         if (dialRef.current) {
           dialRef.current.style.transform = `rotate(${-currentHeadingRef.current}deg)`;
         }
         const deltaToQibla = angleDelta(currentHeadingRef.current, bearingRef.current);
-        const isAligned = Math.abs(deltaToQibla) <= 3;
+        // "Facing Qibla" can't claim tighter than the sensor's own reported
+        // error — a ±25° cone declaring alignment inside 3° is a lie. The
+        // window widens with the cone, capped so a bad sensor doesn't make
+        // the whole dial "aligned".
+        const alignWindow = Math.min(Math.max(3, headingErrRef.current ?? 3), 15);
+        const isAligned = Math.abs(deltaToQibla) <= alignWindow;
         if (isAligned !== alignedRef.current) {
           alignedRef.current = isAligned;
           setAligned(isAligned);
@@ -355,7 +349,6 @@ export default function QiblaCompassClient() {
     // stays sticky so the web fallback can never re-join mid-session.
     warmupRef.current = [];
     rawWindowRef.current = [];
-    rateRef.current = null;
     const native = getNative();
 
     // WebView fallback — Chrome's own sensor stack, independent of the app
@@ -422,7 +415,7 @@ export default function QiblaCompassClient() {
           setSensorState(r.sensorAccuracy === 0 ? "unavailable" : "live");
           setSensorDiag(null);
           setAccuracyLow(r.sensorAccuracy === 1);
-          if (typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg)) setHeadingErr(r.headingErrorDeg);
+          if (typeof r.headingErrorDeg === "number" && !Number.isNaN(r.headingErrorDeg)) { setHeadingErr(r.headingErrorDeg); headingErrRef.current = r.headingErrorDeg; }
           if (typeof r.declination === "number" && !Number.isNaN(r.declination)) setDeclination(r.declination);
           // Hysteresis on both warnings — a value hovering at the threshold
           // must enter hot and exit cool, not flap the banner every sample.
