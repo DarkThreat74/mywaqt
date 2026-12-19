@@ -696,8 +696,12 @@ export default function QuranTesterClient() {
     ayahPagesRef.current = ayahPages;
     // Landing on a bookmarked page starts the watch — a session or browse
     // that began here may end somewhere else and want the mark moved.
-    const bm = bookmarks.find((b) => b.page === page);
-    if (bm) bmWatchRef.current = bm;
+    // Not while a session runs: reciting THROUGH a marked page isn't
+    // "starting" there — the watch armed at session start stands.
+    if (listen === "idle") {
+      const bm = bookmarks.find((b) => b.page === page);
+      if (bm) bmWatchRef.current = bm;
+    }
     planRef.current = plan;
     suspectsRef.current = suspects;
     pinRef.current = pin;
