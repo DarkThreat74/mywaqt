@@ -267,7 +267,6 @@ export default function ReportCard({ report, deep, ladder, recT0, cmp, maqam, gr
               </div>
               <p className="mt-1 text-[10px]" style={{ color: "var(--color-ink-muted)" }}>
                 home note ~{maqam.tonicNote} · {maqam.agreement === "model+theory" ? "confident" : maqam.agreement === "model-led" ? "fairly sure" : "best guess"}
-                {maqam.ajnas && <> · {maqam.ajnas.low} <span dir="rtl">{maqam.ajnas.lowArabic}</span> on the root + {maqam.ajnas.up} <span dir="rtl">{maqam.ajnas.upArabic}</span> on top</>}
               </p>
               {(maqam.segments?.length ?? 0) > 1 && (
                 <div className="mt-2 space-y-0.5 border-t pt-2" style={{ borderColor: "var(--color-paper-3)" }}>
