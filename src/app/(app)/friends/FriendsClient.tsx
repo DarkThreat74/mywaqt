@@ -586,8 +586,10 @@ export default function FriendsClient() {
   // and re-encodes them instead. Web/iOS keep the file input.
   async function pickPhoto(target: "friend" | "self") {
     const blob = await pickImageNative().catch(() => null);
-    if (blob) { setCrop({ file: blob, target }); return; }
-    (target === "self" ? selfRef : fileRef).current?.click();
+    // undefined = not in the Android shell → web file input. null = picker
+    // cancelled or failed → do nothing, don't stack a second picker on top.
+    if (blob === undefined) { (target === "self" ? selfRef : fileRef).current?.click(); return; }
+    if (blob) setCrop({ file: blob, target });
   }
 
   async function pickFromContacts() {

@@ -394,13 +394,28 @@ export interface NativeContact { name?: string | null; phone?: string | null; ph
 export async function pickContactsNative(multiple: boolean): Promise<{ name?: string[]; tel?: string[]; icon?: Blob[] }[] | null> {
   const p = await getPlugin();
   if (!p) return null;
-  try {
-    const { contacts } = await p.pickContacts({ multiple });
-    return await Promise.all((contacts ?? []).map(async (c) => ({
+  const toShape = async (contacts: NativeContact[]) =>
+    Promise.all((contacts ?? []).map(async (c) => ({
       name: c.name ? [c.name] : [],
       tel: c.phone ? [c.phone] : [],
       icon: c.photo ? [await (await fetch(c.photo)).blob()] : undefined,
     })));
+  try {
+    // ACTION_PICK ignores EXTRA_ALLOW_MULTIPLE (only OPEN_DOCUMENT-style
+    // pickers honor it) — a single call can only ever return one contact.
+    // For multi-import, loop the picker until the user cancels; each pick
+    // returns immediately so it reads as "pick the next one" not a loop.
+    if (!multiple) {
+      const { contacts } = await p.pickContacts({ multiple: false });
+      return toShape(contacts ?? []);
+    }
+    const all: NativeContact[] = [];
+    for (let i = 0; i < 50; i++) {
+      const { contacts } = await p.pickContacts({ multiple: false });
+      if (!contacts?.length) break; // user pressed back/cancel — done
+      all.push(...contacts);
+    }
+    return toShape(all);
   } catch {
     return null;
   }

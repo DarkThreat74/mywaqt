@@ -34,9 +34,9 @@ function b64ToBlob(b64: string, mime: string): Blob {
  * success, null on cancel, and undefined-ish null when not in the Android
  * shell (callers fall back to <input type=file>).
  */
-export async function pickImageNative(): Promise<Blob | null> {
+export async function pickImageNative(): Promise<Blob | null | undefined> {
   const p = await getPlugin();
-  if (!p) return null;
+  if (!p) return undefined;
   try {
     const r = await p.pickImage();
     if (!r?.data) return null;
