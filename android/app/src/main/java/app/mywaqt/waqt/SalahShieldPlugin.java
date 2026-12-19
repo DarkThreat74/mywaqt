@@ -358,6 +358,14 @@ public class SalahShieldPlugin extends Plugin {
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
         // "Connect to contacts" is a single pick; import is multi — honor the flag.
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.getBoolean("multiple", true));
+        PackageManager pm = getContext().getPackageManager();
+        // Some OEMs (Samsung One UI contacts, AOSP-less ROMs) don't resolve a
+        // picker for the data/phones URI — the plain contacts URI still does,
+        // and readContact() already handles that fallback shape.
+        if (intent.resolveActivity(pm) == null) {
+            intent = new Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI);
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.getBoolean("multiple", true));
+        }
         try {
             startActivityForResult(call, intent, "handleContactsPicked");
         } catch (Exception e) {

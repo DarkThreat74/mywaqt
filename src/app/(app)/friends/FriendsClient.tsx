@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Plus, X, Camera, Trash2, ContactRound, Pencil, EyeOff, Share2 } from "lucide-react";
 import { friendScore, friendTier } from "@/lib/friends-score";
 import { pickContactsNative } from "@/lib/salah-shield-native";
+import { pickImageNative } from "@/lib/media-picker-native";
 import { compressImage } from "@/lib/image";
 import PhotoLightbox from "@/components/photo-lightbox";
 import PhotoCropper from "@/components/photo-cropper";
@@ -579,6 +580,15 @@ export default function FriendsClient() {
       Promise.resolve().then(() => openSheet(friend));
     }
   }, [friends]);
+
+  // Photo pick: in the APK the WebView file-chooser mangles provider URIs
+  // (Google Photos, images saved from Messages) — the native picker decodes
+  // and re-encodes them instead. Web/iOS keep the file input.
+  async function pickPhoto(target: "friend" | "self") {
+    const blob = await pickImageNative().catch(() => null);
+    if (blob) { setCrop({ file: blob, target }); return; }
+    (target === "self" ? selfRef : fileRef).current?.click();
+  }
 
   async function pickFromContacts() {
     const list = await pickDeviceContacts(false);
@@ -1494,7 +1504,7 @@ export default function FriendsClient() {
             {sheet === "self" && (
               <div className="flex flex-col items-center pb-2 pt-1 text-center">
                 <button
-                  onClick={() => (selfie ? setLightbox({ src: selfie, alt: me?.name ?? "You" }) : selfRef.current?.click())}
+                  onClick={() => (selfie ? setLightbox({ src: selfie, alt: me?.name ?? "You" }) : void pickPhoto("self"))}
                   className="relative mb-3 flex h-20 w-20 items-center justify-center overflow-hidden rounded-full"
                   style={{ backgroundColor: "var(--color-accent-faint)", color: "var(--color-accent)", border: "1px solid var(--color-paper-3)" }}
                   aria-label={selfie ? "View your photo" : "Change your photo"}
@@ -1511,7 +1521,7 @@ export default function FriendsClient() {
                   This is you — everyone on the map orbits around you.
                 </p>
                 <button
-                  onClick={() => selfRef.current?.click()}
+                  onClick={() => void pickPhoto("self")}
                   className="mt-3 rounded-full px-4 py-1.5 text-xs font-semibold"
                   style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)", color: "var(--color-ink-soft)" }}
                 >
@@ -1610,7 +1620,7 @@ export default function FriendsClient() {
                   <div className="mb-4">
                       <div className="mb-2 flex items-center justify-between">
                         <p className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "var(--color-ink-muted)" }}>Photos</p>
-                        <button type="button" onClick={() => { setEditing(true); window.setTimeout(() => fileRef.current?.click(), 0); }} className="text-[10px] font-semibold" style={{ color: "var(--color-accent)" }}>+ Add photo</button>
+                        <button type="button" onClick={() => { setEditing(true); window.setTimeout(() => void pickPhoto("friend"), 0); }} className="text-[10px] font-semibold" style={{ color: "var(--color-accent)" }}>+ Add photo</button>
                       </div>
                       <div className="flex snap-x gap-2 overflow-x-auto pb-1">
                         {photoHistory.length === 0 && f.hasPhoto && (
@@ -1760,7 +1770,7 @@ export default function FriendsClient() {
             {/* Avatar + contacts import */}
             <div className="mb-4 flex items-center gap-3">
               <button
-                onClick={() => fileRef.current?.click()}
+                onClick={() => void pickPhoto("friend")}
                 className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full"
                 style={{ backgroundColor: "var(--color-paper-2)", border: "1px solid var(--color-paper-3)", color: "var(--color-ink-muted)" }}
                 aria-label="Add photo"
@@ -1777,7 +1787,7 @@ export default function FriendsClient() {
               </button>
               <div>
                 <p className="text-xs font-medium" style={{ color: "var(--color-ink-soft)" }}>Photo</p>
-                <button onClick={() => fileRef.current?.click()} className="text-[11px] font-semibold" style={{ color: "var(--color-accent)" }}>
+                <button onClick={() => void pickPhoto("friend")} className="text-[11px] font-semibold" style={{ color: "var(--color-accent)" }}>
                   {photo.dirty || (sheet !== "new" && (sheet as Friend).hasPhoto) ? "Change" : "Add one"}
                 </button>
                 <button onClick={pickFromContacts} className="ml-3 inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: "var(--color-accent)" }}>
