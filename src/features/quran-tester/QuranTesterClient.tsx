@@ -2000,9 +2000,10 @@ export default function QuranTesterClient() {
   function onPointerDown(e: React.PointerEvent) {
     dragRef.current = { x0: e.clientX, y0: e.clientY, active: true, axis: null };
     setSnapping(false);
-    // Capture so a finger drifting off the card mid-swipe still finishes the
-    // gesture — without it the pointerup lands elsewhere and the drag hangs.
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
+    // NO pointer capture here — capturing on down retargets the click to the
+    // card, so onClick on a word button (mistake/look-alike mark) never fires
+    // under a mouse. Capture lazily below, once the gesture commits to a
+    // horizontal drag.
   }
   function onPointerMove(e: React.PointerEvent) {
     if (!dragRef.current.active) return;
@@ -2012,6 +2013,12 @@ export default function QuranTesterClient() {
     // page turn — release instead of dragging the page sideways a few px.
     if (dragRef.current.axis === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
       dragRef.current.axis = Math.abs(dy) > Math.abs(dx) * 1.2 ? "v" : "h";
+      if (dragRef.current.axis === "h") {
+        // Capture so a finger drifting off the card mid-swipe still finishes
+        // the gesture — without it the pointerup lands elsewhere and the
+        // drag hangs. Safe now: a real drag, not a click.
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* already released */ }
+      }
     }
     if (dragRef.current.axis === "v") return;
     dragXRef.current = dx;
