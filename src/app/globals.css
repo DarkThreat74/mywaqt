@@ -32,6 +32,11 @@
   --color-warmth: oklch(0.62 0.08 45);
   --color-warmth-faint: oklch(0.92 0.02 45);
 
+  /* Orchid — the look-alike/marked-location accent; kept muted so it
+     reads as "attention" without fighting the ink or accent. */
+  --color-orchid: oklch(0.55 0.10 305);
+  --color-orchid-faint: oklch(0.93 0.03 305);
+
   /* Semantic */
   --color-error: oklch(0.55 0.18 25);
   --color-success: oklch(0.55 0.12 145);

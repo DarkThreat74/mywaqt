@@ -14,6 +14,7 @@ import {
 } from "./plan";
 import { pauseQt, qtBorrowed, qtOrb, qtPost, qtState, qtTake, resumeQt, startQt, stopQt, subscribeQt, teardownQt, warmQt } from "./session";
 import { tailOf, type MutashabihFamily } from "@/lib/mutashabih";
+import { loadAyahText } from "@/lib/quran-ayahs";
 
 /**
  * Quran Tester — recite anywhere in the Quran; the app follows you on a real
@@ -213,7 +214,7 @@ function mutaWordSet(data: MushafPage, muta: Map<string, MutashabihFamily[]>): S
 const MushafPageView = memo(function MushafPageView({
   p, data, fontReady, bsmlReady, failed, interactive, cursor, suspects, confirmed,
   diversions, jump, pin, divZones, lockFx, memorize, covSnap, revealed,
-  muta, showMuta,
+  muta, showMuta, mutaTarget,
   onWordTap, onMarkManual, onRetry,
 }: {
   p: number;
@@ -235,43 +236,59 @@ const MushafPageView = memo(function MushafPageView({
   revealed: Set<string>;
   muta: Map<string, MutashabihFamily[]>;
   showMuta: boolean;
+  /** Ayah jumped to from a look-alike peek — paints light orchid, its
+   *  shared-fragment words darker. */
+  mutaTarget: { s: number; a: number } | null;
   onWordTap: (s: number, a: number, w: number) => void;
   onMarkManual: (s: number, a: number, w: number) => void;
   onRetry: (p: number) => void;
 }) {
-  const bridge = { paddingRight: 4, marginRight: -4 } as const;
   // Word-level look-alike marks — highlight exactly the words the fragment
   // shares with its twins, never the whole āyah.
   const mutaWords = useMemo(
     () => (data && showMuta ? mutaWordSet(data, muta) : new Set<string>()),
     [data, muta, showMuta],
   );
-  const wordMark = (s: number, a: number, w: number) => {
+  // Marks carry a family tag so adjacent same-family words can bridge the
+  // flex gap into ONE continuous highlight — a run of flagged words reads
+  // as a single marked span, not beads. wordMark keeps the style; markKind
+  // is what the line loop consults for adjacency.
+  type Mark = { style: React.CSSProperties; fam: string };
+  const markKind = (s: number, a: number, w: number): Mark | null => {
     if (lockFx && lockFx.s === s && lockFx.a === a)
-      return { animation: "qt-word-lock 1.5s cubic-bezier(.22,1,.36,1) both", animationDelay: `${Math.min(w, 14) * 55}ms` } as const;
+      return { fam: "lock", style: { animation: "qt-word-lock 1.5s cubic-bezier(.22,1,.36,1) both", animationDelay: `${Math.min(w, 14) * 55}ms` } };
     const key = `${s}:${a}:${w}`;
     const ayahFlag = `${s}:${a}:0`;
     if (confirmed.has(key) || confirmed.has(ayahFlag))
-      return { ...bridge, backgroundColor: "color-mix(in oklab, var(--color-error) 22%, transparent)", boxShadow: "inset 0 -2px 0 var(--color-error)" } as const;
+      return { fam: "err", style: { backgroundColor: "color-mix(in oklab, var(--color-error) 22%, transparent)", boxShadow: "inset 0 -2px 0 var(--color-error)" } };
     if (suspects.has(key) || suspects.has(ayahFlag))
-      return { ...bridge, backgroundColor: "color-mix(in oklab, var(--color-warmth) 25%, transparent)", boxShadow: "inset 0 -2px 0 var(--color-warmth)" } as const;
+      return { fam: "warn", style: { backgroundColor: "color-mix(in oklab, var(--color-warmth) 25%, transparent)", boxShadow: "inset 0 -2px 0 var(--color-warmth)" } };
     if (jump && jump.to.s === s && jump.to.a === a)
-      return { ...bridge, backgroundColor: "color-mix(in oklab, var(--color-warmth) 25%, transparent)", boxShadow: "inset 0 -2px 0 var(--color-warmth)" } as const;
+      return { fam: "warn", style: { backgroundColor: "color-mix(in oklab, var(--color-warmth) 25%, transparent)", boxShadow: "inset 0 -2px 0 var(--color-warmth)" } };
     if (diversions.has(`${s}:${a}`))
-      return { ...bridge, backgroundColor: "color-mix(in oklab, var(--color-warmth) 20%, transparent)" } as const;
+      return { fam: "warn", style: { backgroundColor: "color-mix(in oklab, var(--color-warmth) 20%, transparent)" } };
     if (jump && jump.expected.s === s && jump.expected.a === a)
-      return { ...bridge, boxShadow: "inset 0 -3px 0 var(--color-accent)" } as const;
+      return { fam: "pin", style: { boxShadow: "inset 0 -3px 0 var(--color-accent)" } };
     if (pin && pin.s === s && pin.a === a && w === pin.w)
-      return { ...bridge, boxShadow: "inset 0 -3px 0 var(--color-accent)" } as const;
+      return { fam: "pin", style: { boxShadow: "inset 0 -3px 0 var(--color-accent)" } };
     const dz = divZones.get(`${s}:${a}`);
     if (dz && w >= dz.w1 && w <= dz.w2)
-      return { ...bridge, boxShadow: "inset 0 -2px 0 color-mix(in oklab, var(--color-accent) 65%, transparent)" } as const;
-    // Look-alike words — a soft accent wash over ONLY the shared fragment's
-    // words; adjacent marked words bridge into one continuous highlight.
+      return { fam: "dz", style: { boxShadow: "inset 0 -2px 0 color-mix(in oklab, var(--color-accent) 65%, transparent)" } };
+    // Jumped-here target ayah — light orchid on every word, deeper on the
+    // fragment it shares with where you came from. One family so the band
+    // is continuous; only the shade changes.
+    if (mutaTarget && mutaTarget.s === s && mutaTarget.a === a)
+      return mutaWords.has(key)
+        ? { fam: "tgt", style: { backgroundColor: "color-mix(in oklab, var(--color-orchid) 24%, transparent)" } }
+        : { fam: "tgt", style: { backgroundColor: "color-mix(in oklab, var(--color-orchid) 10%, transparent)" } };
+    // Look-alike fragment words — a light orchid wash over ONLY the shared
+    // span; the run bridges continuously below.
     if (mutaWords.has(key))
-      return { ...bridge, backgroundColor: "color-mix(in oklab, var(--color-accent) 14%, transparent)", borderRadius: 5 } as const;
-    return undefined;
+      return { fam: "muta", style: { backgroundColor: "color-mix(in oklab, var(--color-orchid) 16%, transparent)" } };
+    return null;
   };
+  const wordMark = (s: number, a: number, w: number) => markKind(s, a, w)?.style;
+  void wordMark;
 
   if (!data) {
     if (!interactive) return <div className="h-full" />;
@@ -304,9 +321,17 @@ const MushafPageView = memo(function MushafPageView({
         const centered = sparse || endOfSurah;
         return (
           <div key={li} className={`flex flex-1 flex-nowrap items-center ${centered ? "justify-center" : "justify-between"} gap-x-1 lg:gap-x-3`}>
-            {(line.words ?? []).map((w, wi) => {
+            {(line.words ?? []).map((w, wi, arr) => {
               const [s, a, wiN] = w.location.split(":").map(Number);
               const key = `${s}:${a}:${wiN}`;
+              const mark = markKind(s, a, wiN);
+              // Continuous highlighting: when the next word carries the same
+              // mark family, pad this word into the gap and pull the next one
+              // under the paint — one unbroken band across the run.
+              const nextW = arr[wi + 1];
+              const [ns, na, nw] = nextW ? nextW.location.split(":").map(Number) : [0, 0, -1];
+              const nextMark = nextW ? markKind(ns, na, nw) : null;
+              const contiguous = !!mark && !!nextMark && mark.fam === nextMark.fam;
               const isSuspect = suspects.has(key) || suspects.has(`${s}:${a}:0`);
               const isConfirmed = confirmed.has(key) || confirmed.has(`${s}:${a}:0`);
               const heard = cursor?.s === s && cursor.a === a && cursor.w !== null && wiN <= cursor.w;
@@ -324,7 +349,10 @@ const MushafPageView = memo(function MushafPageView({
                 fontSize: "clamp(0.9rem, min(5.4cqw, 4.2cqh), 2.4rem)",
                 lineHeight: 1.6, // Arabic diacritics clip below ~1.5
                 color: hidden ? "transparent" : "var(--color-ink)",
-                ...(hidden ? { backgroundColor: "color-mix(in oklab, var(--color-ink) 10%, transparent)" } : wordMark(s, a, wiN)),
+                ...(hidden ? { backgroundColor: "color-mix(in oklab, var(--color-ink) 10%, transparent)" } : mark?.style),
+                // -0.5em margin pulls the next word under the paint; the
+                // matching pad keeps its glyph clear — covers gap-x-3 too.
+                ...(contiguous ? { paddingInlineEnd: "0.55em", marginInlineEnd: "-0.55em" } : null),
               };
               if (tappable) {
                 return (
@@ -382,6 +410,7 @@ const MushafPageView = memo(function MushafPageView({
     prev.revealed === next.revealed &&
     prev.muta === next.muta &&
     prev.showMuta === next.showMuta &&
+    prev.mutaTarget === next.mutaTarget &&
     prev.onWordTap === next.onWordTap &&
     prev.onMarkManual === next.onMarkManual &&
     prev.onRetry === next.onRetry;
@@ -479,6 +508,12 @@ export default function QuranTesterClient() {
   const [showMuta, setShowMuta] = useState(true);
   const [mutaFams, setMutaFams] = useState<Map<string, MutashabihFamily[]>>(new Map());
   const [mutaPop, setMutaPop] = useState<{ s: number; a: number } | null>(null);
+  // Second-level sheet: peeking at one twin's neighborhood before jumping.
+  const [mutaPeek, setMutaPeek] = useState<{ s: number; a: number } | null>(null);
+  // Ayah the user jumped to from a peek — stays painted until replaced.
+  const [mutaTarget, setMutaTarget] = useState<{ s: number; a: number } | null>(null);
+  // Context ayah text for the peek sheet (ref-v3 / quran.json, offline).
+  const [ayahText, setAyahText] = useState<Map<string, string>>(new Map());
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [bookmarks, setBookmarks] = useState<{ id: string; page: number; label: string; t: number }[]>([]);
   const [bmLabel, setBmLabel] = useState("");
@@ -571,6 +606,14 @@ export default function QuranTesterClient() {
     } catch {}
   }, [anchorMode, viewMode, showMuta]);
 
+  // Peek sheet needs the surrounding ayahs' text — ref-v3 from the engine
+  // bucket is already local when the engine is installed; quran.json is the
+  // online fallback with its own cache bucket.
+  useEffect(() => {
+    if ((!mutaPeek && !mutaPop) || ayahText.size) return;
+    void loadAyahText().then((m) => { if (m.size) setAyahText(m); }).catch(() => {});
+  }, [mutaPeek, mutaPop, ayahText.size]);
+
   // Escape dismisses the topmost open overlay — hand-rolled sheets with no
   // keyboard path trap keyboard users. Checked in stacking order; only one
   // overlay is ever meant to be open at a time.
@@ -580,6 +623,7 @@ export default function QuranTesterClient() {
       if (micHelp) setMicHelp(false);
       else if (pickerOpen) setPickerOpen(false);
       else if (verifyOpen) setVerifyOpen(false);
+      else if (mutaPeek) setMutaPeek(null);
       else if (mutaPop) setMutaPop(null);
       else if (reviewSel) setReviewSel(null);
       else if (reviewOpen) setReviewOpen(false);
@@ -590,7 +634,7 @@ export default function QuranTesterClient() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, reviewSel, reviewSurah, mutaPop, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
+  }, [micHelp, pickerOpen, verifyOpen, reviewOpen, reviewSel, reviewSurah, mutaPop, mutaPeek, bookmarksOpen, statsSheet, planOpen, setupOpen, dl]);
 
   function addBookmark() {
     const label = bmLabel.trim();
@@ -2546,15 +2590,15 @@ export default function QuranTesterClient() {
                 so a rightward drag pulls the next page in */}
             {page < PAGE_COUNT && (
               <div className="absolute inset-0" style={{ transform: "translateX(-100%)" }}>
-                <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
+                <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
-            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
+            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
             {/* PREV page waits off the RIGHT edge — a left swipe pulls the
                 page you already read back in */}
             {page > 1 && (
               <div className="absolute inset-0" style={{ transform: "translateX(100%)" }}>
-                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
+                <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
           </div>
@@ -3255,6 +3299,17 @@ export default function QuranTesterClient() {
                 <div key={fi}>
                   <p dir="rtl" className="text-[1.05rem] leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }}>
                     {fam.frag}
+                    {(() => {
+                      const here = fam.instances.find((i) => i.s === mutaPop.s && i.a === mutaPop.a);
+                      const tail = here ? tailOf(here) : "—end of the ayah—";
+                      // The shared run ends the ayah — show where the next
+                      // ayah picks up so the continuation is still visible.
+                      if (tail === "—end of the ayah—") {
+                        const nxt = ayahText.get(`${mutaPop.s}:${mutaPop.a + 1}`)?.split(/\s+/).slice(0, 5).join(" ");
+                        return nxt ? <span style={{ color: "var(--color-ink-muted)" }}> … {nxt}</span> : null;
+                      }
+                      return <span style={{ color: "var(--color-ink-muted)" }}> {tail}</span>;
+                    })()}
                   </p>
                   <div className="mt-1.5 border-t" style={{ borderColor: "var(--color-paper-3)" }}>
                     {fam.instances
@@ -3265,7 +3320,7 @@ export default function QuranTesterClient() {
                         return (
                           <button
                             key={`${inst.s}:${inst.a}`}
-                            onClick={() => { goToAyah(inst.s, inst.a); setMutaPop(null); }}
+                            onClick={() => setMutaPeek({ s: inst.s, a: inst.a })}
                             className="block w-full border-b py-2.5 text-left last:border-b-0"
                             style={{ borderColor: "var(--color-paper-3)" }}
                           >
@@ -3292,6 +3347,91 @@ export default function QuranTesterClient() {
           </div>
         </div>
       )}
+
+      {/* Twin peek — where that look-alike lives, with context, before
+          you jump. One ayah before, two after; page + surah on top, then a
+          Go-here button that paints the target ayah on the mushaf. */}
+      {mutaPeek && (() => {
+        const inst = [...(mutaFams.get(`${mutaPop?.s}:${mutaPop?.a}`) ?? []),
+                      ...(mutaFams.get(`${mutaPeek.s}:${mutaPeek.a}`) ?? [])]
+          .flatMap((f) => f.instances)
+          .find((i) => i.s === mutaPeek.s && i.a === mutaPeek.a);
+        const words = (inst?.ar ?? ayahText.get(`${mutaPeek.s}:${mutaPeek.a}`) ?? "").split(/\s+/).filter(Boolean);
+        const peekPage = ayahPages?.[mutaPeek.s]?.[mutaPeek.a] ?? null;
+        const ctx = [mutaPeek.a - 1, mutaPeek.a + 1, mutaPeek.a + 2].map((a) => ({ a, t: ayahText.get(`${mutaPeek.s}:${a}`) }));
+        return (
+          <div
+            className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center"
+            style={{ backgroundColor: "color-mix(in oklab, var(--color-ink) 55%, transparent)" }}
+            onClick={() => setMutaPeek(null)}
+          >
+            <div
+              role="dialog" aria-modal="true" aria-label="Look-alike location"
+              className="qt-sheet max-h-[75dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5 sm:rounded-3xl"
+              style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", animation: "drawer-app-in 0.2s ease-out" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full sm:hidden" style={{ backgroundColor: "var(--color-paper-3)" }} />
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold" style={{ color: "var(--color-ink)" }}>
+                    {surahName(mutaPeek.s)} {mutaPeek.s}:{mutaPeek.a}
+                  </h2>
+                  <p className="mt-0.5 text-[11px]" style={{ color: "var(--color-ink-muted)" }}>
+                    {peekPage ? `Page ${peekPage}` : ""}{peekPage ? " · " : ""}the twin lives here
+                  </p>
+                </div>
+                <button onClick={() => setMutaPeek(null)} className="shrink-0 rounded-full p-1.5" aria-label="Close" style={{ color: "var(--color-ink-muted)" }}>
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Context: one ayah before, the twin (fragment painted dark),
+                  two after — like opening the real page halfway. */}
+              <div dir="rtl" className="mt-4 space-y-3 rounded-2xl border p-4" style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}>
+                {ctx[0]?.t && (
+                  <p className="text-sm leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink-muted)" }}>
+                    <span className="text-[10px] font-bold" dir="ltr" style={{ fontFamily: "inherit", color: "var(--color-ink-muted)" }}>{mutaPeek.a - 1} </span>
+                    {ctx[0].t}
+                  </p>
+                )}
+                <p className="rounded-lg px-2 py-1.5 text-base leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink)", backgroundColor: "var(--color-orchid-faint)" }}>
+                  <span className="text-[10px] font-bold" dir="ltr" style={{ fontFamily: "inherit", color: "var(--color-orchid)" }}>{mutaPeek.a} </span>
+                  {words.map((w, wi) => (
+                    <span key={wi} style={inst && wi >= inst.i0 && wi < inst.i1
+                      ? { backgroundColor: "color-mix(in oklab, var(--color-orchid) 28%, transparent)", borderRadius: 4, paddingInline: 2 }
+                      : undefined}>
+                      {w}{" "}
+                    </span>
+                  ))}
+                </p>
+                {[ctx[1], ctx[2]].filter(Boolean).map((c) => (
+                  <p key={c!.a} className="text-sm leading-loose" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink-muted)" }}>
+                    <span className="text-[10px] font-bold" dir="ltr" style={{ fontFamily: "inherit", color: "var(--color-ink-muted)" }}>{c!.a} </span>
+                    {c!.t}
+                  </p>
+                ))}
+                {!ctx.some(Boolean) && !words.length && (
+                  <p className="text-center text-xs" style={{ color: "var(--color-ink-muted)" }}>Loading context…</p>
+                )}
+              </div>
+
+              <button
+                onClick={() => {
+                  goToAyah(mutaPeek.s, mutaPeek.a);
+                  setMutaTarget({ s: mutaPeek.s, a: mutaPeek.a });
+                  setMutaPeek(null);
+                  setMutaPop(null);
+                }}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-opacity [@media(hover:hover)]:hover:opacity-80"
+                style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
+              >
+                Go here
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Bookmarks sheet — labeled "I left off here" markers. Tap a row to
           jump to it; the refresh button re-points it at the open page. */}
