@@ -2785,15 +2785,15 @@ export default function QuranTesterClient() {
             {/* NEXT page waits off the LEFT edge — mushaf turns left→right,
                 so a rightward drag pulls the next page in */}
             {page < PAGE_COUNT && (
-              <div className="absolute inset-0" style={{ transform: "translateX(-100%)" }}>
+              <div className="absolute inset-0 overflow-hidden" style={{ transform: "translateX(-100%)" }}>
                 <MushafPageView p={page + 1} data={pages.get(page + 1)} fontReady={fonts.has(page + 1)} bsmlReady={bsmlReady} failed={failedPages.has(page + 1)} interactive={false} cursor={cursorForPage(page + 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} leftOff={leftOff} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
-            <div className="absolute inset-0" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} leftOff={leftOff} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
+            <div className="absolute inset-0 overflow-hidden" data-qt-cur><MushafPageView p={page} data={pages.get(page)} fontReady={fonts.has(page)} bsmlReady={bsmlReady} failed={failedPages.has(page)} interactive cursor={cursorForPage(page)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} leftOff={leftOff} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} /></div>
             {/* PREV page waits off the RIGHT edge — a left swipe pulls the
                 page you already read back in */}
             {page > 1 && (
-              <div className="absolute inset-0" style={{ transform: "translateX(100%)" }}>
+              <div className="absolute inset-0 overflow-hidden" style={{ transform: "translateX(100%)" }}>
                 <MushafPageView p={page - 1} data={pages.get(page - 1)} fontReady={fonts.has(page - 1)} bsmlReady={bsmlReady} failed={failedPages.has(page - 1)} interactive={false} cursor={cursorForPage(page - 1)} suspects={suspects} confirmed={confirmed} diversions={diversions} jump={jump} pin={pin} divZones={divZones} lockFx={lockFx} memorize={memorize} covSnap={covSnap} revealed={revealed} muta={mutaFams} showMuta={showMuta} mutaTarget={mutaTarget} leftOff={leftOff} onWordTap={onWordTapMemo} onMarkManual={onMarkManualMemo} onRetry={onRetryPage} />
               </div>
             )}
