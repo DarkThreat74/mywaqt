@@ -131,6 +131,10 @@ export const users = pgTable('users', {
   sessionsValidAfter: timestamp('sessions_valid_after', { withTimezone: true }),
   // 6-character prayer share code — share with friends to let them see your prayer streaks
   prayerCode: text('prayer_code').unique(),
+  // Unique @handle — IG-style identity for people search and games. Nullable:
+  // legacy users claim one via the catch-up sheet; uniqueness enforced by a
+  // case-insensitive unique index in the migration.
+  handle: text('handle'),
   // Profile photo — a tiny client-downscaled image stored as a data: URL
   // (128px webp ≈ 6KB). Shown to friends; no separate object storage needed.
   avatarUrl: text('avatar_url'),
@@ -1710,3 +1714,53 @@ export const scrollDays = pgTable('scroll_days', {
 }, (table) => ({
   userDate: uniqueIndex('scroll_days_user_date_device_idx').on(table.userId, table.date, table.deviceId),
 }));
+
+// ─── Jamaah — masjid-attendance groups among friends ───
+// WhatsApp-style groups: one owner, admins, members, invite-code joins.
+// Attendance is verified server-side: GPS within MASJID_RADIUS_M of a known
+// masjid AND before the prayer's makruh boundary (Fajr → sunrise).
+
+export const jamaahRole = pgEnum('jamaah_role', ['owner', 'admin', 'member']);
+export const jamaahMemberStatus = pgEnum('jamaah_member_status', ['invited', 'joined']);
+
+export const jamaahGroups = pgTable('jamaah_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  // Short join code — share it like a prayer code.
+  inviteCode: text('invite_code').notNull().unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const jamaahMembers = pgTable('jamaah_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id').notNull().references(() => jamaahGroups.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: jamaahRole('role').default('member').notNull(),
+  status: jamaahMemberStatus('status').default('joined').notNull(),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('jamaah_members_group_user_idx').on(table.groupId, table.userId),
+  index('jamaah_members_user_idx').on(table.userId),
+]);
+
+// One verified/unverified masjid attendance per prayer per day.
+export const masjidCheckins = pgTable('masjid_checkins', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  date: date('date').notNull(),
+  prayerName: prayerName('prayer_name').notNull(),
+  masjidId: text('masjid_id'),
+  masjidName: text('masjid_name'),
+  // Verified = inside radius before makruh; shown honestly either way.
+  verified: boolean('verified').notNull(),
+  distM: integer('dist_m'),
+  loggedAt: timestamp('logged_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('masjid_checkins_user_date_prayer_idx').on(table.userId, table.date, table.prayerName),
+  index('masjid_checkins_date_idx').on(table.date),
+]);
+
+export type JamaahGroup = typeof jamaahGroups.$inferSelect;
+export type JamaahMember = typeof jamaahMembers.$inferSelect;
+export type MasjidCheckin = typeof masjidCheckins.$inferSelect;

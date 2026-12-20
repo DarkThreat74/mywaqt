@@ -296,6 +296,8 @@ export const ALL_APPS: AppDef[] = [
   { key: "/birthdays", href: "/birthdays", label: "Birthdays", arabic: "أعياد", description: "Never miss one again", art: BirthdayArt },
   { key: "messages", href: "/messages", label: "Messages", arabic: "رسائل", description: "Prayer-friend chats", art: MessageArt },
   { key: "/friends", href: "/friends", label: "Friends", arabic: "أصدقاء", description: "Your people, mapped — who, where, how close", art: FriendsArt },
+  { key: "/social", href: "/social", label: "Social", arabic: "صحبة", description: "Find people by @handle, friend requests & games", art: FriendsArt },
+  { key: "/jamaah", href: "/jamaah", label: "Jamaah", arabic: "جماعة", description: "Masjid attendance groups — verified by GPS", art: MasjidArt },
   { key: "/workout", href: "/workout", label: "Workout", description: "Splits, tier-ranked exercises & live session tracking", art: WorkoutArt },
   { key: "/guide", href: "/guide", label: "Guide", arabic: "دليل", description: "How Waqt works", art: GuideArt },
 ];
@@ -307,6 +309,6 @@ export const CATEGORIES: { title: string; keys: string[] }[] = [
   { title: "Quran", keys: ["/quran", "/quran-tester", "/recite", "/mutashabihat", "/names"] },
   { title: "Study", keys: ["/study", "/learn", "/talks", "/nasheeds"] },
   { title: "Life", keys: ["/workout", "/subscriptions", "/birthdays", "/myapps/fidget/index.html"] },
-  { title: "Social", keys: ["messages", "/friends"] },
+  { title: "Social", keys: ["messages", "/friends", "/social", "/jamaah"] },
   { title: "Help", keys: ["/guide"] },
 ];

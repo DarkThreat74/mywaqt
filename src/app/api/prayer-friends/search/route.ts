@@ -36,6 +36,9 @@ export async function GET(request: NextRequest) {
   const lo = raw.toLowerCase();
   const hi = lo + "￿";
 
+  // "@umar" queries match the handle column directly; bare text prefixes
+  // match name and handle alike.
+  const handleQuery = raw.startsWith("@") ? raw.slice(1).toLowerCase() : null;
   const rows = await db
     .select({
       id: schema.users.id,
@@ -43,6 +46,7 @@ export async function GET(request: NextRequest) {
       displayName: schema.users.displayName,
       prayerCode: schema.users.prayerCode,
       avatarUrl: schema.users.avatarUrl,
+      handle: schema.users.handle,
       searchable: schema.prayerSettings.friendsSearchable,
     })
     .from(schema.users)
@@ -50,16 +54,25 @@ export async function GET(request: NextRequest) {
     .where(
       and(
         ne(schema.users.id, session.userId),
-        or(
-          and(
-            sql`lower(${schema.users.firstName}) >= ${lo}`,
-            sql`lower(${schema.users.firstName}) < ${hi}`,
-          ),
-          and(
-            sql`lower(${schema.users.displayName}) >= ${lo}`,
-            sql`lower(${schema.users.displayName}) < ${hi}`,
-          ),
-        ),
+        handleQuery
+          ? and(
+              sql`lower(${schema.users.handle}) >= ${handleQuery}`,
+              sql`lower(${schema.users.handle}) < ${handleQuery + "￿"}`,
+            )
+          : or(
+              and(
+                sql`lower(${schema.users.firstName}) >= ${lo}`,
+                sql`lower(${schema.users.firstName}) < ${hi}`,
+              ),
+              and(
+                sql`lower(${schema.users.displayName}) >= ${lo}`,
+                sql`lower(${schema.users.displayName}) < ${hi}`,
+              ),
+              and(
+                sql`lower(${schema.users.handle}) >= ${lo}`,
+                sql`lower(${schema.users.handle}) < ${hi}`,
+              ),
+            ),
       ),
     )
     .limit(15);
@@ -105,6 +118,7 @@ export async function GET(request: NextRequest) {
       .map((r) => ({
         name: r.firstName || r.displayName || "Waqt user",
         code: r.prayerCode,
+        handle: r.handle,
         avatarUrl: r.avatarUrl,
         relation: relationOf.get(r.id) ?? null, // 'accepted' | 'pending' | null
       })),

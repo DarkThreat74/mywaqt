@@ -32,6 +32,7 @@ export async function GET(request: NextRequest) {
       displayName: schema.users.displayName,
       prayerCode: schema.users.prayerCode,
       avatarUrl: schema.users.avatarUrl,
+      handle: schema.users.handle,
       createdAt: schema.users.createdAt,
     })
     .from(schema.users)
@@ -61,6 +62,10 @@ export async function GET(request: NextRequest) {
     displayName: u.displayName,
     prayerCode: u.prayerCode,
     avatarUrl: u.avatarUrl,
+    handle: u.handle,
+    // Fields added after an account finished onboarding surface here so the
+    // shell can ask for just the missing pieces — never a repeat wizard.
+    ...(userId === session.userId ? { needsSetup: u.handle ? [] : ["handle"] } : {}),
     joinedAt: u.createdAt.toISOString(),
     isHifidh: s?.isHifidh ?? false,
     gender: s?.gender ?? null,

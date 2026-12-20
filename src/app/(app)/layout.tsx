@@ -12,6 +12,7 @@ import BiometricGate from "@/components/biometric-gate";
 import WorkoutPill from "@/components/WorkoutPill";
 import DeepLinkHandler from "@/components/deep-link-handler";
 import PendingInvite from "@/components/pending-invite";
+import HandleClaim from "@/components/handle-claim";
 import ToolsMenu from "@/components/tools-menu";
 import { NotificationBell, NotificationTray } from "@/components/notification-center";
 import DuaToast from "@/components/dua-toast";
@@ -308,6 +309,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             keeps their hydration cost out of the first-tap window. */}
         <Deferred>
           <PendingInvite />
+          <HandleClaim />
           <NotificationTray />
           <DuaToast />
           <FunFactPopup />

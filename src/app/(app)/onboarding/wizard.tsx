@@ -284,7 +284,34 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
   const [lastName, setLastName] = useState("");
   const [middleInitial, setMiddleInitial] = useState("");
   const [nameHint, setNameHint] = useState<string | null>(null);
+  // @handle — unique identity for people search + games. Live-checked as
+  // they type; claimed when the name step advances.
+  const [handle, setHandle] = useState("");
+  const [handleState, setHandleState] = useState<"idle" | "checking" | "available" | "taken">("idle");
   const displayName = [firstName, lastName].filter(Boolean).join(" ");
+
+  // Auto-suggest a handle from the first name until the user edits it.
+  const handleTouchedRef = useRef(false);
+  useEffect(() => {
+    if (handleTouchedRef.current) return;
+    const base = firstName.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+    setHandle(base ? base.slice(0, 18) : "");
+  }, [firstName]);
+
+  useEffect(() => {
+    const h = handle.trim().toLowerCase().replace(/^@+/, "");
+    // Deferred — synchronous setState in the effect body trips the
+    // cascading-render lint; a microtask still lands before paint matters.
+    Promise.resolve().then(() => setHandleState(h.length < 3 ? "idle" : "checking"));
+    if (h.length < 3) return;
+    const t = setTimeout(() => {
+      fetch(`/api/handle?q=${encodeURIComponent(h)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setHandleState(d?.available ? "available" : "taken"))
+        .catch(() => setHandleState("idle"));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [handle]);
 
   // Persist the wizard position + typed fields to the DB — debounced so a
   // keystroke storm doesn't spam the endpoint; the last write always wins.
@@ -417,6 +444,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
           if (typeof d.firstName === "string") setFirstName((v) => v || (d.firstName as string));
           if (typeof d.lastName === "string") setLastName((v) => v || (d.lastName as string));
           if (typeof d.middleInitial === "string") setMiddleInitial((v) => v || (d.middleInitial as string));
+          if (typeof d.handle === "string") setHandle((v) => v || (d.handle as string));
           if (d.theme === "light" || d.theme === "dark" || d.theme === "system") setTheme((v) => (v === "system" ? (d.theme as "light" | "dark" | "system") : v));
           if (d.skin === "sketchbook" || d.skin === "classic") setSkin((v) => (v === "sketchbook" ? (d.skin as "sketchbook" | "classic") : v));
           if (Array.isArray(d.juz)) setJuzPicked((v) => (v.size ? v : new Set((d.juz as number[]).filter((j) => Number.isInteger(j) && j >= 1 && j <= 30))));
@@ -454,12 +482,12 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify({
         uid: userIdRef.current,
-        acceptedTerms, firstName, lastName, middleInitial, theme, skin, gender,
+        acceptedTerms, firstName, lastName, middleInitial, handle, theme, skin, gender,
         haydTracking, lat, lng, timezone, madhab, earlyMid, finalReminder,
         otherReminders, avatar, juz: [...juzPicked],
       }));
     } catch { /* storage full (big avatar) — draft just stops updating */ }
-  }, [step, acceptedTerms, firstName, lastName, middleInitial, theme, skin, gender, haydTracking, lat, lng, timezone, madhab, earlyMid, finalReminder, otherReminders, avatar, juzPicked]);
+  }, [step, acceptedTerms, firstName, lastName, middleInitial, handle, theme, skin, gender, haydTracking, lat, lng, timezone, madhab, earlyMid, finalReminder, otherReminders, avatar, juzPicked]);
 
   useEffect(() => {
     if (step === "done") {
@@ -970,6 +998,39 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
               className="w-full rounded-xl border px-4 py-3.5 text-center text-base outline-none focus:border-[var(--color-accent)]"
               style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper)", color: "var(--color-ink)", minHeight: 48 }}
             />
+            <div className="text-left">
+              <label className="mb-1.5 block text-xs font-medium" style={{ color: "var(--color-ink-muted)" }} htmlFor="ob-handle">
+                Your handle — how friends find you
+              </label>
+              <div
+                className="flex items-center rounded-xl border px-4 focus-within:border-[var(--color-accent)]"
+                style={{ borderColor: handleState === "taken" ? "var(--color-warmth)" : "var(--color-paper-3)", backgroundColor: "var(--color-paper)", minHeight: 48 }}
+              >
+                <span className="text-base" style={{ color: "var(--color-ink-muted)" }}>@</span>
+                <input
+                  id="ob-handle"
+                  type="text"
+                  inputMode="text"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  placeholder="handle"
+                  value={handle}
+                  onChange={(e) => {
+                    handleTouchedRef.current = true;
+                    setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, "").slice(0, 20));
+                  }}
+                  maxLength={20}
+                  className="w-full bg-transparent py-3.5 pl-1 text-base outline-none"
+                  style={{ color: "var(--color-ink)" }}
+                />
+              </div>
+              <p className="mt-1 text-xs" style={{ color: handleState === "taken" ? "var(--color-warmth)" : "var(--color-ink-muted)" }}>
+                {handleState === "checking" && "Checking…"}
+                {handleState === "available" && `@${handle} is available`}
+                {handleState === "taken" && `@${handle} is taken — try adding a number`}
+                {handleState === "idle" && "3–20 characters — letters, numbers, dots, underscores"}
+              </p>
+            </div>
             {nameHint && (
               <p className="text-xs leading-relaxed" style={{ color: "var(--color-warmth)" }}>{nameHint}</p>
             )}
@@ -1004,6 +1065,16 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
                     }
                   }
                 } catch { /* proceed without the check */ }
+                // Claim the handle if a valid one is picked — a taken handle
+                // warns but doesn't block (they can claim later in Settings).
+                const h = handle.trim().toLowerCase().replace(/^@+/, "");
+                if (h.length >= 3 && handleState !== "taken") {
+                  void fetch("/api/handle", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ handle: h }),
+                  }).catch(() => {});
+                }
                 setStep("avatar");
               }}
               disabled={pending}

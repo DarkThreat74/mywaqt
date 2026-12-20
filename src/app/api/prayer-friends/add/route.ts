@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, or } from "drizzle-orm";
+import { eq, and, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimitAsync } from "@/lib/rateLimit";
@@ -40,12 +40,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const { code } = body as { code?: string };
-  if (!code || !/^[A-Z0-9]{6}$/.test(code)) {
+  const { code, handle } = body as { code?: string; handle?: string };
+  const hasCode = typeof code === "string" && /^[A-Z0-9]{6}$/.test(code);
+  const hasHandle = typeof handle === "string" && /^[a-z0-9._]{3,20}$/.test(handle.trim().toLowerCase().replace(/^@+/, ""));
+  if (!hasCode && !hasHandle) {
     return NextResponse.json({ error: "Invalid code format." }, { status: 400 });
   }
 
-  // Find the friend by their prayer code
+  // Find the friend by prayer code or @handle
   const [friendUser] = await db
     .select({
       id: schema.users.id,
@@ -53,7 +55,11 @@ export async function POST(request: NextRequest) {
       displayName: schema.users.displayName,
     })
     .from(schema.users)
-    .where(eq(schema.users.prayerCode, code))
+    .where(
+      hasCode
+        ? eq(schema.users.prayerCode, code)
+        : sql`lower(${schema.users.handle}) = ${handle!.trim().toLowerCase().replace(/^@+/, "")}`,
+    )
     .limit(1);
 
   if (!friendUser) {
