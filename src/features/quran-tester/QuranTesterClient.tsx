@@ -345,7 +345,7 @@ const MushafPageView = memo(function MushafPageView({
     // Look-alike fragment words — a light orchid wash over ONLY the shared
     // span; the run bridges continuously below.
     if (mutaWords.has(key))
-      return { fam: "muta", style: { backgroundColor: "color-mix(in oklab, var(--color-sky) 30%, transparent)" } };
+      return { fam: "muta", style: { backgroundColor: "color-mix(in oklab, var(--color-sky) 12%, transparent)" } };
     return null;
   };
   // A left-off stop underlines the word in ink ON TOP of whatever mark it
@@ -413,7 +413,7 @@ const MushafPageView = memo(function MushafPageView({
           const darkerInRun = inRun && mark?.fam === "tgt" && mutaWords.has(key);
           const wordStyle: React.CSSProperties = {
             ...(fontReady && w.qpcV2 ? { fontFamily: `QPC2-p${p}` } : { fontFamily: "var(--font-arabic, serif)" }),
-            fontSize: "clamp(0.9rem, min(5.4cqw, 4.2cqh), 2.4rem)",
+            fontSize: "clamp(0.8rem, min(4.9cqw, 4.2cqh), 2.4rem)",
             lineHeight: 1.6, // Arabic diacritics clip below ~1.5
             color: hidden ? "transparent" : "var(--color-ink)",
             ...(hidden
@@ -2151,7 +2151,14 @@ export default function QuranTesterClient() {
     if (showMuta && mutaFams.has(`${s}:${a}`)) {
       const d = pages.get(page);
       const fi = (d ? mutaWordMap(d, mutaFams) : new Map<string, number>()).get(`${s}:${a}:${w}`) ?? 0;
-      setMutaPop({ s, a, fi });
+      // Delay the popover past the double-tap window — opening it on the
+      // first tap swallows the second, and a fragment word could never be
+      // double-tapped into a manual mistake.
+      if (mutaTapTimerRef.current) clearTimeout(mutaTapTimerRef.current);
+      mutaTapTimerRef.current = setTimeout(() => {
+        mutaTapTimerRef.current = null;
+        setMutaPop({ s, a, fi });
+      }, 280);
     }
   }
 
@@ -2203,7 +2210,12 @@ export default function QuranTesterClient() {
   /** Double-tap a word = mark it a confirmed mistake (red). Double-tap a
    *  confirmed word again = unmark. Consecutive marked words read as one
    *  joined highlight — a word-gap in between is a separate mistake. */
+  // Pending popover from a single tap on a fragment word — a double-tap
+  // beats it to markManual and cancels it here.
+  const mutaTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   function markManual(s: number, a: number, w: number) {
+    if (mutaTapTimerRef.current) { clearTimeout(mutaTapTimerRef.current); mutaTapTimerRef.current = null; }
     const key = `${s}:${a}:${w}`;
     const existing = confirmed.get(key);
     if (existing) { void deleteMistake(existing); return; }
@@ -3494,6 +3506,12 @@ export default function QuranTesterClient() {
                       .map((inst) => {
                         const tail = tailOf(inst);
                         const sameEnding = tail === "—end of the ayah—";
+                        // Just the start of how it continues — press for the
+                        // full context in the peek sheet. Runs past the
+                        // ayah's end borrow the next ayah's opening words.
+                        const start = (sameEnding
+                          ? ayahText.get(`${inst.s}:${inst.a + 1}`)?.split(/\s+/).slice(0, 5).join(" ")
+                          : tail.split(/\s+/).slice(0, 6).join(" ")) ?? "";
                         return (
                           <button
                             key={`${inst.s}:${inst.a}`}
@@ -3509,9 +3527,9 @@ export default function QuranTesterClient() {
                                 {sameEnding ? "same ending" : "different ending"}
                               </span>
                             </span>
-                            {!sameEnding && (
-                              <span dir="rtl" className="mt-0.5 block truncate text-sm" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink-muted)" }}>
-                                …{tail}
+                            {start && (
+                              <span dir="rtl" className="mt-0.5 block text-sm" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-ink-muted)" }}>
+                                …{start}…
                               </span>
                             )}
                           </button>
