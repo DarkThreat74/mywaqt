@@ -457,6 +457,8 @@ export const prayerSettings = pgTable('prayer_settings', {
   showNaflTimes: boolean('show_nafl_times').default(false).notNull(),
   // Memorized the entire Quran — gates the hifidh badge + huffadh competitions
   isHifidh: boolean('is_hifidh').default(false).notNull(),
+  // Which juz they know — multi-pick during onboarding; all 30 = hifidh.
+  memorizedJuz: integer('memorized_juz').array(),
   // Study-block planning window (minutes from local midnight) — free gaps are
   // only offered inside this range. Defaults: 7:00–22:00.
   studyStartMin: integer('study_start_min').default(420).notNull(),

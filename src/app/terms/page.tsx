@@ -16,7 +16,7 @@ const linkStyle = { color: "var(--color-accent)" } as const;
 
 export default function TermsPage() {
   return (
-    <LegalLayout title="Terms of Service" updatedAt="September 2025">
+    <LegalLayout title="Terms of Service" updatedAt="December 2026">
       <section className="mb-6">
         <h2 className="mb-2 text-lg font-semibold">1. What Waqt is</h2>
         <p className="text-sm leading-relaxed" style={{ color: "var(--color-ink-soft)" }}>

@@ -3,11 +3,12 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 
-import { MapPin, ArrowRight, ArrowLeft, Check, Loader2, User, Camera, CloudOff, Flame } from "lucide-react";
+import { MapPin, ArrowRight, ArrowLeft, Check, Loader2, User, Camera, CloudOff, Flame, Bell, BadgeCheck } from "lucide-react";
+import { motion } from "motion/react";
 import { readAvatarFile, presetAvatarDataUrl, AVATAR_PRESETS } from "@/lib/avatar";
 import { GuideGate } from "./guide-gate";
 import { ONBOARDING_DONE_KEY } from "@/components/onboarding-guard";
-type Step = "terms" | "name" | "avatar" | "gender" | "hayd" | "theme" | "location" | "madhab" | "hifidh" | "notifications" | "install" | "tour" | "guide" | "done";
+type Step = "terms" | "name" | "avatar" | "gender" | "hayd" | "theme" | "location" | "madhab" | "hifidh" | "notifications" | "install" | "tour" | "celebrate" | "guide" | "done";
 
 const VALID_STEPS = new Set<Step>([
   "terms", "name", "avatar", "gender", "hayd", "theme", "location",
@@ -302,6 +303,12 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
 
   // Theme state — mirrors the settings toggle (localStorage + data-theme).
   const [theme, setTheme] = useState<"light" | "dark" | "system">("system");
+  // Skin — paperwhite (sketchbook) is the default look; classic is opt-in.
+  const [skin, setSkin] = useState<"sketchbook" | "classic">("sketchbook");
+
+  // Quran memorization — 0–30 juz multi-pick; all 30 = hifidh badge.
+  const [juzPicked, setJuzPicked] = useState<Set<number>>(new Set());
+  const [juzOpen, setJuzOpen] = useState(false);
 
   // PWA install — the deferred prompt only exists when the browser offers it.
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
@@ -411,6 +418,8 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
           if (typeof d.lastName === "string") setLastName((v) => v || (d.lastName as string));
           if (typeof d.middleInitial === "string") setMiddleInitial((v) => v || (d.middleInitial as string));
           if (d.theme === "light" || d.theme === "dark" || d.theme === "system") setTheme((v) => (v === "system" ? (d.theme as "light" | "dark" | "system") : v));
+          if (d.skin === "sketchbook" || d.skin === "classic") setSkin((v) => (v === "sketchbook" ? (d.skin as "sketchbook" | "classic") : v));
+          if (Array.isArray(d.juz)) setJuzPicked((v) => (v.size ? v : new Set((d.juz as number[]).filter((j) => Number.isInteger(j) && j >= 1 && j <= 30))));
           if (d.gender === "male" || d.gender === "female") setGender((v) => v ?? (d.gender as "male" | "female"));
           if (typeof d.haydTracking === "boolean") setHaydTracking((v) => (v ? (d.haydTracking as boolean) : v));
           if (typeof d.lat === "number") setLat((v) => v ?? (d.lat as number));
@@ -445,12 +454,12 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify({
         uid: userIdRef.current,
-        acceptedTerms, firstName, lastName, middleInitial, theme, gender,
+        acceptedTerms, firstName, lastName, middleInitial, theme, skin, gender,
         haydTracking, lat, lng, timezone, madhab, earlyMid, finalReminder,
-        otherReminders, avatar,
+        otherReminders, avatar, juz: [...juzPicked],
       }));
     } catch { /* storage full (big avatar) — draft just stops updating */ }
-  }, [step, acceptedTerms, firstName, lastName, middleInitial, theme, gender, haydTracking, lat, lng, timezone, madhab, earlyMid, finalReminder, otherReminders, avatar]);
+  }, [step, acceptedTerms, firstName, lastName, middleInitial, theme, skin, gender, haydTracking, lat, lng, timezone, madhab, earlyMid, finalReminder, otherReminders, avatar, juzPicked]);
 
   useEffect(() => {
     if (step === "done") {
@@ -464,7 +473,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") setTourIdx((i) => Math.min(i + 1, TOUR_SLIDES.length - 1));
       if (e.key === "ArrowLeft") setTourIdx((i) => Math.max(i - 1, 0));
-      if (e.key === "Escape") setStep("guide");
+      if (e.key === "Escape") setStep("celebrate");
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -527,7 +536,16 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
         const lngVal = position.coords.longitude;
         setLat(latVal);
         setLng(lngVal);
-        setLocLabel("");
+        // Reverse-geocode best-effort so the confirm row reads "Toronto, ON"
+        // instead of raw coordinates — a wrong-city read is the quickest way
+        // for a user to spot a bad fix.
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latVal}&lon=${lngVal}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            const a = d?.address;
+            if (a) setLocLabel([a.city || a.town || a.village || a.county, a.state || a.country].filter(Boolean).join(", "));
+          })
+          .catch(() => {});
         setTimezone(await resolveTimezone(latVal, lngVal));
         setLocationStatus("done");
       },
@@ -536,7 +554,9 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
         setManualEntry(true);
         setLocationStatus("idle");
       },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
+      // High accuracy + a fresh fix: a cached position from an hour ago on a
+      // commuter is a city-level error, which is a prayer-time error.
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
   }
 
@@ -620,14 +640,35 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
     }
   }
 
-  async function saveHifidh(isHifidh: boolean) {
+  /** Answers persist on advance — a fire-and-forget PATCH so leaving mid-flow
+   *  (or a dead device) never loses the gender/hayd answers. */
+  function patchPrayerSettings(body: Record<string, unknown>) {
+    void fetch("/api/settings/prayer-settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }
+
+  /** Theme + skin ride /api/settings/prefs — the roaming store, not just
+   *  localStorage, so the look follows the account across devices. */
+  function saveAppearance() {
+    void fetch("/api/settings/prefs", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme, skin }),
+    }).catch(() => {});
+  }
+
+  async function saveMemorization() {
     setPending(true);
     setError(null);
     try {
+      const juz = [...juzPicked].sort((a, b) => a - b);
       const res = await fetch("/api/settings/prayer-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isHifidh }),
+        body: JSON.stringify({ memorizedJuz: juz, isHifidh: juz.length === 30 }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -754,7 +795,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
     "terms", "name", "avatar", "gender",
     ...(gender === "female" ? (["hayd"] as Step[]) : []),
     "theme", "location", "madhab", "hifidh", "notifications", "install",
-    "tour", "guide", "done",
+    "tour", "celebrate", "guide", "done",
   ];
   const currentIdx = steps.indexOf(step);
 
@@ -1100,6 +1141,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
                   setError("Choose one to continue.");
                   return;
                 }
+                patchPrayerSettings({ gender });
                 setStep(gender === "female" ? "hayd" : "theme");
               }}
               disabled={pending}
@@ -1134,6 +1176,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
             <button
               onClick={() => {
                 setHaydTracking(true);
+                patchPrayerSettings({ haydTracking: true });
                 setStep("theme");
               }}
               className="w-full rounded-full px-8 py-3.5 text-sm font-medium transition-opacity hover:opacity-90"
@@ -1145,6 +1188,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
             <button
               onClick={() => {
                 setHaydTracking(false);
+                patchPrayerSettings({ haydTracking: false });
                 setStep("theme");
               }}
               className="w-full text-sm font-medium transition-opacity hover:opacity-60"
@@ -1165,7 +1209,44 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
           <p className="mt-4 max-w-md text-base leading-relaxed" style={{ color: "var(--color-ink-soft)" }}>
             You can change this anytime in Settings.
           </p>
-          <div className="mt-8 flex w-full max-w-sm gap-3" role="radiogroup" aria-label="Theme">
+          <div className="mt-8 flex w-full max-w-sm gap-3" role="radiogroup" aria-label="Skin">
+            {([
+              { id: "sketchbook" as const, label: "Paperwhite", desc: "Warm ink-on-paper look — the default Waqt feel" },
+              { id: "classic" as const, label: "Classic", desc: "Flat, clean surfaces" },
+            ]).map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                role="radio"
+                aria-checked={skin === k.id}
+                onClick={() => {
+                  setSkin(k.id);
+                  // Apply immediately so the rest of the wizard previews in
+                  // the chosen skin.
+                  document.documentElement.setAttribute("data-skin", k.id);
+                  if (k.id === "sketchbook" && !document.getElementById("sketchbook-css")) {
+                    const link = document.createElement("link");
+                    link.id = "sketchbook-css";
+                    link.rel = "stylesheet";
+                    link.href = "/sketchbook.css?v=139";
+                    document.head.appendChild(link);
+                  }
+                  try { localStorage.setItem("waqt:skin", k.id); } catch { /* private mode */ }
+                }}
+                className="flex-1 rounded-xl border p-4 text-left transition-colors"
+                style={{
+                  borderColor: skin === k.id ? "var(--color-accent)" : "var(--color-paper-3)",
+                  backgroundColor: skin === k.id ? "color-mix(in oklab, var(--color-accent) 6%, transparent)" : "transparent",
+                  color: "var(--color-ink)",
+                }}
+              >
+                <div className="text-sm font-semibold">{k.label}</div>
+                <div className="mt-0.5 text-[11px] leading-snug" style={{ color: "var(--color-ink-muted)" }}>{k.desc}</div>
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-4 flex w-full max-w-sm gap-3" role="radiogroup" aria-label="Theme">
             {(["light", "dark", "system"] as const).map((t) => (
               <button
                 key={t}
@@ -1184,7 +1265,6 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
                         : t,
                     );
                   } catch { /* private mode — theme just won't persist */ }
-                  setStep("location");
                 }}
                 className="flex-1 rounded-xl border p-4 text-sm font-semibold capitalize transition-colors"
                 style={{
@@ -1197,6 +1277,14 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
               </button>
             ))}
           </div>
+          <button
+            onClick={() => { saveAppearance(); setStep("location"); }}
+            className="mt-6 inline-flex items-center gap-2 rounded-full px-8 py-3.5 text-sm font-medium transition-opacity hover:opacity-90"
+            style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
+          >
+            Continue
+            <ArrowRight className="h-4 w-4" />
+          </button>
         </div>
       )}
 
@@ -1298,6 +1386,11 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
                     {locLabel || `Location captured: ${lat.toFixed(2)}, ${lng.toFixed(2)}`}
                   </span>
                 </div>
+                {timezone && (
+                  <p className="-mt-2 text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                    Timezone: {timezone.replace(/_/g, " ")}
+                  </p>
+                )}
                 <button
                   onClick={saveLocation}
                   disabled={pending}
@@ -1323,6 +1416,14 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
           <p className="mb-6 max-w-sm text-sm" style={{ color: "var(--color-ink-muted)" }}>
             This determines how your Asr prayer time is calculated and which sunnah prayers are tracked.
           </p>
+          <div className="mb-6 w-full max-w-sm rounded-xl border p-4 text-left text-xs leading-relaxed" style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-soft)" }}>
+            <p className="mb-1.5 font-semibold" style={{ color: "var(--color-ink)" }}>What changes:</p>
+            <ul className="list-disc space-y-1 pl-4">
+              <li><strong>Asr</strong> — Hanafi starts later (shadow = 2× object vs 1×)</li>
+              <li><strong>Witr</strong> — tracked as <em>wajib</em> under Hanafi, <em>sunnah muakkadah</em> under Standard</li>
+              <li><strong>Sunnahs</strong> — Hanafi tracks 4 before Dhuhr, Standard 2; Fajr sunnah stays valid until Dhuhr in Hanafi</li>
+            </ul>
+          </div>
 
           <div className="mb-6 w-full max-w-sm space-y-3" role="radiogroup" aria-label="School of thought">
             <button
@@ -1404,38 +1505,93 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
         </div>
       )}
 
-      {/* ── Step: Hifidh ── */}
+      {/* ── Step: Memorization — how much of the Quran do you know? ── */}
       {step === "hifidh" && (
         <div className="flex flex-col items-center text-center">
-          <p className="mb-4 text-4xl leading-none" style={{ fontFamily: "var(--font-arabic)", color: "var(--color-accent)" }} aria-hidden="true">
-            حَافِظ
-          </p>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl" style={{ color: "var(--color-ink)" }}>
-            Have you memorized the Quran?
+            How much of the Quran have you memorized?
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed" style={{ color: "var(--color-ink-soft)" }}>
-            Huffadh get a badge and can compete with other huffadh in the Quran
-            Challenge — who recognizes an ayah&rsquo;s surah fastest.
+            Pick every juz you know — this personalizes your Quran tools.
+            Select all 30 and the hafidh badge is yours.
           </p>
 
-          <div className="mt-8 w-full max-w-sm space-y-3">
+          <div className="mt-8 w-full max-w-sm">
             <button
-              onClick={() => void saveHifidh(true)}
+              onClick={() => setJuzOpen((o) => !o)}
+              className="flex w-full items-center justify-between rounded-xl border px-4 py-3.5 text-left text-sm font-medium transition-colors"
+              style={{
+                borderColor: juzPicked.size ? "var(--color-accent)" : "var(--color-paper-3)",
+                color: "var(--color-ink)",
+              }}
+              aria-expanded={juzOpen}
+            >
+              <span>
+                {juzPicked.size === 0
+                  ? "None yet"
+                  : juzPicked.size === 30
+                    ? "All 30 juz — hafidh"
+                    : `${juzPicked.size} juz selected`}
+              </span>
+              <span className="text-xs" style={{ color: "var(--color-ink-muted)" }}>
+                {juzOpen ? "Close" : "Select"}
+              </span>
+            </button>
+
+            {juzOpen && (
+              <div
+                className="mt-3 grid grid-cols-5 gap-2 rounded-xl border p-3"
+                style={{ borderColor: "var(--color-paper-3)", backgroundColor: "var(--color-paper-2)" }}
+                role="group"
+                aria-label="Pick memorized juz"
+              >
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => {
+                  const on = juzPicked.has(j);
+                  return (
+                    <button
+                      key={j}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setJuzPicked((v) => {
+                          const n = new Set(v);
+                          if (n.has(j)) n.delete(j); else n.add(j);
+                          return n;
+                        })
+                      }
+                      className="rounded-lg border py-2 text-sm font-semibold transition-colors"
+                      style={{
+                        borderColor: on ? "var(--color-accent)" : "var(--color-paper-3)",
+                        backgroundColor: on ? "var(--color-accent)" : "transparent",
+                        color: on ? "var(--color-paper)" : "var(--color-ink)",
+                      }}
+                    >
+                      {j}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {juzPicked.size === 30 && (
+              <div
+                className="mt-4 flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium"
+                style={{ borderColor: "var(--color-success)", backgroundColor: "var(--color-accent-faint)", color: "var(--color-ink)" }}
+              >
+                <BadgeCheck className="h-4 w-4 shrink-0" style={{ color: "var(--color-success)" }} />
+                Hafidh badge unlocked — you can compete in the Quran Challenge.
+              </div>
+            )}
+
+            <button
+              onClick={() => void saveMemorization()}
               disabled={pending}
-              className="w-full rounded-full px-8 py-3.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full px-8 py-3.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
             >
-              {pending && <Loader2 className="mr-2 inline h-4 w-4 animate-spin" aria-hidden />}
-              Yes, I&rsquo;m a hafidh
-              <ArrowRight className="ml-2 inline h-4 w-4" />
-            </button>
-            <button
-              onClick={() => void saveHifidh(false)}
-              disabled={pending}
-              className="w-full text-sm font-medium transition-opacity hover:opacity-60 disabled:opacity-50"
-              style={{ color: "var(--color-ink-muted)" }}
-            >
-              Not yet
+              {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {pending ? "Saving..." : "Continue"}
+              {!pending && <ArrowRight className="h-4 w-4" />}
             </button>
           </div>
         </div>
@@ -1448,8 +1604,24 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
             Notification preferences
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed" style={{ color: "var(--color-ink-soft)" }}>
-            Three independent settings. SMS is opt-in only and disabled by default.
+            Check-ins only fire inside prayer windows — never spam, never
+            outside prayer time. They&apos;re how the app knows whether to ask
+            again or leave you alone.
           </p>
+
+          {notifPerm === "default" && (
+            <button
+              onClick={() => {
+                if (typeof Notification === "undefined") return;
+                void Notification.requestPermission().then(setNotifPerm);
+              }}
+              className="mt-6 inline-flex items-center gap-2 rounded-full border px-6 py-3 text-sm font-medium transition-opacity hover:opacity-80"
+              style={{ borderColor: "var(--color-accent)", color: "var(--color-ink)" }}
+            >
+              <Bell className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
+              Enable notifications
+            </button>
+          )}
 
           <div className="mt-8 w-full max-w-sm space-y-4">
             <NotificationSelect
@@ -1485,7 +1657,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
               style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
             >
               {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              {pending ? "Saving..." : "Complete setup"}
+              {pending ? "Saving..." : "Continue"}
               {!pending && <Check className="h-4 w-4" />}
             </button>
           </div>
@@ -1525,6 +1697,20 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
             >
               {installPrompt ? "Skip for now" : "Continue"}
             </button>
+
+            <div className="mt-4 flex gap-3" aria-label="App stores — coming soon">
+              {["Google Play", "App Store"].map((store) => (
+                <div
+                  key={store}
+                  className="flex flex-1 cursor-not-allowed flex-col items-center rounded-xl border px-3 py-3 opacity-50"
+                  style={{ borderColor: "var(--color-paper-3)", color: "var(--color-ink-muted)" }}
+                  aria-disabled="true"
+                >
+                  <span className="text-xs font-semibold">{store}</span>
+                  <span className="mt-0.5 text-[10px] uppercase tracking-wide">Coming soon</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -1605,7 +1791,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
                 </button>
               ) : (
                 <button
-                  onClick={() => setStep("guide")}
+                  onClick={() => setStep("celebrate")}
                   className="text-sm font-medium transition-opacity hover:opacity-60"
                   style={{ color: "var(--color-ink-muted)" }}
                 >
@@ -1613,7 +1799,7 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
                 </button>
               )}
               <button
-                onClick={() => (last ? setStep("guide") : setTourIdx((i) => i + 1))}
+                onClick={() => (last ? setStep("celebrate") : setTourIdx((i) => i + 1))}
                 className="inline-flex items-center gap-2 rounded-full px-8 py-3.5 text-sm font-medium transition-opacity hover:opacity-90"
                 style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
               >
@@ -1624,6 +1810,45 @@ export default function OnboardingWizard({ userId }: { userId?: string }) {
           </div>
         );
       })()}
+
+      {/* ── Celebrate — setup done; the guide is framed as the first test ── */}
+      {step === "celebrate" && (
+        <div className="flex flex-col items-center text-center">
+          <motion.div
+            initial={{ scale: 0.4, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 260, damping: 18 }}
+            className="mb-6 flex h-20 w-20 items-center justify-center rounded-full"
+            style={{ backgroundColor: "var(--color-accent-faint)" }}
+          >
+            <BadgeCheck className="h-10 w-10" style={{ color: "var(--color-success)" }} />
+          </motion.div>
+          <motion.div
+            initial={{ y: 16, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ delay: 0.15 }}
+          >
+            <h1 className="text-3xl font-semibold tracking-tight" style={{ color: "var(--color-ink)" }}>
+              Good job — setup complete
+            </h1>
+            <p className="mt-4 max-w-md text-base leading-relaxed" style={{ color: "var(--color-ink-soft)" }}>
+              Everything is saved. Now here&apos;s your first test of
+              commitment: a short guide on how Waqt actually works.
+            </p>
+          </motion.div>
+          <motion.button
+            initial={{ y: 16, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ delay: 0.3 }}
+            onClick={() => setStep("guide")}
+            className="mt-8 inline-flex items-center gap-2 rounded-full px-8 py-3.5 text-sm font-medium transition-opacity hover:opacity-90"
+            style={{ backgroundColor: "var(--color-ink)", color: "var(--color-paper)" }}
+          >
+            Show me the guide
+            <ArrowRight className="h-4 w-4" />
+          </motion.button>
+        </div>
+      )}
 
       {/* ── Guide gate: read → quiz → pass ── */}
       {step === "guide" && <GuideGate onPass={() => void finishOnboarding()} />}

@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { getSessionFromRequest } from "@/lib/auth/session";
 import { getClientIp, checkRateLimit } from "@/lib/rateLimit";
 import { logError } from "@/lib/logError";
+import { resyncPrayerTimes } from "@/lib/aladhan/resync";
 
 export const dynamic = "force-dynamic";
 
@@ -84,6 +85,8 @@ export async function PATCH(request: NextRequest) {
     timeOffsetMinutes?: number;
     showNaflTimes?: boolean;
     isHifidh?: boolean;
+    memorizedJuz?: number[];
+    madhab?: string;
     studyStartMin?: number;
     studyEndMin?: number;
     studyShowGapChips?: boolean;
@@ -169,6 +172,16 @@ export async function PATCH(request: NextRequest) {
   }
   if (typeof body.showNaflTimes === "boolean") updates.showNaflTimes = body.showNaflTimes;
   if (typeof body.isHifidh === "boolean") updates.isHifidh = body.isHifidh;
+  if (Array.isArray(body.memorizedJuz)) {
+    const juz = body.memorizedJuz.filter((j): j is number => Number.isInteger(j) && j >= 1 && j <= 30);
+    const clean = [...new Set(juz)].sort((a, b) => a - b);
+    updates.memorizedJuz = clean;
+    // All 30 picked = hifidh either way — the flag stays honest with the list.
+    updates.isHifidh = clean.length === 30;
+  }
+  // Madhab drives the Asr school + the sunnah list — a change must resync
+  // the cached month or Asr stays computed under the old school.
+  if (body.madhab === "standard" || body.madhab === "hanafi") updates.madhab = body.madhab;
 
   // Study-block planning window — validate the merged pair (0 ≤ start < end
   // ≤ 1440, at least 60 min) even when only one bound is patched.
@@ -211,6 +224,19 @@ export async function PATCH(request: NextRequest) {
 
     if (!updated) {
       return NextResponse.json({ error: "Settings not found." }, { status: 404 });
+    }
+
+    // A madhab swap changes Asr (school 0↔1) — resync the cached month in
+    // the background, same as onboarding's save-settings does.
+    if (body.madhab === "standard" || body.madhab === "hanafi") {
+      after(() => resyncPrayerTimes({
+        userId: session.userId,
+        latitude: Number(updated.latitude),
+        longitude: Number(updated.longitude),
+        timezone: updated.timezone || "UTC",
+        method: updated.calculationMethod,
+        school: updated.madhab === "hanafi" ? 1 : 0,
+      }));
     }
 
     return NextResponse.json(updated);

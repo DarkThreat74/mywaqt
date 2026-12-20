@@ -12,7 +12,6 @@ import {
   Flame,
   GraduationCap,
   Hand,
-  LayoutGrid,
   Moon,
   Shield,
   NotebookPen,
@@ -406,8 +405,8 @@ export const SECTIONS: GuideSection[] = [
         body: "The wizard asks for notification permission and suggests installing the app — both highly recommended, since check-in reminders and the offline shell are where Waqt earns its keep.",
       },
       {
-        heading: "Theme",
-        body: "Pick light or dark once — it applies instantly and lives on your device, so it survives sign-outs.",
+        heading: "Look & memorization",
+        body: "Pick a theme (light/dark/auto) and a skin — Paperwhite or Classic — then tell Waqt which juz you know. All 30 earns the hafidh badge.",
       },
     ],
   },
@@ -494,12 +493,8 @@ export const SECTIONS: GuideSection[] = [
         body: "Friends is off until you activate it in the Friends tab — one tap. Until then nobody can add you and you can't add anyone.",
       },
       {
-        heading: "Nicknames",
-        body: "Save a friend under the name you know them by — the pencil on their card. It's private to you; their profile still shows the real name.",
-      },
-      {
-        heading: "Same names, sorted",
-        body: "Two Muhammads? The list shows 'Muhammad S.' — and if last initials collide too, the middle initial breaks the tie.",
+        heading: "Nicknames & same names",
+        body: "Save a friend under the name you know them by — it's private to you. Two Muhammads? The list shows 'Muhammad S.', and the middle initial breaks a tie.",
       },
       {
         heading: "Nudges & duas",
@@ -609,10 +604,6 @@ export const SECTIONS: GuideSection[] = [
         heading: "Homework",
         body: "Classes color every card. Due badges say 'today 5:00p', and each item carries the same planner status — studied, planned for Th, or no plan. Quiz and exam completions ask for a grade.",
       },
-      {
-        heading: "Study stats",
-        body: "The homework tab header shows this week's focused time next to the date; the Stats button opens the full sheet — month, year, all-time, per-subject breakdown, methods, breaks, and switches.",
-      },
     ],
     link: { href: "/goals", label: "Open Planner" },
   },
@@ -647,9 +638,9 @@ export const SECTIONS: GuideSection[] = [
     id: "quran",
     icon: BookOpen,
     kicker: "Play & learn",
-    title: "Quran games",
+    title: "Quran — read & play",
     intro:
-      "Two games that sharpen Quran recognition — solo, ranked, or head-to-head with friends.",
+      "The mushaf that follows your recitation, plus games that sharpen Quran recognition — solo, ranked, or head-to-head.",
     figure: {
       el: (
         <Fig viewBox="0 0 320 84">
@@ -667,6 +658,14 @@ export const SECTIONS: GuideSection[] = [
       caption: "AyaTrace: shown an ayah, name its surah — ranked play adjusts to you.",
     },
     items: [
+      {
+        heading: "Quran Tester",
+        body: "Recite aloud and the mushaf follows you word by word. Look-alike (mutashabihat) passages wash in a faint sky tint — tap one to see its twin and jump to it.",
+      },
+      {
+        heading: "Left-off trail & bookmarks",
+        body: "Wherever you stop reciting, the last-heard word keeps a black underline — your last three stops are remembered across devices. Start reading from a bookmarked page and Waqt offers to move the mark when you finish.",
+      },
       {
         heading: "AyaTrace",
         body: "Shown an ayah, name its surah. Ranked Elite mode adjusts difficulty to your rating and tracks it on a leaderboard.",
@@ -719,43 +718,6 @@ export const SECTIONS: GuideSection[] = [
         heading: "Re-open this guide",
         body: "The full guide lives in the Store under Help → Guide whenever you need a refresher — same book, same chapters.",
         tested: "Store → Guide",
-      },
-    ],
-  },
-  {
-    id: "apps",
-    icon: LayoutGrid,
-    kicker: "Your launcher",
-    title: "My apps & the Store",
-    intro:
-      "Waqt is many small apps living under one roof. My apps is your homescreen — the Store is where new ones land.",
-    figure: {
-      el: (
-        <Fig viewBox="0 0 320 64">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <g key={i}>
-              <rect x={18 + i * 48} y={10} width={34} height={34} rx={9} fill="none" stroke={i === 0 ? ACCENT : P3} strokeWidth={1.4} />
-              <circle cx={35 + i * 48} cy={27} r={5} fill="none" stroke={i === 0 ? ACCENT : SOFT} strokeWidth={1.2} />
-            </g>
-          ))}
-          <rect x={256} y={10} width={34} height={34} rx={9} fill={ACF} stroke={ACCENT} strokeWidth={1.4} />
-          <circle cx={263} cy={19} r={3} fill="none" stroke={ACCENT} strokeWidth={1.2} />
-          <circle cx={283} cy={19} r={3} fill="none" stroke={ACCENT} strokeWidth={1.2} />
-          <circle cx={263} cy={35} r={3} fill="none" stroke={ACCENT} strokeWidth={1.2} />
-          <circle cx={283} cy={35} r={3} fill="none" stroke={ACCENT} strokeWidth={1.2} />
-          <text x={160} y={60} textAnchor="middle" fontSize="8" fill={SOFT}>apps · a folder of four</text>
-        </Fig>
-      ),
-      caption: "Hold an icon — everything lifts, drags, and groups.",
-    },
-    items: [
-      {
-        heading: "The Store is an app",
-        body: "It's pinned first in My apps and can't be removed. Open it to browse every app by category — Prayer, Quran, Study, Life, Social — with ratings and one-line descriptions.",
-      },
-      {
-        heading: "Add to My apps",
-        body: "Apps start uninstalled. 'Add to My apps' pins the tile and saves the page on your device so it opens even offline. 'Hide' sends it back — your data inside it is untouched.",
       },
       {
         heading: "Edit like a homescreen",

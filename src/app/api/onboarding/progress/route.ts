@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // step='done' server-side and erase the user's real resume point.
 const STEPS = new Set([
   "terms", "name", "avatar", "gender", "hayd", "theme", "location",
-  "madhab", "hifidh", "notifications", "install", "tour", "guide",
+  "madhab", "hifidh", "notifications", "install", "tour", "celebrate", "guide",
 ]);
 
 /** POST — persist the wizard position so onboarding resumes after logout. */
