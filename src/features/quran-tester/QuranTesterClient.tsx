@@ -104,7 +104,9 @@ async function syncLeftOff(): Promise<LeftOffEntry[] | null> {
     const remote = Array.isArray(body?.entries) ? body.entries : [];
     const remoteT = Date.parse(body?.updatedAt ?? "") || 0;
     const localT = local[0]?.at ?? 0; // entries are newest-first
-    if (remoteT > localT) {
+    if (remoteT > localT && (remote.length || !local.length)) {
+      // Adopt only a non-empty remote — an empty doc "winning" on clock
+      // skew would wipe a populated local trail.
       saveLeftOffLocal(remote);
       return remote;
     }
@@ -2117,7 +2119,9 @@ export default function QuranTesterClient() {
     const record = () => {
       const h = lastHeardRef.current;
       if (h) markLeftOffRef.current(h);
-      maybePromptBm(h ? ayahPage(h.s, h.a) : pageRef.current);
+      // Background listening keeps the mic alive — hiding mid-session
+      // isn't "finished", so the bookmark question waits for a real stop.
+      if (qtState() !== "listening") maybePromptBm(h ? ayahPage(h.s, h.a) : pageRef.current);
     };
     const onHide = () => { if (document.visibilityState === "hidden") record(); };
     document.addEventListener("visibilitychange", onHide);
@@ -2129,7 +2133,7 @@ export default function QuranTesterClient() {
     };
   }, []);
 
-  function onWordTap(s: number, a: number, w: number) {
+  function onWordTapNow(s: number, a: number, w: number) {
     const key = `${s}:${a}:${w}`;
     const kind = suspects.get(key);
     if (kind) {
@@ -2151,14 +2155,7 @@ export default function QuranTesterClient() {
     if (showMuta && mutaFams.has(`${s}:${a}`)) {
       const d = pages.get(page);
       const fi = (d ? mutaWordMap(d, mutaFams) : new Map<string, number>()).get(`${s}:${a}:${w}`) ?? 0;
-      // Delay the popover past the double-tap window — opening it on the
-      // first tap swallows the second, and a fragment word could never be
-      // double-tapped into a manual mistake.
-      if (mutaTapTimerRef.current) clearTimeout(mutaTapTimerRef.current);
-      mutaTapTimerRef.current = setTimeout(() => {
-        mutaTapTimerRef.current = null;
-        setMutaPop({ s, a, fi });
-      }, 280);
+      setMutaPop({ s, a, fi });
     }
   }
 
@@ -2210,12 +2207,22 @@ export default function QuranTesterClient() {
   /** Double-tap a word = mark it a confirmed mistake (red). Double-tap a
    *  confirmed word again = unmark. Consecutive marked words read as one
    *  joined highlight — a word-gap in between is a separate mistake. */
-  // Pending popover from a single tap on a fragment word — a double-tap
-  // beats it to markManual and cancels it here.
-  const mutaTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A single tap opens a word's overlay on a short delay — inside the
+  // double-tap window the SECOND tap gets eaten by whatever the first tap
+  // opened (popover, pending banner), so flag-able words could never be
+  // double-tapped into a manual mistake. markManual beats it and cancels.
+  const tapOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (tapOpenTimerRef.current) clearTimeout(tapOpenTimerRef.current); }, []);
+  function onWordTap(s: number, a: number, w: number) {
+    if (tapOpenTimerRef.current) clearTimeout(tapOpenTimerRef.current);
+    tapOpenTimerRef.current = setTimeout(() => {
+      tapOpenTimerRef.current = null;
+      onWordTapNow(s, a, w);
+    }, 280);
+  }
 
   function markManual(s: number, a: number, w: number) {
-    if (mutaTapTimerRef.current) { clearTimeout(mutaTapTimerRef.current); mutaTapTimerRef.current = null; }
+    if (tapOpenTimerRef.current) { clearTimeout(tapOpenTimerRef.current); tapOpenTimerRef.current = null; }
     const key = `${s}:${a}:${w}`;
     const existing = confirmed.get(key);
     if (existing) { void deleteMistake(existing); return; }
