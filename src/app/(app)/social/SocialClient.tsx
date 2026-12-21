@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, AtSign, Check, Loader2, Search, UserPlus, Users, X, Gamepad2, Flame } from "lucide-react";
+import { ArrowLeft, AtSign, Check, Loader2, Search, UserPlus, Users, X, Gamepad2 } from "lucide-react";
+import PrayerFriendsPanel from "@/components/prayer-friends-panel";
 
 /**
  * Social — the people layer. Three tabs:
@@ -240,39 +241,7 @@ export default function SocialClient() {
 
       {/* ── Friends: the list, with a door into full management ── */}
       {tab === "friends" && (
-        <div className="mt-6">
-          {friends.length === 0 ? (
-            <p className="text-sm" style={{ color: "var(--color-ink-muted)" }}>No friends yet — search in People to add some.</p>
-          ) : (
-            <ul className="overflow-hidden rounded-xl border" style={{ borderColor: "var(--color-paper-3)" }}>
-              {friends.map((f, i) => (
-                <li key={f.id} className="flex items-center gap-3 px-4 py-3" style={i > 0 ? { borderTop: "1px solid var(--color-paper-3)" } : undefined}>
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ backgroundColor: "var(--color-paper-2)" }}>
-                    {f.avatarUrl ? (<>
-                      {/* eslint-disable-next-line @next/next/no-img-element -- data-URL avatar */}
-                      <img src={f.avatarUrl} alt="" className="h-full w-full object-cover" /></>) : <Users className="h-4 w-4" style={{ color: "var(--color-ink-muted)" }} />}
-                  </div>
-                  <p className="min-w-0 flex-1 truncate text-sm font-medium" style={{ color: "var(--color-ink)" }}>
-                    {f.nickname || f.name}
-                    {f.nickname && <span className="ml-1.5 text-xs" style={{ color: "var(--color-ink-muted)" }}>({f.name})</span>}
-                  </p>
-                  {f.streak > 0 && (
-                    <span className="flex items-center gap-1 text-xs font-medium" style={{ color: "var(--color-warmth)" }}>
-                      <Flame className="h-3.5 w-3.5" />{f.streak}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link
-            href="/prayer?tab=friends"
-            className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium transition-opacity hover:opacity-60"
-            style={{ color: "var(--color-accent)" }}
-          >
-            Manage nudges, duas &amp; privacy in Prayer → Friends
-          </Link>
-        </div>
+        <PrayerFriendsPanel />
       )}
 
       {/* ── Games ── */}

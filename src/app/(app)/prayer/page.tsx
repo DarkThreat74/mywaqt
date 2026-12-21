@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import PrayerDashboardClient from "./PrayerDashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,8 @@ export default async function PrayerPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const { tab } = await searchParams;
-  const initialTab = tab === "friends" ? "friends" : tab === "stats" || tab === "qadaa" ? "stats" : "overview";
+  // Friends moved to the Social app — keep old links working.
+  if (tab === "friends") redirect("/social");
+  const initialTab = tab === "stats" || tab === "qadaa" ? "stats" : "overview";
   return <PrayerDashboardClient initialTab={initialTab} />;
 }
